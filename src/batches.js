@@ -24,6 +24,13 @@
  * (default HOURLY_ORDER_CAP = 20, editable on its page). A full window sends
  * new orders to the next one, which starts when the full one closes.
  * "Stop taking orders" on the dashboard ends service: no new orders at all.
+ * WINDOWS CLOSE ON THE CLOCK (Michael, t88u): each restaurant has a `window_offset`
+ * (minutes past the hour its windows close on; restaurant-1 = 0 -> 7:00, 8:00 ...,
+ * restaurant-2 = 30 -> 7:30, 8:30 ...) so the two kitchens alternate. Every window
+ * ends on the restaurant's next boundary, never "60 minutes after the tap": a window
+ * opened at 6:50 runs to 7:00 (offset 0) or 7:30 (offset 30), then they roll hourly.
+ * A boundary less than MIN_WINDOW_MINUTES away is skipped (no 30-second windows).
+ * Boundaries use the server clock (TZ=America/New_York on Render).
  * tick() runs every 15 seconds to close windows and update batch status.
  */
 const config = require('./config');
@@ -52,8 +59,37 @@ function getUpcomingBatch(eventId, restaurantId) {
   return db.prepare("SELECT * FROM batches WHERE event_id = ? AND restaurant_id = ? AND status = 'upcoming' ORDER BY opens_at LIMIT 1").get(eventId, restaurantId) || null;
 }
 
+// A window is never shorter than this; a closer boundary rolls to the following one.
+const MIN_WINDOW_MINUTES = 5;
+const STAGGER_DEFAULTS = { 'restaurant-1': 0, 'restaurant-2': 30 }; // starter slots alternate
+
+/** Minutes past the hour this restaurant's windows close on (0-59; its setting, else the slot default). */
+function windowOffset(r) {
+  const W = config.orderWindowMinutes;
+  const n = Number(r && r.window_offset);
+  if (r && r.window_offset !== undefined && r.window_offset !== null && Number.isInteger(n) && n >= 0) return n % W;
+  return (STAGGER_DEFAULTS[r && r.id] || 0) % W;
+}
+
+/** Window boundaries for r: local midnight + offset + k * window length. Returns the first one >= t. */
+function boundaryAtOrAfter(r, t) {
+  const W = config.orderWindowMinutes * MIN;
+  const mid = new Date(t); mid.setHours(0, 0, 0, 0);
+  const base = mid.getTime() - 24 * 60 * MIN + windowOffset(r) * MIN; // start a day back so the offset never overshoots
+  return base + Math.ceil((t - base) / W) * W;
+}
+/** The latest boundary <= t. */
+function boundaryAtOrBefore(r, t) {
+  const b = boundaryAtOrAfter(r, t);
+  return b === t ? b : b - config.orderWindowMinutes * MIN;
+}
+/** When a window that opens at `opens` closes: the next boundary at least MIN_WINDOW_MINUTES away. */
+function alignedClose(r, opens) {
+  return boundaryAtOrAfter(r, opens + MIN_WINDOW_MINUTES * MIN);
+}
+
 function insertBatch(eventId, r, opens, status) {
-  const closes = opens + config.orderWindowMinutes * MIN;
+  const closes = alignedClose(r, opens);
   const info = db
     .prepare('INSERT INTO batches (event_id, restaurant_id, restaurant_name, opens_at, closes_at, pickup_at, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(eventId, r.id, r.name, iso(opens), iso(closes), iso(closes + config.prepMinutes * MIN), status);
@@ -77,10 +113,10 @@ function targetWindow(eventId, restaurantId, { create = false } = {}) {
   closeDueWindows();
   const r = events.getRestaurant(eventId, restaurantId);
   if (!r || !events.isListed(r) || r.paused) return null;
-  const W = config.orderWindowMinutes * MIN;
   const plan = (opens, status) => {
     if (create) return insertBatch(eventId, r, opens, status);
-    return { opens_at: iso(opens), closes_at: iso(opens + W), pickup_at: iso(opens + W + config.prepMinutes * MIN), status, planned: true };
+    const closes = alignedClose(r, opens);
+    return { opens_at: iso(opens), closes_at: iso(closes), pickup_at: iso(closes + config.prepMinutes * MIN), status, planned: true };
   };
   let w = getOpenBatch(eventId, restaurantId) || getUpcomingBatch(eventId, restaurantId);
   if (!w) {
@@ -88,7 +124,8 @@ function targetWindow(eventId, restaurantId, { create = false } = {}) {
     if (last) {
       const now = Date.now();
       let opens = Date.parse(last.closes_at);
-      if (now >= opens + W) opens += Math.floor((now - opens) / W) * W; // skip whole empty hours
+      // Missed the last window: join the slot running now (skip whole empty hours), still on the clock.
+      if (now >= alignedClose(r, opens)) opens = Math.max(opens, boundaryAtOrBefore(r, now));
       w = plan(opens, opens > now ? 'upcoming' : 'open');
     } else {
       const next = nextScheduled(r);
@@ -131,13 +168,13 @@ function openWindow(eventId, restaurantId, start = Date.now()) {
   const up = getUpcomingBatch(eventId, restaurantId);
   if (up) {
     const o = Math.min(new Date(start).getTime(), Date.parse(up.opens_at));
-    const c = o + config.orderWindowMinutes * MIN;
+    const c = alignedClose(r, o);
     db.prepare("UPDATE batches SET status = 'open', opens_at = ?, closes_at = ?, pickup_at = ? WHERE id = ?")
       .run(iso(o), iso(c), iso(c + config.prepMinutes * MIN), up.id);
     return getBatch(up.id);
   }
   const opens = new Date(start).getTime();
-  const closes = opens + config.orderWindowMinutes * MIN;
+  const closes = alignedClose(r, opens); // runs to the next :00 / :30 boundary, not 60 min from the tap
   const info = db
     .prepare('INSERT INTO batches (event_id, restaurant_id, restaurant_name, opens_at, closes_at, pickup_at) VALUES (?, ?, ?, ?, ?, ?)')
     .run(eventId, restaurantId, r.name, iso(opens), iso(closes), iso(closes + config.prepMinutes * MIN));
@@ -259,4 +296,4 @@ function listForRestaurant(eventId, restaurantId) {
     .all(eventId, restaurantId);
 }
 
-module.exports = { hourlyCap, liveCount, getBatch, getOpenBatch, getUpcomingBatch, targetWindow, closeDueWindows, openWindow, closeWindow, markReady, refreshStatus, tick, nextScheduled, listForRestaurant };
+module.exports = { windowOffset, alignedClose, boundaryAtOrAfter, MIN_WINDOW_MINUTES, hourlyCap, liveCount, getBatch, getOpenBatch, getUpcomingBatch, targetWindow, closeDueWindows, openWindow, closeWindow, markReady, refreshStatus, tick, nextScheduled, listForRestaurant };

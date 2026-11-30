@@ -102,7 +102,8 @@ check "token can't open another restaurant" "$(curl -s -o /dev/null -w '%{http_c
 check "dashboard page needs password or token" "$(curl -s -o /dev/null -w '%{http_code}' $B/restaurant.html) $(curl -s -o /dev/null -w '%{http_code}' "$B/restaurant.html?token=$TOKEN")" "401 200"
 WIN=$(curl -s -X POST -H "X-Restaurant-Token: $TOKEN" "$B/api/restaurant/restaurant-1/window/open")
 BATCH=$(echo "$WIN" | j 'o.id')
-check "restaurant opens 1-hour window (+30 min prep)" "$(echo "$WIN" | j 'o.status+","+(Date.parse(o.closes_at)-Date.parse(o.opens_at))/60000+","+(Date.parse(o.pickup_at)-Date.parse(o.closes_at))/60000')" "open,60,30"
+# Windows snap to the clock: restaurant-1 closes on the hour, so a tap runs to the next :00 (5-65 min away).
+check "restaurant opens window to the next :00 (+30 min prep)" "$(echo "$WIN" | j 'const c=new Date(o.closes_at),len=(c-Date.parse(o.opens_at))/60000;o.status+","+(c.getMinutes()===0&&c.getSeconds()===0)+","+(len>=5&&len<=65)+","+(Date.parse(o.pickup_at)-c)/60000')" "open,true,true,30"
 check "customers now see it open" "$(curl -s $B/api/restaurants | j 'o.restaurants[0].open')" "true"
 
 echo "== Checkout validation: location REQUIRED, tip optional"
@@ -169,7 +170,7 @@ check "close window early -> cooking, pickup in 30 min" "$(echo "$CLOSE" | j 'o.
 sleep 0.3
 # Missed the window -> goes in the NEXT hour slot (not refused).
 NEXTW=$(curl -s $B/api/restaurants | j 'JSON.stringify(o.restaurants[0].window)')
-check "customer told: next window starts where the last one closed" "$(echo "$NEXTW" | j "[o.status,o.next_slot,o.opens_at===$(echo "$CLOSE" | j 'JSON.stringify(o.closes_at)'),(Date.parse(o.closes_at)-Date.parse(o.opens_at))/60000,(Date.parse(o.pickup_at)-Date.parse(o.closes_at))/60000].join()")" "open,true,true,60,30"
+check "customer told: next window starts where the last one closed" "$(echo "$NEXTW" | j "[o.status,o.next_slot,o.opens_at===$(echo "$CLOSE" | j 'JSON.stringify(o.closes_at)'),new Date(o.closes_at).getMinutes()===0,(Date.parse(o.closes_at)-Date.parse(o.opens_at))/60000<=65,(Date.parse(o.pickup_at)-Date.parse(o.closes_at))/60000].join()")" "open,true,true,true,true,30"
 LATE=$(post /api/orders "{$ORDER_BASE,$LOC}")
 LATE_ID=$(echo "$LATE" | j 'o.order_id')
 check "late order joins the next hour slot" "$(echo "$LATE" | j "[o.window.batch_id!=$BATCH,o.window.status,o.order.status].join()")" "true,open,placed"
@@ -346,11 +347,22 @@ ev.updateRestaurant(e.id,'restaurant-1',{name:'My Real Grill',menu:[]});
 ev.updateRestaurant(e.id,'restaurant-2',{name:'Restaurant 2',menu:ev.normaliseMenu([{name:'Pie',price:3}])});
 console.log(JSON.stringify(s.run())+','+ev.getActiveEvent().restaurants.map(r=>r.name+':'+r.menu.length).join());
 process.env.SEED_DEMO='0';ev.updateRestaurant(e.id,'restaurant-1',{name:'Restaurant 1',menu:[]});console.log('off:'+JSON.stringify(s.run()));" 2>/dev/null | tr '\n' ' ')" "[],My Real Grill:0,Restaurant 2:1 off:[]"
+echo "== Staggered windows: restaurant 1 closes on the hour, restaurant 2 at half past (fixed clock)"
+WT=$(mktemp -d); WA=$(node scripts/window-align-test.js "$WT" 2>/dev/null); rm -rf "$WT"
+check "starter slots default to :00 / :30" "$WA" "seed:2 | offsets:0/30"
+check "demo seed at 6:50 snaps: R1 to 7:00, R2 to 7:30 (+30 min cook)" "$WA" "open@6:50 R1 18:50-19:00/19:30 R2 18:50-19:30/20:00"
+check "7:05: R1 cooking, new orders roll into R1 7:00-8:00; R2 still open to 7:30" "$WA" "7:05 R1 next 19:00-20:00/20:30 R2 still 18:50-19:30/20:00 | R1 first batch cooking"
+check "missed hours roll into each restaurant's own slot (9:10 -> R1 9-10, R2 8:30-9:30)" "$WA" "9:10 R1 21:00-22:00/22:30 R2 20:30-21:30/22:00 | R2 created 20:30-21:30/22:00"
+check "under 5 min to the boundary rolls to the next one" "$WA" "tap 6:57 R1 20:00 R2 19:30 | tap 7:28 R2 20:30"
+check "changed setting takes effect" "$WA" "R1 now :30 -> tap 6:50 closes 19:30"
+check "public API shows each restaurant's offset" "$(curl -s $B/api/restaurants | j 'o.restaurants.map(r=>r.id+":"+r.window_offset).join()')" "restaurant-1:0,restaurant-2:30"
+check "restaurant can switch to half past (and bad values refused)" "$(curl -s -X PUT $JSON -H "X-Restaurant-Token: $TOKEN" -d '{"window_offset":30}' $B/api/restaurant/restaurant-1/profile | j 'o.window_offset'),$(curl -s -o /dev/null -w '%{http_code}' -X PUT $JSON -H "X-Restaurant-Token: $TOKEN" -d '{"window_offset":75}' $B/api/restaurant/restaurant-1/profile),$(curl -s -X PUT $JSON -H "X-Restaurant-Token: $TOKEN" -d '{"window_offset":0}' $B/api/restaurant/restaurant-1/profile | j 'o.window_offset')" "30,400,0"
+check "vendor portal has the windows setting" "$(grep -cE 'id="woff"|data-off="0"|data-off="30"' public/restaurant.html)" "3"
 echo "== Less like a phishing page: plain staff note, code labels, footer, About, robots, verification tag"
 NOTE='Skip the Line festival food delivery. Staff only: restaurants, drivers and the festival organizer sign in here with the code they were given.'
 check "staff note on /r, /d, organizer sign-in" "$(for u in r d admin/login; do curl -s http://localhost:$P2/$u | grep -cF "$NOTE"; done | tr '\n' ,)" "1,1,1,"
 check "code labels, no credential-style inputs on /r and /d" "$(curl -s http://localhost:$P2/r | grep -c '>Restaurant code<'),$(curl -s http://localhost:$P2/d | grep -c '>Driver code<'),$(curl -s http://localhost:$P2/admin/login | grep -c '>Organizer code<'),$(cat public/r.html public/d.html | grep -ciE 'type="password"|current-password|>Password<')" "1,1,1,0"
-check "About footer + title + meta description on every page" "$(printf '[%s]' "$(for f in public/*.html; do [ "$f" = public/restaurants.html ] && continue; grep -q 'Skip the Line · festival food delivery · Questions? Ask the festival organizer' $f && grep -q 'href="/about.html"' $f && grep -q '<title>' $f && grep -q 'name="description"' $f || echo "$f"; done)")" "[]"
+check "About footer + title + meta description on every page" "$(printf '[%s]' "$(for f in public/*.html; do case "$f" in public/restaurants.html|public/google*.html) continue;; esac; grep -q 'Skip the Line · festival food delivery · Questions? Ask the festival organizer' $f && grep -q 'href="/about.html"' $f && grep -q '<title>' $f && grep -q 'name="description"' $f || echo "$f"; done)")" "[]"
 check "about page + robots.txt" "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:$P2/about.html),$(curl -s http://localhost:$P2/robots.txt | grep -cE '^Disallow: /(admin|api|r|d)$')" "200,4"
 check "no other brand wording (Square / DoorDash / Google Maps)" "$(printf '[%s]' "$(grep -rliE 'square-style|square up|doordash|google maps' public src README.md || true)")" "[]"
 check "verification tag on the home page when set (pasted whole tag ok)" "$(curl -s http://localhost:$P2/ | grep -c '<meta name="google-site-verification" content="smokeVerify_123" />'),$(curl -s $B/ | grep -c 'google-site-verification')" "1,0"

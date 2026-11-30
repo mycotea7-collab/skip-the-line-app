@@ -17,6 +17,7 @@
  *
  *   paused: true   // optional: "Stop taking orders" from the restaurant dashboard
  *   hourly_cap: 20 // optional: max orders per 1-hour window (default HOURLY_ORDER_CAP)
+ *   window_offset: 30 // optional: minutes past the hour its windows close on (restaurant-1 = 0, restaurant-2 = 30)
  *   hours: { opens: "07:00", closes: "14:00" } // optional opening hours (server local
  *          time, 24h). Outside them customers see "Closed" and orders are refused.
  *          No hours = open whenever a window is running. closes < opens = past midnight.
@@ -77,6 +78,9 @@ function validateEvent(ev) {
     }
     if (r.hourly_cap !== undefined && r.hourly_cap !== null && !(Number.isInteger(r.hourly_cap) && r.hourly_cap >= 1 && r.hourly_cap <= 500)) {
       errors.push(`${where}.hourly_cap must be a whole number from 1 to 500.`);
+    }
+    if (r.window_offset !== undefined && r.window_offset !== null && !(Number.isInteger(r.window_offset) && r.window_offset >= 0 && r.window_offset <= 59)) {
+      errors.push(`${where}.window_offset must be minutes past the hour from 0 to 59 (0 = windows close on the hour, 30 = at half past).`);
     }
     if (r.hours !== undefined && r.hours !== null) {
       const ok = r.hours && HHMM.test(r.hours.opens || '') && HHMM.test(r.hours.closes || '') && r.hours.opens !== r.hours.closes;
@@ -240,7 +244,7 @@ function ensureStarterEvent() {
   if (getActiveEvent() || listEvents().length) return null;
   const ev = saveEvent({
     id: 'this-weekend', name: '', dates: '',
-    restaurants: [1, 2].map((n) => ({ id: `restaurant-${n}`, name: `Restaurant ${n}`, logo_text: '', tagline: '', menu: [] })),
+    restaurants: [1, 2].map((n) => ({ id: `restaurant-${n}`, name: `Restaurant ${n}`, logo_text: '', tagline: '', menu: [], window_offset: n === 1 ? 0 : 30 })), // windows alternate: :00 / :30
   });
   setActiveEventId(ev.id);
   return ev;

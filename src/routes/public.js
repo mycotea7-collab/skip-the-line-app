@@ -58,6 +58,7 @@ function publicRestaurant(eventId, r) {
     image: r.image || '',
     open: Boolean(w), // can order now (false when paused / not started yet)
     paused: Boolean(r.paused),
+    window_offset: batches.windowOffset(r), // windows close at :00 (0) or :30 (30) past the hour
     hours: hours.set ? { opens: hours.opens, closes: hours.closes, label: hours.label } : null,
     closed_hours: !hours.open,          // true = outside opening hours ("Closed - opens 7:00 AM")
     window: w ? {

@@ -15,7 +15,7 @@ const events = require('./events');
 
 const DEMO = {
   'restaurant-1': {
-    defaultName: 'Restaurant 1', name: 'Demo Grill', logo_text: 'DG', tagline: 'Sample menu - rename me at /r',
+    defaultName: 'Restaurant 1', window_offset: 0, name: 'Demo Grill', logo_text: 'DG', tagline: 'Sample menu - rename me at /r',
     menu: [
       { name: 'Smash Burger', price: 12, category: 'Mains' },
       { name: 'Chicken Sandwich', price: 11, category: 'Mains' },
@@ -24,7 +24,7 @@ const DEMO = {
     ],
   },
   'restaurant-2': {
-    defaultName: 'Restaurant 2', name: 'Demo Tacos', logo_text: 'DT', tagline: 'Sample menu - rename me at /r',
+    defaultName: 'Restaurant 2', window_offset: 30, name: 'Demo Tacos', logo_text: 'DT', tagline: 'Sample menu - rename me at /r',
     menu: [
       { name: 'Taco Trio', price: 11, category: 'Mains' },
       { name: 'Burrito', price: 12, category: 'Mains' },
@@ -49,6 +49,7 @@ function run() {
     if ((r.menu || []).length || (name && name !== d.defaultName)) continue; // real data: never overwrite
     events.updateRestaurant(ev.id, r.id, {
       name: d.name, logo_text: d.logo_text, tagline: d.tagline, hours: null, paused: false,
+      window_offset: r.window_offset ?? d.window_offset, // Demo Grill closes on the hour, Demo Tacos at half past
       menu: events.normaliseMenu(d.menu),
     });
     seeded.push(r.id);

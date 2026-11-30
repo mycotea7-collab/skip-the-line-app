@@ -373,3 +373,14 @@ the live app. The festival QR code can point at either the landing page or strai
 - At the bottom of the home page, under the customer ordering, there are three buttons: **Restaurant owners** (/r), **Drivers** (/d) and **Admin** (/admin). Every staff page has a "‹ Home" or "‹ Back to customer view" link back to /.
 - **Demo seed (`SEED_DEMO`, on by default).** On startup, a starter slot that still has its default name ("Restaurant 1"/"Restaurant 2") and no menu items becomes **Demo Grill** / **Demo Tacos**, with 4 sample items each, no opening-hours limit and an open order window, so you can test the whole flow at once. A restaurant with any item or a custom name is never touched. On Render's free plan the data resets on every sleep or redeploy, so the demo comes back each time. Set `SEED_DEMO=0` for a real event.
 - **Admin password.** /admin uses `ADMIN_PASSWORD`. If it isn't set, the password is `change-me` (the sign-in page warns you), and anyone who taps the Admin button could get in. **Set your own `ADMIN_PASSWORD` in Render → Environment.**
+
+## Staggered order windows (:00 / :30)
+
+Each restaurant's windows close on its own spot on the clock, so the two kitchens take turns:
+**restaurant-1 closes on the hour (7:00, 8:00 ...), restaurant-2 at half past (7:30, 8:30 ...)**.
+Every window still ends with 30 minutes of cooking and then one driver pickup (7:00 close → 7:30 pickup; 7:30 close → 8:00 pickup).
+
+- A window opened by hand (or by the demo seed) at 6:50 runs to the next boundary (7:00 or 7:30), not 60 minutes from the tap. If the boundary is under 5 minutes away, it runs to the following one.
+- Missed a window? The order goes into that restaurant's next slot, still on its own boundary. A window closed early with "Close now" is followed by a slot that runs to the next boundary.
+- **Change it** in the vendor portal → Menu & hours → "Order windows" (Close on the hour / Close at half past). The admin opens the same page with the "Dashboard" button in Admin → Restaurants. In an event file it's `window_offset` (minutes past the hour, 0-59).
+- Boundaries use the server clock, so set `TZ=America/New_York` on Render.
