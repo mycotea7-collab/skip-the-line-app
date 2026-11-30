@@ -1,0 +1,239 @@
+#!/usr/bin/env bash
+# smoke-test.sh - End-to-end test with curl. Run: npm run smoke
+#
+# Starts the server on a spare port with a THROWAWAY database and events
+# folder (in /tmp), so real data is never touched. Texts are DRY-RUN only
+# (NOTIFY_DRY_RUN=1, no Twilio keys) - no real SMS is ever sent by the tests.
+# Uses obviously fake test restaurants/coordinates that exist only here.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+PORT=${SMOKE_PORT:-3999}
+TMP=$(mktemp -d)
+mkdir -p "$TMP/events" && cp data/events/_template.json "$TMP/events/"
+export PORT DB_PATH="$TMP/test.db" EVENTS_DIR="$TMP/events" ADMIN_PASSWORD=smoke-pass BASE_URL="http://localhost:$PORT" \
+       STRIPE_SECRET_KEY= OPENAI_API_KEY= TWILIO_ACCOUNT_SID= TWILIO_AUTH_TOKEN= TWILIO_FROM= NOTIFY_DRY_RUN=1 \
+       DELIVERY_FEE=10 TAX_RATE=0 ZONE_CHECK=off TIP_DRIVER_PERCENT=70 DRIVER_SPEED_KMH=15 STOP_MINUTES=3 \
+       MAX_STOPS_PER_DRIVER=6 CLOSE_ALERT_METERS=400 CLOSE_ALERT_MINUTES=5 ETA_CHANGE_MINUTES=3
+B="http://localhost:$PORT"; AUTH="-u admin:smoke-pass"; JSON="-H Content-Type:application/json"
+
+node server.js > "$TMP/server.log" 2>&1 & PID=$!
+trap 'kill $PID 2>/dev/null; rm -rf "$TMP"' EXIT
+for i in $(seq 1 50); do curl -s "$B/api/config" >/dev/null && break; sleep 0.1; done
+
+pass=0; fail=0
+check() { # check "<description>" "<actual>" "<expected substring>"
+  if [[ "$2" == *"$3"* ]]; then echo "PASS  $1"; pass=$((pass+1)); else echo "FAIL  $1"; echo "      got: $2"; echo "      want: $3"; fail=$((fail+1)); fi
+}
+# j '<js expression on o>'  - read JSON from stdin, print eval result
+j() { node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const o=JSON.parse(s);console.log(eval(process.argv[1]))})" "$1"; }
+post() { curl -s $JSON -d "$2" "$B$1"; }
+apost() { curl -s $AUTH $JSON -d "${2:-{\}}" "$B$1"; }
+
+echo "== Entry points (no role picker), branding, blank by default"
+HOMEPAGE=$(curl -s $B/)
+check "front page = customer ordering" "$(echo "$HOMEPAGE" | grep -oE 'id="list"|Order food|Track it here' | sort -u | tr '\n' ,)" "Order food,Track it here,id=\"list\","
+check "front page has no role picker / staff links" "$(echo "$HOMEPAGE" | grep -cE 'href="/(admin|d|r|driver|restaurant)(\.html)?"|class="door')" "0"
+check "entry pages: /r and /d code login, /admin needs password" "$(for p in /r /d /admin; do curl -s -o /dev/null -w '%{http_code} ' $B$p; done)$(curl -s -o /dev/null -w '%{http_code}' $AUTH $B/admin)" "200 200 401 200"
+check "old /restaurants.html forwards to /" "$(curl -s $B/restaurants.html | grep -c "url=/")" "1"
+check "SKIP THE LINE. branding + tagline + pill" "$(curl -s $B/js/common.js | grep -oE 'SKIP THE LINE\.|Festival Food Delivered to Your Campsite|FLAT \$10 DELIVERY' | sort -u | tr '\n' ,)" "FLAT \$10 DELIVERY,Festival Food Delivered to Your Campsite,SKIP THE LINE.,"
+check "black & gold theme variables" "$(curl -s $B/css/style.css | grep -oE -- '--bg: #0b0b0b|--card: #1a1a1a|--gold: #d4af37' | tr '\n' ,)" "--bg: #0b0b0b,--card: #1a1a1a,--gold: #d4af37,"
+check "no event -> no restaurants" "$(curl -s $B/api/restaurants | j 'o.restaurants.length')" "0"
+check "admin API needs login" "$(curl -s -o /dev/null -w '%{http_code}' $B/api/admin/events)" "401"
+
+echo "== Admin: event + empty restaurant slots + QR codes"
+check "create event" "$(apost /api/admin/events '{"id":"smoke-weekend","name":"Smoke Test Fest","dates":"test","location":{"lat":40,"lng":-75,"radius_km":5}}' | j 'o.id')" "smoke-weekend"
+check "activate event" "$(curl -s $AUTH -X PUT $JSON -d '{"event_id":"smoke-weekend"}' $B/api/admin/active-event | j 'o.active_event_id')" "smoke-weekend"
+check "add empty slot 1" "$(apost /api/admin/events/smoke-weekend/slots | j 'o.id+","+(o.name==="")+","+o.menu.length')" "restaurant-1,true,0"
+apost /api/admin/events/smoke-weekend/slots >/dev/null
+check "blank slots hidden from customers" "$(curl -s $B/api/restaurants | j 'o.restaurants.length')" "0"
+SLOTS=$(curl -s $AUTH $B/api/admin/events/smoke-weekend/slots)
+TOKEN=$(echo "$SLOTS" | j 'new URL(o[0].setup_url).searchParams.get("token")')
+TOKEN2=$(echo "$SLOTS" | j 'new URL(o[1].setup_url).searchParams.get("token")')
+check "QR PNG" "$(curl -s $AUTH -o $TMP/qr.png -w '%{content_type}' $B/api/admin/events/smoke-weekend/slots/restaurant-1/qr.png; head -c 4 $TMP/qr.png | od -An -c | tr -d ' ')" "image/png"
+check "QR SVG" "$(curl -s $AUTH $B/api/admin/events/smoke-weekend/slots/restaurant-1/qr.svg | grep -c '<svg')" "1"
+check "customer QR (to ordering page)" "$(curl -s $AUTH -o /dev/null -w '%{content_type}' $B/api/admin/qr/customer.png)" "image/png"
+RCODE=$(echo "$SLOTS" | j 'o[0].code'); RCODE2=$(echo "$SLOTS" | j 'o[1].code')
+check "restaurant login codes (R + 5)" "$(echo "$SLOTS" | j 'o.every(s=>/^R[2-9A-HJKMNP-Z]{5}$/.test(s.code)) && o[0].login_url.includes("/r?token=")')" "true"
+check "restaurant code -> menu setup while menu empty" "$(post /api/login "{\"code\":\"${RCODE,,}\"}" | j 'o.type+" "+o.redirect.split("?")[0]')" "restaurant /setup.html"
+check "wrong code rejected" "$(curl -s -o /dev/null -w '%{http_code}' $JSON -d '{"code":"RZZZZZ"}' $B/api/login)" "401"
+check "restaurant QR link /r?token jumps straight in" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$B/r?token=$TOKEN" | sed 's#http://[^/]*##; s#?.*##')" "302 /setup.html"
+check "QR download header" "$(curl -s $AUTH -D - -o /dev/null "$B/api/admin/events/smoke-weekend/slots/restaurant-1/qr.png?download=1" | grep -ci 'attachment')" "1"
+
+echo "== Restaurant setup page via QR token (no password)"
+check "setup starts EMPTY" "$(curl -s "$B/api/setup?token=$TOKEN" | j 'JSON.stringify([o.restaurant.name,o.restaurant.menu.length,o.listed])')" '["",0,false]'
+check "bad token rejected" "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/setup?token=not-a-real-token")" "401"
+ASSIST=$(post /api/setup/assist "{\"token\":\"$TOKEN\",\"text\":\"burger 12, fries 5, add cheese +1\"}")
+check "menu assistant (parser fallback) proposes 3 items" "$(echo "$ASSIST" | j 'o.source+":"+o.items.map(i=>i.name+"="+i.price+"/"+i.category).join("|")')" "parser:Burger=12/Menu|Fries=5/Menu|Add cheese=1/Extras"
+MENU=$(echo "$ASSIST" | j 'JSON.stringify(o.items)')
+SAVE=$(curl -s -X PUT $JSON -d "{\"token\":\"$TOKEN\",\"name\":\"TEST Grill\",\"logo_text\":\"TG\",\"lat\":40,\"lng\":-75,\"menu\":$MENU}" $B/api/setup)
+check "restaurant saves name/logo/menu" "$(echo "$SAVE" | j 'o.restaurant.name+","+o.restaurant.logo_text+","+o.restaurant.menu.map(i=>i.id).join("+")+","+o.listed')" "TEST Grill,TG,burger+fries+add-cheese,true"
+check "edit price / delete item" "$(curl -s -X PUT $JSON -d "{\"token\":\"$TOKEN\",\"name\":\"TEST Grill\",\"logo_text\":\"TG\",\"menu\":[{\"id\":\"burger\",\"name\":\"Burger\",\"price\":12.5,\"category\":\"Menu\"},{\"id\":\"fries\",\"name\":\"Fries\",\"price\":5,\"category\":\"Menu\"}]}" $B/api/setup | j 'o.restaurant.menu.map(i=>i.name+"="+i.price).join()')" "Burger=12.5,Fries=5"
+check "invalid menu item rejected" "$(curl -s -X PUT $JSON -d "{\"token\":\"$TOKEN\",\"name\":\"TEST Grill\",\"menu\":[{\"name\":\"\",\"price\":-1}]}" $B/api/setup)" "name is required"
+
+echo "== Order windows: customers only see OPEN windows"
+check "restaurant code -> dashboard once menu is set" "$(post /api/login "{\"code\":\"$RCODE\"}" | j 'o.redirect.split("?")[0]')" "/restaurant.html"
+check "listed but window closed" "$(curl -s $B/api/restaurants | j 'o.restaurants.map(r=>r.name+":"+r.open).join()')" "TEST Grill:false"
+LOC='"location":{"lat":40,"lng":-74.996,"accuracy_m":8,"source":"gps"}'
+ORDER_BASE='"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":2},{"id":"fries","qty":1}],"customer":{"name":"Test Customer","phone":"(555) 123-4567"},"delivery":{"campsite":"B-42","location_note":"blue tent"}'
+check "no orders before the restaurant's first window" "$(post /api/orders "{$ORDER_BASE,$LOC}")" "isn't taking orders yet"
+check "dashboard via token" "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/restaurant/restaurant-1/dashboard?token=$TOKEN")" "200"
+check "token can't open another restaurant" "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/restaurant/restaurant-1/dashboard?token=$TOKEN2")" "403"
+check "dashboard page needs password or token" "$(curl -s -o /dev/null -w '%{http_code}' $B/restaurant.html) $(curl -s -o /dev/null -w '%{http_code}' "$B/restaurant.html?token=$TOKEN")" "401 200"
+WIN=$(curl -s -X POST -H "X-Restaurant-Token: $TOKEN" "$B/api/restaurant/restaurant-1/window/open")
+BATCH=$(echo "$WIN" | j 'o.id')
+check "restaurant opens 1-hour window (+30 min prep)" "$(echo "$WIN" | j 'o.status+","+(Date.parse(o.closes_at)-Date.parse(o.opens_at))/60000+","+(Date.parse(o.pickup_at)-Date.parse(o.closes_at))/60000')" "open,60,30"
+check "customers now see it open" "$(curl -s $B/api/restaurants | j 'o.restaurants[0].open')" "true"
+
+echo "== Checkout validation: location REQUIRED, tip optional"
+check "missing location rejected" "$(post /api/orders "{$ORDER_BASE}")" "share your location"
+check "invalid lat rejected" "$(post /api/orders "{$ORDER_BASE,\"location\":{\"lat\":999,\"lng\":-75}}")" "missing or invalid"
+check "pin outside festival radius rejected" "$(post /api/orders "{$ORDER_BASE,\"location\":{\"lat\":41,\"lng\":-75}}")" "outside our 5 km"
+check "bad phone rejected" "$(post /api/orders "{${ORDER_BASE/(555) 123-4567/12},$LOC}")" "phone"
+check "unknown item rejected" "$(post /api/orders "{${ORDER_BASE/\"burger\"/\"zzz\"},$LOC}")" "not on this menu"
+check "negative tip rejected" "$(post /api/orders "{$ORDER_BASE,$LOC,\"tip_cents\":-5}")" "Tip must be"
+check "quote: no tip -> 29.00 + 10.00 = 39.00" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":2},{"id":"fries","qty":1}]}' | j '[o.subtotal_cents,o.delivery_fee_cents,o.tip_cents,o.total_cents].join()')" "3000,1000,0,4000"
+check "quote: \$5 tip split 70/30" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"fries","qty":1}],"tip_cents":500}' | j '[o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents,o.total_cents].join()')" "500,350,150,2000"
+
+echo "== Batch of 5 orders with sample coordinates (pickup at 40,-75)"
+# Stops lie east of the restaurant; 0.001 deg lng ~ 85 m here. Expected closest-first: B, D, A, C, E.
+declare -A OFF=([A]=0.012 [B]=0.004 [C]=0.016 [D]=0.008 [E]=0.020)
+declare -A TIP=([A]=0 [B]=500 [C]=350 [D]=200 [E]=1000)
+declare -A ID TOK
+for k in A B C D E; do
+  LNG=$(node -e "console.log((-75+${OFF[$k]}).toFixed(6))")
+  OPT=true; [[ $k == E ]] && OPT=false   # E opted out of texts
+  R=$(post /api/orders "{\"restaurant_id\":\"restaurant-1\",\"items\":[{\"id\":\"burger\",\"qty\":1}],\"customer\":{\"name\":\"Customer $k\",\"phone\":\"555000000${#k}\"},\"delivery\":{\"campsite\":\"Site-$k\"},\"location\":{\"lat\":40,\"lng\":$LNG,\"source\":\"pin\"},\"tip_cents\":${TIP[$k]},\"sms_opt_in\":$OPT}")
+  ID[$k]=$(echo "$R" | j 'o.order_id'); TOK[$k]=$(echo "$R" | j 'o.token')
+done
+A_ORDER=$(curl -s "$B/api/orders/${ID[A]}?token=${TOK[A]}")
+check "\$0-tip order: total 12.50 + 10 = 22.50, no tip" "$(echo "$A_ORDER" | j '[o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents,o.total_cents].join()')" "0,0,0,2250"
+check "custom \$3.50 tip split 245/105" "$(curl -s "$B/api/orders/${ID[C]}?token=${TOK[C]}" | j '[o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents,o.total_cents].join()')" "350,245,105,2600"
+check "order joins open batch, status placed" "$(echo "$A_ORDER" | j 'o.status+","+o.batch.status+","+o.can_update_location')" "placed,open,true"
+check "status page has an ETA before pickup" "$(echo "$A_ORDER" | j 'Boolean(o.eta && o.eta.eta_at)')" "true"
+check "customer re-shares location before pickup" "$(post "/api/orders/${ID[C]}/location" "{\"token\":\"${TOK[C]}\",\"location\":{\"lat\":40.0001,\"lng\":-74.984,\"accuracy_m\":12,\"source\":\"gps\"}}" | j 'o.lat+","+o.lng')" "40.0001,-74.984"
+check "bad re-share rejected" "$(post "/api/orders/${ID[C]}/location" "{\"token\":\"${TOK[C]}\",\"location\":{\"lat\":\"x\"}}")" "invalid"
+
+DASH=$(curl -s -H "X-Restaurant-Token: $TOKEN" $B/api/restaurant/restaurant-1/dashboard)
+check "dashboard slot: open, 5 orders, \$62.50 food" "$(echo "$DASH" | j 'const s=o.slots[0]; [s.status,s.order_count,s.food_revenue_cents].join()')" "open,5,6250"
+check "dashboard prep list aggregated" "$(echo "$DASH" | j 'o.slots[0].prep_list.map(p=>p.name+" x"+p.qty).join()')" "Burger x5"
+
+D1=$(apost /api/admin/drivers '{"name":"Driver One","phone":"5550001111"}')
+apost /api/admin/drivers '{"name":"Driver Two"}' >/dev/null
+DCODE=$(echo "$D1" | j 'o.code')
+check "driver gets login code (D + 5) + QR link" "$(echo "$D1" | j '/^D[2-9A-HJKMNP-Z]{5}$/.test(o.code) && o.login_url.includes("/d?token=")')" "true"
+DLOGIN=$(post /api/login "{\"code\":\"$DCODE\"}")
+DTOK=$(echo "$DLOGIN" | j 'o.token')
+check "driver code -> driver page" "$(echo "$DLOGIN" | j 'o.type+" "+o.redirect.split("?")[0]')" "driver /driver.html"
+check "driver QR PNG" "$(curl -s $AUTH -o /dev/null -w '%{content_type}' $B/api/admin/drivers/1/qr.png)" "image/png"
+check "driver QR link /d?token jumps straight in" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$B/d?token=$DTOK" | sed 's#http://[^/]*##; s#?.*##')" "302 /driver.html"
+check "driver page opens with own token, else password" "$(curl -s -o /dev/null -w '%{http_code} ' "$B/driver.html?token=$DTOK")$(curl -s -o /dev/null -w '%{http_code}' $B/driver.html)" "200 401"
+DH="-H X-Driver-Token:$DTOK"
+dpost() { curl -s $DH $JSON -d "${2:-{\}}" "$B$1"; }
+check "driver token sees only themself" "$(curl -s $DH $B/api/drivers | j 'o.map(d=>d.name).join()')" "Driver One"
+check "driver token can't open another driver" "$(curl -s -o /dev/null -w '%{http_code}' $DH $B/api/drivers/2/deliveries)" "403"
+
+echo "== Window closes -> cooking (30-min prep) -> dispatch + route"
+CLOSE=$(curl -s -X POST -H "X-Restaurant-Token: $TOKEN" "$B/api/restaurant/restaurant-1/batches/$BATCH/close")
+check "close window early -> cooking, pickup in 30 min" "$(echo "$CLOSE" | j 'o.status+","+Math.round((Date.parse(o.pickup_at)-Date.parse(o.closes_at))/60000)')" "cooking,30"
+sleep 0.3
+# Missed the window -> goes in the NEXT hour slot (not refused).
+NEXTW=$(curl -s $B/api/restaurants | j 'JSON.stringify(o.restaurants[0].window)')
+check "customer told: next window starts where the last one closed" "$(echo "$NEXTW" | j "[o.status,o.next_slot,o.opens_at===$(echo "$CLOSE" | j 'JSON.stringify(o.closes_at)'),(Date.parse(o.closes_at)-Date.parse(o.opens_at))/60000,(Date.parse(o.pickup_at)-Date.parse(o.closes_at))/60000].join()")" "open,true,true,60,30"
+LATE=$(post /api/orders "{$ORDER_BASE,$LOC}")
+LATE_ID=$(echo "$LATE" | j 'o.order_id')
+check "late order joins the next hour slot" "$(echo "$LATE" | j "[o.window.batch_id!=$BATCH,o.window.status,o.order.status].join()")" "true,open,placed"
+NEXT_BATCH=$(echo "$LATE" | j 'o.window.batch_id')
+check "dashboard shows it in the next slot" "$(curl -s -H "X-Restaurant-Token: $TOKEN" $B/api/restaurant/restaurant-1/dashboard | j "const s=o.slots.find(x=>x.id==$NEXT_BATCH); s.status+','+s.orders.map(x=>x.id).join()")" "open,$LATE_ID"
+ORDERS=$(curl -s $AUTH $B/api/admin/orders)
+check "all 5 preparing, one driver (<=6 stops)" "$(echo "$ORDERS" | j "o.filter(x=>x.batch_id==$BATCH).map(x=>x.status+':'+x.driver_id).sort().join()")" "preparing:1,preparing:1,preparing:1,preparing:1,preparing:1"
+check "pickup blocked until batch ready" "$(dpost /api/drivers/1/batches/$BATCH/pickup)" "not marked this batch ready"
+check "Batch ready" "$(curl -s -X POST -H "X-Restaurant-Token: $TOKEN" "$B/api/restaurant/restaurant-1/batches/$BATCH/ready" | j 'o.status')" "ready"
+
+echo "== Driver picks up the batch: route + ETAs + texts"
+dpost /api/drivers/1/location '{"lat":40,"lng":-75}' >/dev/null
+PICK=$(dpost /api/drivers/1/batches/$BATCH/pickup)
+EXPECTED="${ID[B]},${ID[D]},${ID[A]},${ID[C]},${ID[E]}"
+check "stop order closest-first (B,D,A,C,E)" "$(echo "$PICK" | j 'o.route.sort((a,b)=>a.stop-b.stop).map(r=>r.order_id).join()')" "$EXPECTED"
+check "ETAs increase along the route" "$(echo "$PICK" | j 'o.route.sort((a,b)=>a.stop-b.stop).every((r,i,a)=>!i||Date.parse(r.eta_at)>Date.parse(a[i-1].eta_at))')" "true"
+texts() { curl -s $AUTH "$B/api/admin/orders/$1/notifications"; }
+count() { texts "$1" | j "o.filter(n=>n.kind==='$2').length"; }
+check "pickup text: stop #, ETA, STOP note, dry-run" "$(texts ${ID[A]} | j 'const n=o.find(n=>n.kind==="pickup"); /stop #3, ETA ~\d+:\d\d/.test(n.body)+","+/Reply STOP/.test(n.body)+","+n.status')" "true,true,dry_run"
+check "4 pickup texts (E opted out)" "$(for k in A B C D E; do echo -n "$(count ${ID[$k]} pickup)"; done)" "11110"
+check "stop 1 (340 m) got 'driver is close' once" "$(count ${ID[B]} close)$(count ${ID[D]} close)" "10"
+OUT=$(curl -s "$B/api/orders/${ID[C]}?token=${TOK[C]}")
+check "driver view: stops in delivery order with ETAs + map data" "$(curl -s $DH $B/api/drivers/1/deliveries | j 'o.deliveries.filter(d=>d.status==="out_for_delivery").map(d=>d.route_seq+(d.eta&&d.eta.eta_at?"t":"")).join()+","+(o.driver.lat!=null)')" "1t,2t,3t,4t,5t,true"
+check "status page: out, stop #4, live ETA, driver on map" "$(echo "$OUT" | j 'o.status+","+o.eta.stop+","+o.eta.basis+","+Boolean(o.driver_position)')" "out_for_delivery,4,driver GPS,true"
+check "no location change once picked up" "$(post "/api/orders/${ID[C]}/location" "{\"token\":\"${TOK[C]}\",\"location\":{\"lat\":40,\"lng\":-74.98}}")" "already on its way"
+check "dashboard shows Picked up" "$(curl -s -H "X-Restaurant-Token: $TOKEN" $B/api/restaurant/restaurant-1/dashboard | j "o.slots.find(x=>x.id==$BATCH).status_label")" "Picked up"
+
+echo "== Deliveries: ETA re-texts after each drop-off, close warnings once"
+n=0
+for k in B D A C E; do
+  LNG=$(node -e "console.log((-75+${OFF[$k]}).toFixed(6))"); [[ $k == C ]] && LNG=-74.984
+  dpost /api/drivers/1/location "{\"lat\":40,\"lng\":$LNG}" >/dev/null   # driver arrives at the stop
+  R=$(dpost /api/drivers/1/orders/${ID[$k]}/status '{"status":"delivered"}')
+  n=$((n+1))
+  check "deliver stop $n ($k) -> $(( 5-n )) remaining" "$(echo "$R" | j 'o.status+","+o.alerts.remaining')" "delivered,$(( 5-n ))"
+done
+check "ETA update texts: D=1, A=2, C=3, E=0 (opted out)" "$(for k in D A C E; do echo -n "$(count ${ID[$k]} eta_update)"; done)" "1230"
+dpost /api/drivers/1/location '{"lat":40,"lng":-74.98}' >/dev/null; dpost /api/drivers/1/location '{"lat":40,"lng":-74.98}' >/dev/null
+check "close warning exactly once per opted-in order" "$(for k in A B C D E; do echo -n "$(count ${ID[$k]} close)"; done)" "11110"
+check "no texts at all to opted-out customer" "$(texts ${ID[E]} | j 'o.length')" "0"
+check "cash collected on delivery" "$(curl -s "$B/api/orders/${ID[A]}?token=${TOK[A]}" | j 'o.payment_status')" "collected_on_delivery"
+check "batch done" "$(curl -s -H "X-Restaurant-Token: $TOKEN" $B/api/restaurant/restaurant-1/dashboard | j "o.slots.find(x=>x.id==$BATCH).status")" "done"
+
+echo "== Tips 70/30"
+TIPS=$(curl -s $AUTH $B/api/admin/tips)
+# tips: 0 + 500 + 350 + 200 + 1000 = 2050 -> driver 0+350+245+140+700 = 1435, restaurant 615
+check "admin tips per driver (70%)" "$(echo "$TIPS" | j 'o.drivers.find(d=>d.driver_id===1).earned_cents+","+o.total_driver_cents')" "1435,1435"
+check "restaurant tip share (30%)" "$(echo "$TIPS" | j 'o.total_restaurant_cents')" "615"
+check "driver page tips" "$(curl -s $DH $B/api/drivers/1/deliveries | j 'o.tips.all_time_cents')" "1435"
+
+echo "== Waiting for a driver, cancel, maps, pages"
+curl -s -X POST -H "X-Restaurant-Token: $TOKEN" "$B/api/restaurant/restaurant-1/window/open" >/dev/null
+W2=$(post /api/orders "{$ORDER_BASE,$LOC}" | j 'o.order_id'); W3=$(post /api/orders "{$ORDER_BASE,$LOC}" | j 'o.order_id')
+check "restaurant cancels one order" "$(curl -s -X POST -H "X-Restaurant-Token: $TOKEN" "$B/api/restaurant/restaurant-1/orders/$W3/cancel" | j 'o.status')" "cancelled"
+dpost /api/drivers/1/availability '{"available":false}' >/dev/null; apost /api/drivers/2/availability '{"available":false}' >/dev/null
+B2=$(curl -s $AUTH $B/api/admin/batches | j 'o.find(b=>b.status==="open").id')
+check "window reopened = the late order's slot" "$B2" "$NEXT_BATCH"
+# Simulate a card checkout still being paid when the window closes (no Stripe key in tests):
+node -e "const D=require('better-sqlite3')(process.env.DB_PATH);D.pragma('busy_timeout = 2000');D.prepare(\"UPDATE orders SET payment_status='awaiting_payment' WHERE id=?\").run($LATE_ID)"
+apost /api/admin/batches/$B2/close >/dev/null; sleep 0.3
+LATE_NOW=$(curl -s $AUTH $B/api/admin/orders | j "JSON.stringify(o.find(x=>x.id==$LATE_ID))")
+check "unpaid order moved to the next window, not cancelled" "$(echo "$LATE_NOW" | j "[o.status,o.batch_id!=$B2].join()")" "placed,true"
+check "dashboard lists every order + prep summary (cancelled excluded)" "$(curl -s -H "X-Restaurant-Token: $TOKEN" $B/api/restaurant/restaurant-1/dashboard | j "const s=o.slots.find(x=>x.id==$B2); s.orders.length+','+s.prep_list.map(p=>p.name+' x'+p.qty).join('+')")" "2,Burger x2+Fries x1"
+check "cap off sales: Stop taking orders" "$(curl -s -H "X-Restaurant-Token: $TOKEN" $JSON -d '{"paused":true}' $B/api/restaurant/restaurant-1/sales | j 'o.paused'),$(curl -s $B/api/restaurants | j 'o.restaurants[0].open+"/"+o.restaurants[0].paused')" "true,false/true"
+check "paused restaurant refuses orders" "$(post /api/orders "{$ORDER_BASE,$LOC}")" "stopped taking orders"
+curl -s -H "X-Restaurant-Token: $TOKEN" $JSON -d '{"paused":false}' $B/api/restaurant/restaurant-1/sales >/dev/null
+check "dashboard menu edit: price change + item sold out" "$(curl -s -X PUT -H "X-Restaurant-Token: $TOKEN" $JSON -d '{"menu":[{"id":"burger","name":"Burger","price":13,"category":"Menu"},{"id":"fries","name":"Fries","price":5,"category":"Menu","available":false},{"name":"Hot Dog","price":6}]}' $B/api/restaurant/restaurant-1/menu | j 'o.menu.map(m=>m.id+"="+m.price+(m.available?"":"(sold out)")).join()')" "burger=13,fries=5(sold out),hot-dog=6"
+check "sold-out item can't be ordered" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"fries","qty":1}]}')" "sold out"
+check "other restaurant's token can't edit this menu" "$(curl -s -o /dev/null -w '%{http_code}' -X PUT -H "X-Restaurant-Token: $TOKEN2" $JSON -d '{"menu":[]}' $B/api/restaurant/restaurant-1/menu)" "403"
+check "no driver on shift -> order waits" "$(curl -s $AUTH $B/api/admin/orders | j "String(o.find(x=>x.id==$W2).driver_id)")" "null"
+apost /api/drivers/2/availability '{"available":true}' >/dev/null
+check "driver back on shift -> auto-assigned" "$(curl -s $AUTH $B/api/admin/orders | j "o.find(x=>x.id==$W2).driver_id")" "2"
+check "admin map: drivers, restaurant pin, deliveries" "$(curl -s $AUTH $B/api/admin/map | j 'o.drivers.length+","+o.restaurants.length+","+o.deliveries.length')" "1,1,2"
+check "admin hub page links every section" "$(curl -s $AUTH $B/admin.html | grep -oE 'href="#(events|restaurants|orders|map|drivers|storefront|tips|texts|settings)"' | sort -u | wc -l | tr -d ' ')" "9"
+SET=$(curl -s $AUTH $B/api/admin/settings)
+check "hub settings: fee, 70/30, window/prep, speed" "$(echo "$SET" | j '[o.delivery_fee_cents,o.tip_driver_percent,o.tip_restaurant_percent,o.order_window_minutes,o.prep_minutes,o.driver_speed_kmh].join()')" "1000,70,30,60,30,15"
+check "hub settings: key status only (no secrets)" "$(echo "$SET" | j '[o.keys.stripe.set,o.keys.twilio.set,o.keys.twilio.dry_run,o.keys.openai.set].join()'),$(echo "$SET" | grep -c smoke-pass)" "false,false,true,false,0"
+check "hub text log lists all texts" "$(curl -s $AUTH $B/api/admin/notifications | j 'o.length>=10 && o.every(n=>n.status==="dry_run")')" "true"
+check "checkout is Cart -> Location -> Tip & Pay -> Confirm, GPS + SMS opt-in" "$(curl -s $B/checkout.html | grep -oE '1 Cart|2 Location|3 Tip &amp; Pay|4 Confirm|Use my GPS location|id="sms" checked' | tr '\n' ,)" "1 Cart,2 Location,3 Tip &amp; Pay,4 Confirm,Use my GPS location,id=\"sms\" checked,"
+echo "== Pre-orders before a restaurant's first (scheduled) window"
+curl -s -X PUT $JSON -d "{\"token\":\"$TOKEN2\",\"name\":\"TEST Tacos\",\"menu\":[{\"name\":\"Taco\",\"price\":4}]}" $B/api/setup >/dev/null
+LATER=$(node -e "const d=new Date(Date.now()+2*3600e3);const p=n=>String(n).padStart(2,'0');console.log(d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes()))")
+EVJSON=$(curl -s $AUTH $B/api/admin/events/smoke-weekend | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const e=JSON.parse(s);e.restaurants[1].window_starts=['$LATER'];console.log(JSON.stringify(e))})")
+apost /api/admin/events "$EVJSON" >/dev/null
+check "scheduled window shown as pre-order" "$(curl -s $B/api/restaurants | j 'const r=o.restaurants.find(x=>x.id==="restaurant-2"); r.open+","+r.window.status')" "true,upcoming"
+PRE=$(post /api/orders "{\"restaurant_id\":\"restaurant-2\",\"items\":[{\"id\":\"taco\",\"qty\":3}],\"customer\":{\"name\":\"Early Bird\",\"phone\":\"5551112222\"},$LOC}")
+check "pre-order joins the upcoming window" "$(echo "$PRE" | j 'o.window.status+","+(Date.parse(o.window.opens_at)>Date.now())')" "upcoming,true"
+check "dashboard: Upcoming - pre-orders" "$(curl -s -H "X-Restaurant-Token: $TOKEN2" $B/api/restaurant/restaurant-2/dashboard | j 'o.slots[0].status_label+","+o.slots[0].orders.length')" "Upcoming - pre-orders,1"
+OPENED=$(curl -s -X POST -H "X-Restaurant-Token: $TOKEN2" $B/api/restaurant/restaurant-2/window/open | j 'o.status')
+check "opening the window early brings the pre-orders" "$OPENED,$(curl -s -H "X-Restaurant-Token: $TOKEN2" $B/api/restaurant/restaurant-2/dashboard | j 'o.slots.length+","+o.slots[0].orders.length')" "open,1,1"
+check "customer pages served" "$(for p in / /restaurants.html /menu.html /checkout.html /order.html /setup.html; do curl -s -o /dev/null -w '%{http_code} ' $B$p; done)" "200 200 200 200 200 200"
+check "admin/driver pages need login" "$(for p in /admin.html /driver.html; do curl -s -o /dev/null -w '%{http_code} ' $B$p; done)" "401 401"
+check "...and open with the password" "$(for p in /admin.html /driver.html /restaurant.html; do curl -s -o /dev/null -w '%{http_code} ' $AUTH $B$p; done)" "200 200 200"
+check "no real SMS sent (all dry-run)" "$(curl -s $AUTH $B/api/admin/orders/${ID[A]}/notifications | j "o.every(n=>n.status===\"dry_run\")")" "true"
+
+echo "----"; echo "$pass passed, $fail failed"
+[[ $fail -eq 0 ]]

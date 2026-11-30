@@ -1,0 +1,157 @@
+<!doctype html>
+<!--
+  driver.html - DELIVERY DRIVER page. Opened from the driver's own QR code / login
+  code (/d -> driver.html?token=...: only that driver), or with the admin password
+  (then pick any driver).  -> On shift -> "Share my GPS" (keeps the admin map, customer
+  maps, ETAs and "driver is close" texts live). Your stops are listed in ROUTE
+  ORDER (closest-first, planned when you pick up) with an ETA for each.
+  "Picked up batch" when the restaurant marks it ready -> customers get their
+  stop # + ETA by text. "Delivered" after each handoff -> remaining ETAs are
+  recomputed and re-texted if they moved. Refreshes every 10 s.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Driver | SKIP THE LINE.</title>
+  <!-- Heading font: 'Rye' (hand-lettered, rustic). Falls back to Georgia/serif if offline. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="brand"></header>
+  <main>
+    <h1>Driver</h1>
+    <label>I am<select id="who"></select></label>
+    <!-- THE MAP is the main view: 🚚 = you (live GPS), gold 1, 2, 3... = your stops in delivery order. -->
+    <div class="map driver-map" id="map"></div>
+    <p class="muted center" id="map-legend">🚚 you · <span class="pin-inline">1</span> <span class="pin-inline">2</span> <span class="pin-inline">3</span> your stops in delivery order · ▣ pickup</p>
+    <div id="next" class="card center" hidden></div>
+    <div class="card" id="me" hidden>
+      <div class="row"><button id="shift"></button><button class="secondary" id="gps">📍 Share my GPS</button></div>
+      <p class="muted" id="gps-msg"></p>
+      <div class="stats" id="tips"></div>
+    </div>
+    <div id="jobs"></div>
+  </main>
+  <script src="/js/common.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const token = param('token'); // the driver's own login (QR code or typed code)
+    let driverId = Number(param('driver')) || Number(localStorage.getItem('driverId')) || 0;
+    // Every API call carries the driver's token (admins use the password instead).
+    const dapi = (url, opt = {}) => api(url, { ...opt, headers: token ? { 'X-Driver-Token': token } : {} });
+    let data, map, layer, watch = null, lastSent = 0;
+    const act = async (fn) => { try { const r = await fn(); await load(); return r; } catch (e) { alert(e.message); } };
+
+    async function people() {
+      const list = await dapi('/api/drivers');
+      if (token && list[0]) {
+        driverId = list[0].id; // a driver link only ever returns that one driver
+        $('who').closest('label').hidden = true;
+        document.querySelector('h1').textContent = `Hi, ${list[0].name.split(' ')[0]}`;
+        localStorage.setItem('driverLogin', JSON.stringify({ name: list[0].name, redirect: location.pathname + location.search }));
+        return;
+      }
+      if (!list.some((d) => d.id === driverId)) driverId = list[0] ? list[0].id : 0;
+      $('who').innerHTML = list.map((d) => `<option value="${d.id}" ${d.id === driverId ? 'selected' : ''}>${esc(d.name)}</option>`).join('') || '<option>No drivers yet - ask the admin</option>';
+      $('who').onchange = (e) => { driverId = Number(e.target.value); localStorage.setItem('driverId', driverId); load(); };
+    }
+
+    // Delivery time window shown to the driver: ETA -5 / +10 min (ASSUMPTION, see README).
+    const windowText = (eta) => eta && eta.eta_at
+      ? `${clock(new Date(Date.parse(eta.eta_at) - 5 * 60000).toISOString())}-${clock(new Date(Date.parse(eta.eta_at) + 10 * 60000).toISOString())}` : '';
+
+    let fitted = false;
+    async function drawMap() {
+      try {
+        const stops = data.deliveries.filter((o) => !['delivered', 'cancelled'].includes(o.status))
+          .sort((a, b) => (a.route_seq || 99) - (b.route_seq || 99));
+        const me = data.driver.lat != null ? { lat: data.driver.lat, lng: data.driver.lng } : null;
+        const center = me || stops[0] || data.event_center || { lat: 39.5, lng: -98.35 };
+        if (!map) map = await makeMap('map', center, me || stops.length ? 16 : 4);
+        if (layer) layer.remove();
+        layer = L.layerGroup().addTo(map);
+        // Restaurant pickup points for batches not picked up yet.
+        (data.pickups || []).forEach((p) => L.marker([p.lat, p.lng], { icon: pinIcon('▣', 'rest') }).bindTooltip(`Pickup: ${p.name}`).addTo(layer));
+        // Numbered pin per delivery, in delivery order.
+        stops.forEach((o) => L.marker([o.lat, o.lng], { icon: pinIcon(o.route_seq || '?') })
+          .bindPopup(`<strong>Stop #${o.route_seq || '?'}</strong> · ${esc(o.campsite || 'Pin')}<br>${esc(o.customer_name)}<br>${o.eta && o.eta.eta_at ? 'ETA ' + clock(o.eta.eta_at) + ' (' + windowText(o.eta) + ')' : ''}`)
+          .addTo(layer));
+        // Route line: you -> stop 1 -> stop 2 ...
+        const line = [...(me ? [[me.lat, me.lng]] : []), ...stops.map((o) => [o.lat, o.lng])];
+        if (line.length > 1) L.polyline(line, { color: '#d4af37', weight: 3, dashArray: '6 6' }).addTo(layer);
+        // You (live GPS), drawn last so it sits on top.
+        if (me) L.marker([me.lat, me.lng], { icon: pinIcon('🚚', 'driver'), zIndexOffset: 1000 }).bindTooltip('You').addTo(layer);
+        const pts = [...(me ? [me] : []), ...stops];
+        if (!fitted && pts.length > 1) { map.fitBounds(pts.map((p) => [p.lat, p.lng]), { padding: [30, 30], maxZoom: 17 }); fitted = true; }
+      } catch (e) { $('map').innerHTML = `<p class="muted center">${esc(e.message)}</p>`; }
+    }
+
+    async function load() {
+      if (!driverId) return;
+      try {
+        data = await dapi(`/api/drivers/${driverId}/deliveries`);
+        $('me').hidden = false;
+        $('shift').textContent = data.driver.is_available ? '✓ On shift (tap to go off)' : 'Off shift (tap to go on)';
+        $('shift').className = data.driver.is_available ? '' : 'secondary';
+        $('tips').innerHTML = `<div><b>${money(data.tips.recent_cents)}</b>tips today</div><div><b>${money(data.tips.all_time_cents)}</b>tips all time</div>`;
+        // Group active jobs by batch (one pickup per restaurant window).
+        const groups = {};
+        data.deliveries.forEach((o) => { const k = o.status === 'delivered' || o.status === 'cancelled' ? 'done' : o.batch_id; (groups[k] = groups[k] || []).push(o); });
+        $('jobs').innerHTML = Object.entries(groups).sort(([a], [b]) => (a === 'done') - (b === 'done')).map(([k, list]) => {
+          if (k === 'done') return `<div class="card"><h3 style="margin-top:0">Done today</h3>${list.map((o) => `<div class="muted">#${o.id} ${esc(o.campsite || '')} · ${esc(STATUS_LABELS[o.status])} · tip ${money(o.tip_driver_cents)}</div>`).join('')}</div>`;
+          const first = list[0];
+          const waiting = list.some((o) => o.status === 'preparing');
+          const ready = first.batch_status === 'ready' || list.every((o) => o.ready_for_pickup);
+          return `<div class="card slot ${esc(first.batch_status || '')}">
+            <div class="slot-head"><strong>${esc(first.restaurant_name)} · pickup ${clock(first.pickup_at)}</strong>
+              ${waiting ? (ready ? `<button data-pick="${first.batch_id}">Picked up batch (${list.length})</button>` : `<span class="muted">Cooking · ready ~${clock(first.pickup_at)}</span>`) : ''}</div>
+            ${list.sort((a, b) => (a.route_seq || 99) - (b.route_seq || 99)).map((o) => `<div class="ticket">
+              <div class="slot-head"><strong>Stop #${o.route_seq || '?'} · ${esc(o.campsite || 'Pin')} · ${esc(o.customer_name)}</strong>
+                <span>${o.eta && o.eta.eta_at ? `ETA ${clock(o.eta.eta_at)}<div class="muted">deliver ${windowText(o.eta)}</div>` : ''}</span></div>
+              ${o.location_note ? `<div class="muted">${esc(o.location_note)}</div>` : ''}
+              <div class="muted">${o.items.map((i) => `${i.qty}× ${esc(i.name)}`).join(', ')}${o.notes ? ' · ' + esc(o.notes) : ''}</div>
+              <div class="muted">${o.payment_status === 'due_on_delivery' ? `<strong class="error">Collect ${money(o.total_cents)}</strong>` : 'Paid'} · your tip ${money(o.tip_driver_cents)} · <a href="tel:${esc(o.customer_phone)}">Call</a> ·
+                <a target="_blank" href="https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}">Navigate</a></div>
+              ${o.status === 'out_for_delivery' ? `<button class="small" data-done="${o.id}">✓ Delivered</button>` : ''}</div>`).join('')}
+          </div>`;
+        }).join('') || '<div class="card center muted">No deliveries assigned. Stay on shift - batches are handed out when an order window closes.</div>';
+        const next = data.deliveries.filter((o) => o.status === 'out_for_delivery').sort((a, b) => a.route_seq - b.route_seq)[0];
+        $('next').hidden = !next;
+        if (next) $('next').innerHTML = `<div class="muted">Next stop</div><div class="countdown">#${next.route_seq} · ${esc(next.campsite || 'Pin')}</div>
+          <div>${esc(next.customer_name)}${next.eta && next.eta.eta_at ? ` · ETA ${clock(next.eta.eta_at)} (${windowText(next.eta)})` : ''}</div>
+          <a class="btn small" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination=${next.lat},${next.lng}">Navigate</a>`;
+        drawMap();
+      } catch (e) { $('jobs').innerHTML = `<p class="error">${esc(e.message)}</p>`; }
+    }
+
+    $('shift').onclick = () => act(() => dapi(`/api/drivers/${driverId}/availability`, { method: 'POST', body: { available: !data.driver.is_available } }));
+    $('gps').onclick = () => {
+      if (!navigator.geolocation) return ($('gps-msg').textContent = 'This phone does not share GPS.');
+      if (watch !== null) { navigator.geolocation.clearWatch(watch); watch = null; $('gps').textContent = '📍 Share my GPS'; $('gps-msg').textContent = 'GPS sharing off.'; return; }
+      $('gps').textContent = '⏹ Stop sharing GPS';
+      watch = navigator.geolocation.watchPosition(async (p) => {
+        if (Date.now() - lastSent < 10000) return; // at most every 10 s
+        lastSent = Date.now();
+        try {
+          await dapi(`/api/drivers/${driverId}/location`, { method: 'POST', body: { lat: p.coords.latitude, lng: p.coords.longitude } });
+          $('gps-msg').textContent = `Sharing GPS (±${Math.round(p.coords.accuracy)} m) · ${clock(new Date().toISOString())}`;
+        } catch (e) { $('gps-msg').textContent = e.message; }
+      }, (e) => { $('gps-msg').textContent = 'GPS error: ' + e.message; }, { enableHighAccuracy: true, maximumAge: 5000 });
+    };
+    $('jobs').onclick = (e) => {
+      const b = e.target.closest('button');
+      if (b && b.dataset.pick) act(async () => {
+        const r = await dapi(`/api/drivers/${driverId}/batches/${b.dataset.pick}/pickup`, { method: 'POST' });
+        alert(`Picked up ${r.picked_up}. Route planned closest-first; customers have been texted their stop # and ETA.`);
+      });
+      if (b && b.dataset.done) act(() => dapi(`/api/drivers/${driverId}/orders/${b.dataset.done}/status`, { method: 'POST', body: { status: 'delivered' } }));
+    };
+    (async () => {
+      await people(); await load(); setInterval(load, 10000);
+      if (token && navigator.geolocation) $('gps').click(); // drivers share GPS automatically after login (phone asks once)
+    })();
+  </script>
+</body>
+</html>

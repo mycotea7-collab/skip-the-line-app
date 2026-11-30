@@ -1,0 +1,41 @@
+<!doctype html>
+<!--
+  github-pages/index.html - OPTIONAL static landing page for GitHub Pages.
+  GitHub Pages can only host static files, so it cannot run the ordering app
+  (that needs the Node server, e.g. on Render). Put THIS file in your existing
+  GitHub Pages repo as index.html and change LIVE_APP_URL below to your Render
+  address. The festival QR code can point at either page.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SKIP THE LINE. | Festival Food Delivered to Your Campsite</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap" />
+  <style>
+    body { margin: 0; background: #0b0b0b; color: #f5f1e6; font-family: Arial, sans-serif; text-align: center; }
+    main { max-width: 520px; margin: 0 auto; padding: 48px 18px; }
+    h1 { font-family: 'Rye', Georgia, serif; color: #d4af37; font-size: 44px; margin: 0; }
+    .pill { display: inline-block; background: #d4af37; color: #0b0b0b; font-weight: bold; border-radius: 999px; padding: 8px 18px; margin: 14px 0 28px; letter-spacing: 1px; }
+    .wood { height: 10px; margin: 0 0 28px; border-radius: 4px; background: repeating-linear-gradient(90deg, #3b2a1a 0 38px, #5a3f24 38px 40px); border-top: 1px solid #d4af37; border-bottom: 1px solid #d4af37; }
+    a.btn { display: block; background: #d4af37; color: #0b0b0b; text-decoration: none; font-weight: bold; font-size: 20px; border-radius: 999px; padding: 18px; margin: 12px 0; }
+    a.btn.alt { background: #1a1a1a; color: #d4af37; border: 1px solid #d4af37; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>SKIP THE LINE.</h1>
+    <p>Festival Food Delivered to Your Campsite</p>
+    <span class="pill">FLAT $10 DELIVERY</span>
+    <div class="wood"></div>
+    <a class="btn" id="order" href="#">Order food now</a>
+    <a class="btn alt" id="staff-r" href="#">Restaurants: enter your code</a>
+    <a class="btn alt" id="staff-d" href="#">Drivers: enter your code</a>
+  </main>
+  <script>
+    const LIVE_APP_URL = 'https://YOUR-APP.onrender.com'; // <-- change to your Render address
+    document.getElementById('order').href = LIVE_APP_URL + '/';
+    document.getElementById('staff-r').href = LIVE_APP_URL + '/r';
+    document.getElementById('staff-d').href = LIVE_APP_URL + '/d';
+  </script>
+</body>
+</html>

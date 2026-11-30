@@ -1,0 +1,22 @@
+{
+  "name": "skip-the-line",
+  "version": "1.0.0",
+  "description": "SKIP THE LINE. - festival food delivered to your campsite. Four role doors (Admin hub, Customers, Restaurants, Drivers), per-weekend restaurant slots with QR setup, 1-hour order windows, flat $10 delivery, optional 70/30 tips, GPS/pin location, route planning, ETA texts.",
+  "main": "server.js",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "smoke": "bash scripts/smoke-test.sh"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.4.1",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4",
+    "stripe": "^17.5.0"
+  }
+}

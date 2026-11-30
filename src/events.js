@@ -1,0 +1,214 @@
+/**
+ * events.js - Per-event (per-weekend) restaurant line-up.
+ *
+ * IMPORTANT: there are NO hardcoded restaurants in this codebase.
+ * Each weekend/festival Michael partners with a different set of restaurants.
+ * The line-up lives in an event JSON file: data/events/<event-id>.json
+ *
+ * Restaurant entries start as EMPTY SLOTS. The admin adds a slot and prints
+ * its QR code; the restaurant scans it and fills in its own name, logo text
+ * and menu on the setup page (setup.html). Until a slot has a name and at
+ * least one menu item, customers never see it.
+ *
+ * Restaurant entry shape (all optional except id):
+ *   { id, name, logo_text, tagline, image, lat, lng,
+ *     window_starts: ["2026-12-05T17:00", ...],   // scheduled 1-hour order windows (server local time)
+ *     menu: [{ id, name, description, price, category, available }] }
+ *
+ *   paused: true   // optional: "Stop taking orders" from the restaurant dashboard
+ *
+ * Restaurants are an open list per weekend (never hardcoded in code).
+ */
+const fs = require('fs');
+const path = require('path');
+const config = require('./config');
+const { getSetting, setSetting } = require('./db');
+
+const EVENTS_DIR = path.resolve(config.eventsDir);
+fs.mkdirSync(EVENTS_DIR, { recursive: true });
+
+// Event and restaurant ids end up in file names / URLs, so keep them simple.
+const ID_PATTERN = /^[a-z0-9][a-z0-9-_]{0,63}$/i;
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+
+/** Validate one menu item; pushes problems into `errors`. */
+function validateItem(item, w, errors, ids) {
+  if (!item || typeof item !== 'object') return errors.push(`${w} must be an object.`);
+  if (typeof item.id !== 'string' || !item.id.trim()) errors.push(`${w}.id is required.`);
+  else if (ids.has(item.id)) errors.push(`${w}.id "${item.id}" is duplicated.`);
+  else ids.add(item.id);
+  if (typeof item.name !== 'string' || !item.name.trim()) errors.push(`${w}.name is required.`);
+  if (!isNum(item.price) || item.price < 0 || item.price > 10000) errors.push(`${w}.price must be a number in dollars, e.g. 12.5.`);
+}
+
+/** Validate an event object; returns a list of problems (empty = valid). */
+function validateEvent(ev) {
+  const errors = [];
+  if (!ev || typeof ev !== 'object') return ['Event must be a JSON object.'];
+  if (!ID_PATTERN.test(ev.id || '')) errors.push('id must be letters, numbers, dashes (e.g. "2026-12-05-weekend").');
+  if (ev.location !== undefined && ev.location !== null) {
+    const l = ev.location;
+    if (!isNum(l.lat) || !isNum(l.lng)) errors.push('location needs numeric lat and lng (or remove it).');
+    if (l.radius_km !== undefined && !isNum(l.radius_km)) errors.push('location.radius_km must be a number.');
+  }
+  if (!Array.isArray(ev.restaurants)) {
+    errors.push('restaurants must be an array (it can be empty).');
+    return errors;
+  }
+  const seen = new Set();
+  ev.restaurants.forEach((r, i) => {
+    const where = `restaurants[${i}]`;
+    if (!r || typeof r !== 'object') return errors.push(`${where} must be an object.`);
+    if (!ID_PATTERN.test(r.id || '')) errors.push(`${where}.id must be a short slug, e.g. "restaurant-1".`);
+    else if (seen.has(r.id)) errors.push(`${where}.id "${r.id}" is used twice.`);
+    else seen.add(r.id);
+    if (r.name !== undefined && typeof r.name !== 'string') errors.push(`${where}.name must be text (it may be blank for an empty slot).`);
+    if ((r.lat !== undefined && r.lat !== null && !isNum(r.lat)) || (r.lng !== undefined && r.lng !== null && !isNum(r.lng))) {
+      errors.push(`${where}.lat/lng must be numbers.`);
+    }
+    if (r.window_starts !== undefined) {
+      if (!Array.isArray(r.window_starts) || r.window_starts.some((t) => Number.isNaN(Date.parse(t)))) {
+        errors.push(`${where}.window_starts must be a list of date-times like "2026-12-05T17:00".`);
+      }
+    }
+    const menu = r.menu === undefined ? [] : r.menu;
+    if (!Array.isArray(menu)) return errors.push(`${where}.menu must be an array.`);
+    const ids = new Set();
+    menu.forEach((item, j) => validateItem(item, `${where}.menu[${j}]`, errors, ids));
+  });
+  return errors;
+}
+
+/** A restaurant is "listed" once it has a name and at least one available item. */
+function isListed(r) {
+  return Boolean(r && r.name && r.name.trim() && (r.menu || []).some((m) => m.available !== false));
+}
+
+function listEvents() {
+  return fs
+    .readdirSync(EVENTS_DIR)
+    .filter((f) => f.endsWith('.json') && !f.startsWith('_'))
+    .map((f) => {
+      try {
+        const ev = JSON.parse(fs.readFileSync(path.join(EVENTS_DIR, f), 'utf8'));
+        return { id: ev.id, name: ev.name || '', dates: ev.dates || '', restaurants: (ev.restaurants || []).length, file: f };
+      } catch (e) {
+        return { id: f.replace(/\.json$/, ''), name: '(unreadable JSON)', file: f, error: e.message };
+      }
+    });
+}
+
+/** Load one event (null if missing/invalid). Read from disk each time so edits show up live. */
+function loadEvent(id) {
+  if (!id || !ID_PATTERN.test(id)) return null;
+  const file = path.join(EVENTS_DIR, `${id}.json`);
+  if (!fs.existsSync(file)) return null;
+  try {
+    const ev = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (validateEvent(ev).length) return null;
+    ev.restaurants.forEach((r) => { r.menu = r.menu || []; r.name = r.name || ''; });
+    return ev;
+  } catch {
+    return null;
+  }
+}
+
+/** Save (create or replace) an event file. Throws with .errors if invalid. */
+function saveEvent(ev) {
+  const clean = { ...ev };
+  delete clean._readme;
+  const errors = validateEvent(clean);
+  if (errors.length) throw Object.assign(new Error('Invalid event'), { errors, status: 400 });
+  fs.writeFileSync(path.join(EVENTS_DIR, `${clean.id}.json`), JSON.stringify(clean, null, 2));
+  return clean;
+}
+
+/** Add an EMPTY restaurant slot to an event. Returns the new slot. */
+function addSlot(eventId) {
+  const ev = loadEvent(eventId);
+  if (!ev) throw Object.assign(new Error('Event not found.'), { status: 404 });
+  let n = ev.restaurants.length + 1;
+  while (ev.restaurants.some((r) => r.id === `restaurant-${n}`)) n++;
+  const slot = { id: `restaurant-${n}`, name: '', logo_text: '', tagline: '', menu: [] };
+  ev.restaurants.push(slot);
+  saveEvent(ev);
+  return slot;
+}
+
+/** Replace selected fields of one restaurant entry (used by the setup page). */
+const slug = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'item';
+
+/**
+ * Clean a menu sent from the setup page or the restaurant dashboard.
+ * Keeps existing item ids (so carts keep working), makes ids for new items,
+ * price in dollars (2 decimals), category default "Menu", available = not sold out.
+ */
+function normaliseMenu(menu) {
+  if (!Array.isArray(menu)) throw Object.assign(new Error('menu must be a list.'), { status: 400 });
+  const used = new Set();
+  return menu.map((i) => {
+    let id = typeof i.id === 'string' && i.id.trim() ? i.id.trim().slice(0, 60) : slug(i.name);
+    while (used.has(id)) id += '-2';
+    used.add(id);
+    return {
+      id,
+      name: String(i.name || '').trim().slice(0, 80),
+      description: String(i.description || '').trim().slice(0, 200),
+      price: Math.round(Number(i.price) * 100) / 100,
+      category: String(i.category || 'Menu').trim().slice(0, 40) || 'Menu',
+      available: i.available !== false,
+    };
+  });
+}
+
+function updateRestaurant(eventId, restaurantId, fields) {
+  const ev = loadEvent(eventId);
+  if (!ev) throw Object.assign(new Error('Event not found.'), { status: 404 });
+  const r = ev.restaurants.find((x) => x.id === restaurantId);
+  if (!r) throw Object.assign(new Error('Restaurant slot not found.'), { status: 404 });
+  Object.assign(r, fields);
+  saveEvent(ev);
+  return r;
+}
+
+function getActiveEventId() {
+  return getSetting('active_event_id') || null;
+}
+
+function setActiveEventId(id) {
+  if (id !== null && !loadEvent(id)) throw new Error(`Event "${id}" not found or invalid.`);
+  setSetting('active_event_id', id === null ? '' : id);
+}
+
+function getActiveEvent() {
+  return loadEvent(getActiveEventId());
+}
+
+/** Restaurant (any event) by ids, or null. */
+function getRestaurant(eventId, restaurantId) {
+  const ev = loadEvent(eventId);
+  const r = ev && ev.restaurants.find((x) => x.id === String(restaurantId));
+  return r ? { eventId: ev.id, ...r } : null;
+}
+
+/** Restaurant from the ACTIVE event, or null. */
+function getActiveRestaurant(restaurantId) {
+  const id = getActiveEventId();
+  return id ? getRestaurant(id, restaurantId) : null;
+}
+
+module.exports = {
+  normaliseMenu,
+  validateEvent,
+  isListed,
+  listEvents,
+  loadEvent,
+  saveEvent,
+  addSlot,
+  updateRestaurant,
+  getActiveEventId,
+  setActiveEventId,
+  getActiveEvent,
+  getRestaurant,
+  getActiveRestaurant,
+};

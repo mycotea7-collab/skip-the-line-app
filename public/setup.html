@@ -1,0 +1,150 @@
+<!doctype html>
+<!--
+  setup.html?token=... - Restaurant setup page, opened by scanning the restaurant's QR code.
+  No password: the secret token in the link only opens THIS restaurant's slot.
+  Starts EMPTY. The restaurant:
+    - sets its name, logo text, tagline and pickup pin
+    - types its menu in plain words into the assistant ("burger 12, fries 5, add cheese +1").
+      The assistant proposes items (name, description, price, category) - with OPENAI_API_KEY
+      it uses AI, otherwise a built-in "name price" reader. Nothing is saved until they confirm.
+    - can also add items by hand, edit prices, mark sold out, or delete items, then Save.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Restaurant setup | SKIP THE LINE.</title>
+  <!-- Heading font: 'Rye' (hand-lettered, rustic). Falls back to Georgia/serif if offline. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="brand"></header>
+  <main>
+    <h1>Set up your restaurant</h1>
+    <p class="muted" id="event"></p>
+    <p class="error" id="err"></p>
+    <div id="app" hidden>
+      <div class="card">
+        <label>Restaurant name<input id="name" maxlength="80" placeholder="Your restaurant" /></label>
+        <div class="row"><label>Logo text<input id="logo_text" maxlength="40" placeholder="e.g. BBQ" /></label>
+          <label>Tagline<input id="tagline" maxlength="120" placeholder="e.g. Smoked low & slow" /></label></div>
+        <button class="secondary small" id="pin">📍 Set pickup spot to my GPS</button> <span class="muted" id="pin-msg"></span>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0">Menu assistant</h3>
+        <div class="chat" id="chat"><div class="bot">Hi! Type your menu the way you'd say it, e.g. <em>"burger 12, fries 5, add cheese +1, Drinks: lemonade 4"</em>. I'll turn it into items you can check before saving.</div></div>
+        <textarea id="say" rows="3" placeholder="burger 12, fries 5, add cheese +1"></textarea>
+        <button class="block" id="ask">Suggest items</button>
+        <div id="proposal"></div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0">Your menu <span class="muted" id="count"></span></h3>
+        <div class="scroll"><table class="list edit" id="menu"></table></div>
+        <h3>Add an item by hand</h3>
+        <form id="add" class="row" style="flex-wrap:wrap">
+          <label>Name<input name="name" required /></label><label>Price ($)<input name="price" inputmode="decimal" required /></label>
+          <label>Category<input name="category" placeholder="Menu" /></label><label>Description<input name="description" /></label>
+          <button type="submit" class="small">Add</button>
+        </form>
+      </div>
+      <button class="block" id="save">Save menu</button>
+      <p class="center" id="save-msg"></p>
+      <p class="center"><a id="dash" href="#">Open my orders dashboard →</a></p>
+    </div>
+  </main>
+  <script src="/js/common.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const token = param('token') || '';
+    let menu = [], proposed = [], pin = {};
+
+    function renderMenu() {
+      $('count').textContent = `(${menu.length} item${menu.length === 1 ? '' : 's'})`;
+      $('menu').innerHTML = '<tr><th>Name</th><th>Description</th><th>Price</th><th>Category</th><th>Sold out</th><th></th></tr>' +
+        (menu.map((m, i) => `<tr>
+          <td><input data-i="${i}" data-f="name" value="${esc(m.name)}" /></td>
+          <td><input data-i="${i}" data-f="description" value="${esc(m.description || '')}" /></td>
+          <td><input data-i="${i}" data-f="price" inputmode="decimal" value="${esc(m.price)}" style="width:80px" /></td>
+          <td><input data-i="${i}" data-f="category" value="${esc(m.category || 'Menu')}" /></td>
+          <td><input type="checkbox" data-i="${i}" data-f="soldout" ${m.available === false ? 'checked' : ''} style="width:auto" /></td>
+          <td><button class="small secondary" data-del="${i}">Delete</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">Empty - use the assistant or add items by hand.</td></tr>');
+    }
+    $('menu').oninput = $('menu').onchange = (e) => {
+      const el = e.target, i = Number(el.dataset.i);
+      if (!el.dataset.f) return;
+      if (el.dataset.f === 'soldout') menu[i].available = !el.checked;
+      else menu[i][el.dataset.f] = el.dataset.f === 'price' ? el.value : el.value;
+    };
+    $('menu').onclick = (e) => { const b = e.target.closest('[data-del]'); if (b) { menu.splice(Number(b.dataset.del), 1); renderMenu(); } };
+    $('add').onsubmit = (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      const price = parseFloat(String(f.get('price')).replace('$', ''));
+      if (!(price >= 0)) return alert('Enter a price, e.g. 12 or 12.50');
+      menu.push({ name: f.get('name').trim(), price, category: f.get('category').trim() || 'Menu', description: f.get('description').trim() });
+      e.target.reset(); renderMenu();
+    };
+
+    // ---- Assistant: proposes items; restaurant edits and confirms ----
+    function renderProposal(msg) {
+      $('proposal').innerHTML = proposed.length ? `<p>${esc(msg)}</p><table class="list edit">
+        <tr><th>Name</th><th>Description</th><th>Price</th><th>Category</th><th></th></tr>${proposed.map((p, i) => `<tr>
+          <td><input data-p="${i}" data-f="name" value="${esc(p.name)}" /></td><td><input data-p="${i}" data-f="description" value="${esc(p.description || '')}" /></td>
+          <td><input data-p="${i}" data-f="price" value="${esc(p.price)}" style="width:80px" /></td><td><input data-p="${i}" data-f="category" value="${esc(p.category || 'Menu')}" /></td>
+          <td><button class="small secondary" data-x="${i}">✕</button></td></tr>`).join('')}</table>
+        <div class="row"><button id="confirm">✓ Add these ${proposed.length} to my menu</button><button class="secondary" id="discard">Discard</button></div>` : '';
+    }
+    $('proposal').oninput = (e) => { const el = e.target; if (el.dataset.p) proposed[Number(el.dataset.p)][el.dataset.f] = el.value; };
+    $('proposal').onclick = (e) => {
+      const x = e.target.closest('[data-x]');
+      if (x) { proposed.splice(Number(x.dataset.x), 1); renderProposal('Edit anything that looks off:'); }
+      if (e.target.id === 'confirm') {
+        menu.push(...proposed.map((p) => ({ ...p, price: parseFloat(p.price) })));
+        chat('bot', `Added ${proposed.length} item(s). Remember to tap "Save menu".`);
+        proposed = []; renderProposal(); renderMenu();
+      }
+      if (e.target.id === 'discard') { proposed = []; renderProposal(); }
+    };
+    function chat(who, text) { $('chat').insertAdjacentHTML('beforeend', `<div class="${who}">${esc(text)}</div>`); $('chat').scrollTop = 1e6; }
+    $('ask').onclick = async () => {
+      const text = $('say').value.trim();
+      if (!text) return;
+      chat('me', text); $('say').value = '';
+      try {
+        const r = await api('/api/setup/assist', { method: 'POST', body: { token, text } });
+        proposed = r.items;
+        chat('bot', r.message || `I found ${r.items.length} item(s).`);
+        if (r.unparsed && r.unparsed.length) chat('bot', `I couldn't read: ${r.unparsed.join(' | ')}. Try "name price".`);
+        renderProposal('Here is what I understood. Edit anything, then confirm:');
+      } catch (e) { chat('bot', e.message); }
+    };
+
+    $('pin').onclick = async () => {
+      $('pin-msg').textContent = 'Finding you...';
+      try { const p = await getGps(); pin = { lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6) }; $('pin-msg').textContent = `✓ Pickup spot set (±${p.accuracy_m} m). Save to keep it.`; }
+      catch (e) { $('pin-msg').textContent = e.message; }
+    };
+
+    $('save').onclick = async () => {
+      try {
+        const r = await api('/api/setup', { method: 'PUT', body: { token, name: $('name').value, logo_text: $('logo_text').value, tagline: $('tagline').value, ...pin,
+          menu: menu.map((m) => ({ ...m, price: parseFloat(String(m.price).replace('$', '')) })) } });
+        menu = r.restaurant.menu; renderMenu();
+        $('save-msg').innerHTML = r.listed ? '<span class="ok-text">✓ Saved. Your menu is live when you open an order window.</span>' : '<span class="muted">Saved. Add a name and at least one item to go live.</span>';
+      } catch (e) { $('save-msg').innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+    };
+
+    api(`/api/setup?token=${encodeURIComponent(token)}`).then((d) => {
+      $('app').hidden = false;
+      $('event').textContent = `${d.event.name || d.event.id}${d.event.dates ? ' · ' + d.event.dates : ''}${d.ai ? ' · AI assistant on' : ''}`;
+      const r = d.restaurant;
+      $('name').value = r.name; $('logo_text').value = r.logo_text; $('tagline').value = r.tagline;
+      menu = r.menu.slice(); renderMenu();
+      $('dash').href = `/restaurant.html?r=${encodeURIComponent(r.id)}&token=${encodeURIComponent(token)}`;
+    }).catch((e) => { $('err').textContent = e.message; });
+  </script>
+</body>
+</html>

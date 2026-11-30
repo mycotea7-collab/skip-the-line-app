@@ -1,0 +1,249 @@
+/**
+ * routes/public.js - Customer API (no login).
+ *
+ *   GET  /api/config                    fee, tax, tips, payment mode for the UI
+ *   GET  /api/restaurants               this weekend's restaurants + their order-window state
+ *   GET  /api/restaurants/:id           one restaurant + menu
+ *   GET  /api/zone-check?zip=           optional ZIP check (only used when ZONE_CHECK=on)
+ *   POST /api/quote                     price a cart + tip (no order created)
+ *   POST /api/orders                    place an order (location REQUIRED)
+ *   GET  /api/orders/:id?token=         live status, stop #, ETA, driver position (polled)
+ *   POST /api/orders/:id/location       customer re-shares location before pickup
+ *
+ * Customers can only order from a restaurant whose ONE-HOUR ORDER WINDOW is
+ * open (see batches.js). Each order joins that window's batch.
+ */
+const express = require('express');
+const config = require('../config');
+const { db } = require('../db');
+const events = require('../events');
+const batches = require('../batches');
+const { priceCart } = require('../pricing');
+const { checkZone } = require('../zones');
+const { validateLocation } = require('../geo');
+const { computeEta } = require('../eta');
+const orders = require('../orders');
+const payments = require('../payments');
+
+const router = express.Router();
+
+router.get('/config', (req, res) => {
+  res.json({
+    delivery_fee_cents: config.deliveryFeeCents,
+    tax_rate: config.taxRate,
+    payment_mode: payments.enabled ? 'stripe' : 'pay_on_delivery',
+    zone_check: config.zoneCheck,
+    tip_presets_cents: config.tipPresetsCents,
+    tip_driver_percent: config.tipDriverPercent,
+    max_tip_cents: config.maxTipCents,
+    order_window_minutes: config.orderWindowMinutes,
+    prep_minutes: config.prepMinutes,
+  });
+});
+
+/** Public summary of a restaurant (never includes tokens or private fields). */
+function publicRestaurant(eventId, r) {
+  // The window a new order would join right now (current hour, next hour slot, or a pre-order window).
+  const w = batches.targetWindow(eventId, r.id);
+  const current = batches.getOpenBatch(eventId, r.id);
+  return {
+    id: r.id,
+    name: r.name,
+    logo_text: r.logo_text || '',
+    tagline: r.tagline || '',
+    image: r.image || '',
+    open: Boolean(w), // can order now (false when paused / not started yet)
+    paused: Boolean(r.paused),
+    window: w ? {
+      opens_at: w.opens_at, closes_at: w.closes_at, pickup_at: w.pickup_at,
+      status: w.status,                // open | upcoming
+      next_slot: !current,             // true = the last window closed / not open yet; this order goes in the next one
+    } : null,
+    next_window: batches.nextScheduled(r),
+  };
+}
+
+// Restaurants are loaded per weekend from the active event file (none are hardcoded).
+// Blank slots (no name / no menu yet) are never shown.
+router.get('/restaurants', (req, res) => {
+  const ev = events.getActiveEvent();
+  if (!ev) return res.json({ event: null, restaurants: [] });
+  res.json({
+    event: { id: ev.id, name: ev.name || '', dates: ev.dates || '', location: ev.location || null },
+    restaurants: ev.restaurants.filter(events.isListed).map((r) => publicRestaurant(ev.id, r)),
+  });
+});
+
+router.get('/restaurants/:id', (req, res) => {
+  const ev = events.getActiveEvent();
+  const r = ev && ev.restaurants.find((x) => x.id === req.params.id);
+  if (!r || !events.isListed(r)) return res.status(404).json({ error: "That restaurant is not part of this weekend's line-up." });
+  res.json({ eventId: ev.id, ...publicRestaurant(ev.id, r), menu: r.menu, event_location: ev.location || null });
+});
+
+router.get('/zone-check', (req, res) => res.json(checkZone(req.query.zip, true)));
+
+router.post('/quote', (req, res, next) => {
+  try {
+    const r = events.getActiveRestaurant(req.body.restaurant_id);
+    if (!r || !events.isListed(r)) return res.status(404).json({ error: 'Restaurant not open.' });
+    res.json(priceCart(r, req.body.items, req.body.tip_cents));
+  } catch (e) {
+    next(e);
+  }
+});
+
+const windowInfo = (b) => ({ batch_id: b.id, opens_at: b.opens_at, closes_at: b.closes_at, pickup_at: b.pickup_at, status: b.status });
+
+/** Trim a string field and enforce a max length. */
+function clean(v, max) {
+  return typeof v === 'string' ? v.trim().slice(0, max) : '';
+}
+
+/**
+ * Place an order. Body:
+ * {
+ *   restaurant_id, items:[{id,qty}],
+ *   customer: { name, phone },
+ *   location: { lat, lng, accuracy_m, source:'gps'|'pin' },     // REQUIRED
+ *   delivery: { campsite, location_note, address_line1, city, zip },
+ *   tip_cents,     // optional (default 0 = no tip); split driver/restaurant (TIP_DRIVER_PERCENT)
+ *   sms_opt_in,    // default true: text me "on the way", ETA updates, "driver is close"
+ *   notes
+ * }
+ */
+router.post('/orders', async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const ev = events.getActiveEvent();
+    const restaurant = events.getActiveRestaurant(b.restaurant_id);
+    if (!ev || !restaurant || !events.isListed(restaurant)) {
+      return res.status(400).json({ error: 'That restaurant is not taking orders right now.' });
+    }
+    if (restaurant.paused) return res.status(409).json({ error: `${restaurant.name} has stopped taking orders for now (sold out).` });
+    // Missed the window? The order is not refused - it joins the next hour slot.
+    const plan = batches.targetWindow(ev.id, restaurant.id);
+    if (!plan) return res.status(409).json({ error: `${restaurant.name} isn't taking orders yet. Check back soon.` });
+
+    const errors = [];
+    const c = b.customer || {};
+    const d = b.delivery || {};
+    const name = clean(c.name, 100);
+    const phone = clean(c.phone, 30);
+    if (name.length < 2) errors.push('Name is required.');
+    // ASSUMPTION: US phone numbers (10 digits, optional leading 1).
+    const digits = phone.replace(/\D/g, '');
+    if (!(digits.length === 10 || (digits.length === 11 && digits.startsWith('1')))) {
+      errors.push('A valid 10-digit phone number is required.');
+    }
+    // Location is REQUIRED (GPS or map pin) and checked server-side.
+    const loc = validateLocation(b.location, ev.location);
+    if (!loc.ok) errors.push(loc.reason);
+    // ZIP only matters for street addresses when ZONE_CHECK=on.
+    const line1 = clean(d.address_line1, 200);
+    const zone = checkZone(d.zip, config.zoneCheck && Boolean(line1));
+    if (!zone.ok) errors.push(zone.reason);
+    if (errors.length) return res.status(400).json({ error: errors.join(' '), errors });
+
+    const priced = priceCart(restaurant, b.items, b.tip_cents); // throws 400 on bad cart / tip
+    const batch = plan.id ? plan : batches.targetWindow(ev.id, restaurant.id, { create: true });
+
+    const order = orders.createOrder({
+      event_id: ev.id,
+      restaurant_id: restaurant.id,
+      restaurant_name: restaurant.name,
+      ...priced,
+      customer_name: name,
+      customer_phone: digits.slice(-10),
+      lat: loc.lat,
+      lng: loc.lng,
+      location_accuracy_m: loc.accuracy_m,
+      location_source: loc.source,
+      location_updated_at: new Date().toISOString(),
+      batch_id: batch.id,
+      sms_opt_in: b.sms_opt_in === false ? 0 : 1,
+      campsite: clean(d.campsite, 40) || null,
+      location_note: clean(d.location_note, 300) || null,
+      address_line1: line1 || null,
+      city: clean(d.city, 100) || null,
+      zip: zone.zip,
+      notes: clean(b.notes, 500) || null,
+      payment_method: payments.enabled ? 'stripe' : 'pay_on_delivery',
+      payment_status: payments.enabled ? 'awaiting_payment' : 'due_on_delivery',
+    });
+
+    const statusUrl = `/order.html?id=${order.id}&token=${order.public_token}`;
+    if (payments.enabled) {
+      const session = await payments.createCheckoutSession(order);
+      db.prepare('UPDATE orders SET stripe_session_id = ? WHERE id = ?').run(session.id, order.id);
+      return res.status(201).json({ order_id: order.id, token: order.public_token, checkout_url: session.url, status_url: statusUrl, window: windowInfo(batch) });
+    }
+    res.status(201).json({ order_id: order.id, token: order.public_token, status_url: statusUrl, window: windowInfo(batch), order: orders.publicView(order) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** Look up an order by id + secret token (from the status link). */
+function findOrder(req) {
+  const order = orders.getOrder(Number(req.params.id));
+  const token = req.query.token || (req.body && req.body.token);
+  return order && order.public_token === token ? order : null;
+}
+
+/** Live status page data: status, stop #, ETA, driver position (only while out for delivery). */
+router.get('/orders/:id', async (req, res, next) => {
+  try {
+    let order = findOrder(req);
+    if (!order) return res.status(404).json({ error: 'Order not found.' });
+
+    // Returning from Stripe: verify payment server-side (never trust the URL alone).
+    if (payments.enabled && order.payment_status === 'awaiting_payment' && req.query.session_id === order.stripe_session_id) {
+      const { paid } = await payments.isSessionPaid(order.stripe_session_id);
+      if (paid) markPaid(order.id);
+      order = orders.getOrder(order.id);
+    }
+    const view = orders.publicView(order);
+    view.eta = computeEta(order);
+    const batch = order.batch_id && batches.getBatch(order.batch_id);
+    const r = batch && events.getRestaurant(batch.event_id, batch.restaurant_id);
+    view.restaurant_pin = r && Number.isFinite(r.lat) ? { lat: r.lat, lng: r.lng } : null;
+    if (order.status === 'out_for_delivery' && order.driver_id) {
+      const d = db.prepare('SELECT lat, lng, location_at FROM drivers WHERE id = ?').get(order.driver_id);
+      view.driver_position = d && d.lat != null ? { lat: d.lat, lng: d.lng, at: d.location_at } : null;
+    }
+    res.json(view);
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** Customer moved? Re-share location until the order is picked up. Body: { token, location } */
+router.post('/orders/:id/location', async (req, res, next) => {
+  try {
+    const order = findOrder(req);
+    if (!order) return res.status(404).json({ error: 'Order not found.' });
+    if (!['placed', 'accepted', 'preparing'].includes(order.status)) {
+      return res.status(409).json({ error: 'Your order is already on its way - call or text your driver instead.' });
+    }
+    const ev = events.loadEvent(order.event_id);
+    const loc = validateLocation(req.body && req.body.location, ev && ev.location);
+    if (!loc.ok) return res.status(400).json({ error: loc.reason });
+    db.prepare("UPDATE orders SET lat = ?, lng = ?, location_accuracy_m = ?, location_source = ?, location_updated_at = ?, updated_at = datetime('now') WHERE id = ?")
+      .run(loc.lat, loc.lng, loc.accuracy_m, loc.source, new Date().toISOString(), order.id);
+    orders.addOrderEvent(order.id, order.status, 'Customer updated location');
+    // Re-plan the driver's route if one is already assigned.
+    if (order.driver_id) await require('../dispatch').rerouteDriver(order.batch_id, order.driver_id);
+    res.json(orders.publicView(orders.getOrder(order.id)));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** Mark an order paid (shared by redirect check and webhook). */
+function markPaid(orderId) {
+  const r = db.prepare("UPDATE orders SET payment_status = 'paid' WHERE id = ? AND payment_status = 'awaiting_payment'").run(orderId);
+  if (r.changes) orders.addOrderEvent(orderId, 'placed', 'Paid via Stripe');
+}
+
+module.exports = { router, markPaid };

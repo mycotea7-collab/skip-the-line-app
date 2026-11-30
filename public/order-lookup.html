@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- order-lookup.html - sends the customer back to their last order's status page (saved on this device). -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Track your order | SKIP THE LINE.</title>
+  <!-- Heading font: 'Rye' (hand-lettered, rustic). Falls back to Georgia/serif if offline. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="brand" data-back="/" data-back-label="Restaurants"></header>
+  <main><div class="card center" id="box"></div></main>
+  <script src="/js/common.js"></script>
+  <script>
+    const last = localStorage.getItem('lastOrder');
+    if (last && last.startsWith('/order.html?')) location.replace(last);
+    else document.getElementById('box').innerHTML = '<h3>No recent order on this phone</h3><p class="muted">Use the link you got after ordering.</p><a class="btn" href="/">Order food</a>';
+  </script>
+</body>
+</html>

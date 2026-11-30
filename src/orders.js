@@ -1,0 +1,138 @@
+/**
+ * orders.js - Order data access and the status state machine.
+ *
+ * Status flow:
+ *   placed -> accepted -> preparing -> out_for_delivery -> delivered
+ *      \________\___________\______________\-----------> cancelled
+ *
+ *   - placed            customer submitted the order (and paid, if Stripe)
+ *   - accepted          restaurant accepted it -> a driver is dispatched
+ *   - preparing         restaurant is cooking; it can flag "ready for pickup"
+ *   - out_for_delivery  driver picked it up
+ *   - delivered         driver handed it over (cash collected if pay-on-delivery)
+ *   - cancelled         by restaurant/admin (not allowed once out for delivery,
+ *                       except by admin)
+ */
+const crypto = require('crypto');
+const { db } = require('./db');
+
+const STATUSES = ['placed', 'accepted', 'preparing', 'out_for_delivery', 'delivered', 'cancelled'];
+
+// Which status changes are allowed, and by whom.
+const TRANSITIONS = {
+  restaurant: {
+    placed: ['accepted', 'cancelled'],
+    accepted: ['preparing', 'cancelled'],
+    preparing: ['cancelled'],
+  },
+  driver: {
+    preparing: ['out_for_delivery'],
+    out_for_delivery: ['delivered'],
+  },
+  admin: {
+    placed: ['accepted', 'cancelled'],
+    accepted: ['preparing', 'cancelled'],
+    preparing: ['out_for_delivery', 'cancelled'],
+    out_for_delivery: ['delivered', 'cancelled'],
+  },
+};
+
+function canTransition(role, from, to) {
+  return Boolean(TRANSITIONS[role] && TRANSITIONS[role][from] && TRANSITIONS[role][from].includes(to));
+}
+
+function addOrderEvent(orderId, status, note) {
+  db.prepare('INSERT INTO order_events (order_id, status, note) VALUES (?, ?, ?)').run(orderId, status, note || null);
+}
+
+/** Insert a new order. `o` has already been validated & priced. Returns the new row. */
+function createOrder(o) {
+  const token = crypto.randomBytes(16).toString('hex');
+  const info = db
+    .prepare(
+      `INSERT INTO orders (public_token, event_id, restaurant_id, restaurant_name, items_json,
+         subtotal_cents, delivery_fee_cents, tax_cents, tip_cents, tip_driver_cents, tip_restaurant_cents, total_cents,
+         customer_name, customer_phone, lat, lng, location_accuracy_m, location_source, location_updated_at, batch_id, sms_opt_in, campsite, location_note, address_line1, city, zip, notes,
+         payment_method, payment_status)
+       VALUES (@token, @event_id, @restaurant_id, @restaurant_name, @items_json,
+         @subtotal_cents, @delivery_fee_cents, @tax_cents, @tip_cents, @tip_driver_cents, @tip_restaurant_cents, @total_cents,
+         @customer_name, @customer_phone, @lat, @lng, @location_accuracy_m, @location_source, @location_updated_at, @batch_id, @sms_opt_in, @campsite, @location_note, @address_line1, @city, @zip, @notes,
+         @payment_method, @payment_status)`
+    )
+    .run({ ...o, token, items_json: JSON.stringify(o.items) });
+  addOrderEvent(info.lastInsertRowid, 'placed', `Payment: ${o.payment_method}`);
+  return getOrder(info.lastInsertRowid);
+}
+
+function getOrder(id) {
+  const row = db.prepare('SELECT * FROM orders WHERE id = ?').get(id);
+  return row ? hydrate(row) : null;
+}
+
+function hydrate(row) {
+  return { ...row, items: JSON.parse(row.items_json), ready_for_pickup: Boolean(row.ready_for_pickup) };
+}
+
+function getHistory(id) {
+  return db.prepare('SELECT status, note, created_at FROM order_events WHERE order_id = ? ORDER BY id').all(id);
+}
+
+/** Change status (caller must check canTransition first). */
+function setStatus(id, status, note) {
+  if (!STATUSES.includes(status)) throw new Error(`Unknown status ${status}`);
+  db.prepare("UPDATE orders SET status = ?, updated_at = datetime('now') WHERE id = ?").run(status, id);
+  addOrderEvent(id, status, note);
+  return getOrder(id);
+}
+
+/** What the customer is allowed to see (no internal ids/tokens of others). */
+function publicView(order) {
+  let driver = null;
+  if (order.driver_id) {
+    const d = db.prepare('SELECT name FROM drivers WHERE id = ?').get(order.driver_id);
+    driver = d ? { first_name: String(d.name).split(' ')[0] } : null;
+  }
+  return {
+    id: order.id,
+    status: order.status,
+    ready_for_pickup: order.ready_for_pickup,
+    restaurant_id: order.restaurant_id,
+    restaurant_name: order.restaurant_name,
+    items: order.items,
+    subtotal_cents: order.subtotal_cents,
+    delivery_fee_cents: order.delivery_fee_cents,
+    tax_cents: order.tax_cents,
+    tip_cents: order.tip_cents,
+    tip_driver_cents: order.tip_driver_cents,
+    tip_restaurant_cents: order.tip_restaurant_cents,
+    total_cents: order.total_cents,
+    payment_method: order.payment_method,
+    payment_status: order.payment_status,
+    campsite: order.campsite,
+    location_note: order.location_note,
+    lat: order.lat,
+    lng: order.lng,
+    location_accuracy_m: order.location_accuracy_m,
+    location_updated_at: order.location_updated_at,
+    // Customers may re-share their location until the order leaves with the driver.
+    can_update_location: ['placed', 'accepted', 'preparing'].includes(order.status),
+    batch: order.batch_id ? require('./db').db.prepare('SELECT closes_at, pickup_at, status FROM batches WHERE id = ?').get(order.batch_id) : null,
+    route_seq: order.route_seq,
+    driver,
+    created_at: order.created_at,
+    updated_at: order.updated_at,
+    history: getHistory(order.id).map((h) => ({ status: h.status, at: h.created_at })),
+  };
+}
+
+module.exports = {
+  STATUSES,
+  canTransition,
+  addOrderEvent,
+  createOrder,
+  getOrder,
+  hydrate,
+  getHistory,
+  setStatus,
+  publicView,
+};

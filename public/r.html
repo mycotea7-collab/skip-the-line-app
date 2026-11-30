@@ -1,0 +1,51 @@
+<!doctype html>
+<!--
+  r.html - RESTAURANT LOGIN (/r). Scanning the restaurant's QR code (/r?token=...) skips this page and
+  goes straight to its dashboard (or menu setup while the menu is empty). Otherwise type the short
+  code from the admin (starts with R).
+  No role picker: customers never see this; they land on food ordering at /.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Restaurants | SKIP THE LINE.</title>
+  <!-- Heading font: 'Rye' (hand-lettered, rustic). Falls back to Georgia/serif if offline. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="brand"></header>
+  <main>
+    <h1>🍳 Restaurants</h1>
+    <p class="muted">Scan the QR code the organiser gave you, or type your restaurant code.</p>
+    <div class="card" id="again" hidden></div>
+    <form class="card" id="form">
+      <label>Your code<input id="code" class="code-input" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="R4M9XT" maxlength="12" /></label>
+      <button class="block" type="submit">Go</button>
+      <p class="error" id="err"></p>
+    </form>
+    <p class="muted center">Lost your code? Ask the organiser for a new one.</p>
+  </main>
+  <script src="/js/common.js"></script>
+  <script>
+    const KEY = 'restaurantLogin';
+    const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (saved && saved.redirect) {
+      const a = document.getElementById('again');
+      a.hidden = false;
+      a.innerHTML = `<a class="btn block" href="${esc(saved.redirect)}">Continue as ${esc(saved.name || 'last login')}</a>`;
+    }
+    document.getElementById('form').onsubmit = async (e) => {
+      e.preventDefault();
+      const err = document.getElementById('err');
+      err.textContent = '';
+      try {
+        const r = await api('/api/login', { method: 'POST', body: { code: document.getElementById('code').value } });
+        localStorage.setItem(r.type === 'driver' ? 'driverLogin' : 'restaurantLogin', JSON.stringify({ name: r.name, redirect: r.redirect }));
+        location.href = r.redirect; // a restaurant code typed on /d (or vice versa) still lands in the right place
+      } catch (x) { err.textContent = x.message; }
+    };
+  </script>
+</body>
+</html>

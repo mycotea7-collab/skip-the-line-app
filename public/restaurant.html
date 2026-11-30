@@ -1,0 +1,161 @@
+<!doctype html>
+<!--
+  restaurant.html - RESTAURANT DASHBOARD.
+  Opened from the restaurant's own QR code or login code (/r -> ?r=<id>&token=...,
+  no password), or with the admin password (then pick a restaurant).
+  Layout: one card per 1-hour ORDER WINDOW (time slot), newest first:
+    time range · status (Open / Cooking / Ready / Picked up / Delivered) · live countdown
+    (window closes in.. / pickup in.. = the 30-min prep timer) · order count · food revenue ·
+    PREP LIST (every item x total qty for the slot) · every order listed as its own ticket ·
+    buttons "Close window now" and "Batch ready".
+  Top: "Stop taking orders" (cap off sales) / "Resume orders", "Open order window".
+  Bottom: MENU & PRICES - add items, change names/prices, mark items sold out, delete.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Restaurant dashboard | SKIP THE LINE.</title>
+  <!-- Heading font: 'Rye' (hand-lettered, rustic). Falls back to Georgia/serif if offline. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body class="wide">
+  <header class="brand"></header>
+  <main>
+    <h1 id="title">Restaurant dashboard</h1>
+    <label id="picker-wrap" hidden>Restaurant<select id="picker"></select></label>
+    <div class="card" id="top"></div>
+    <div id="slots"></div>
+    <div class="card" id="menu-card">
+      <h2 style="margin-top:0">Menu &amp; prices</h2>
+      <p class="muted">Change prices, tick "Sold out" to stop selling one item, then Save. Customers see changes right away.</p>
+      <div class="scroll"><table class="list edit" id="menu"></table></div>
+      <form id="add" class="row" style="flex-wrap:wrap">
+        <label>New item<input name="name" required /></label><label>Price ($)<input name="price" inputmode="decimal" required /></label>
+        <label>Category<input name="category" placeholder="Menu" /></label><button type="submit" class="small secondary">Add</button>
+      </form>
+      <div class="row"><button id="save-menu">Save menu</button><a class="btn secondary" id="ai-link" hidden href="#">AI menu assistant</a></div>
+      <p id="menu-msg" class="center"></p>
+    </div>
+  </main>
+  <script src="/js/common.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const token = param('token');
+    let rid = param('r') || localStorage.getItem('restaurantId') || '';
+    let data;
+    const rapi = (url, opt = {}) => api(url, { ...opt, headers: token ? { 'X-Restaurant-Token': token } : {} });
+    const act = async (fn) => { try { await fn(); await load(); } catch (e) { alert(e.message); } };
+
+    async function picker() {
+      if (token) return; // QR link: own restaurant only
+      const ev = await api('/api/admin/events');
+      if (!ev.active_event_id) { $('top').innerHTML = '<p class="muted">No active event yet.</p>'; return; }
+      const slots = await api(`/api/admin/events/${encodeURIComponent(ev.active_event_id)}/slots`);
+      $('picker-wrap').hidden = false;
+      if (!rid || !slots.some((s) => s.id === rid)) rid = slots[0] ? slots[0].id : '';
+      $('picker').innerHTML = slots.map((s) => `<option value="${esc(s.id)}" ${s.id === rid ? 'selected' : ''}>${esc(s.name || '(empty) ' + s.id)}</option>`).join('');
+      $('picker').onchange = (e) => { rid = e.target.value; localStorage.setItem('restaurantId', rid); load(); };
+    }
+
+    function slotCard(s) {
+      const timer = s.status === 'open' ? `<div class="muted">Window closes in</div><div class="countdown" data-until="${esc(s.closes_at)}">${countdown(s.closes_at)}</div>`
+        : s.status === 'upcoming' ? `<div class="muted">Opens in</div><div class="countdown" data-until="${esc(s.opens_at)}">${countdown(s.opens_at)}</div>`
+        : s.status === 'cooking' ? `<div class="muted">${data.prep_minutes}-min prep · pickup in</div><div class="countdown" data-until="${esc(s.pickup_at)}">${countdown(s.pickup_at)}</div>` : '';
+      const live = s.orders.filter((o) => o.status !== 'cancelled');
+      return `<div class="card slot ${esc(s.status)}">
+        <div class="slot-head"><div><h2 style="margin:0">${clock(s.opens_at)} - ${clock(s.closes_at)}</h2>
+          <span class="badge ${s.status === 'open' ? 'placed' : ''}">${esc(s.status_label)}</span> <span class="muted">drivers pick up ${clock(s.pickup_at)}</span></div>
+          <div class="center">${timer}</div></div>
+        <div class="stats"><div><b>${live.length}</b>orders</div><div><b>${money(s.food_revenue_cents ?? live.reduce((a, o) => a + o.subtotal_cents, 0))}</b>food revenue</div>
+          <div><b>${money(live.reduce((a, o) => a + (o.tip_restaurant_cents || 0), 0))}</b>kitchen tips</div></div>
+        <div class="actions">${s.status === 'open' ? `<button data-close="${s.id}">Close window now (start cooking)</button>` : ''}
+          ${s.status === 'cooking' ? `<button data-ready="${s.id}">✓ Batch ready for pickup</button>` : ''}</div>
+        ${s.prep_list.length ? `<h3>Prep list</h3><ul class="prep">${s.prep_list.map((p) => `<li><strong>${p.qty} ×</strong> ${esc(p.name)}</li>`).join('')}</ul>` : '<p class="muted">No orders in this slot yet.</p>'}
+        ${s.orders.length ? `<details ${s.status === 'done' ? '' : 'open'}><summary class="muted" style="cursor:pointer">Orders (${s.orders.length}) - one ticket each</summary>${s.orders.map((o) => `
+          <div class="ticket"><div class="slot-head"><strong>#${o.id} · ${esc(o.customer_name)} · ${esc(o.campsite || 'pin')}</strong>
+            <span><span class="badge ${esc(o.status)}">${esc(STATUS_LABELS[o.status])}</span>
+            ${['placed', 'accepted', 'preparing'].includes(o.status) ? `<button class="small secondary" data-cancel="${o.id}">Cancel</button>` : ''}</span></div>
+            ${o.items.map((i) => `${i.qty} × ${esc(i.name)}`).join(', ')}${o.notes ? `<div class="muted">Note: ${esc(o.notes)}</div>` : ''}
+            ${o.driver_name ? `<div class="muted">Driver: ${esc(o.driver_name)}</div>` : ''}</div>`).join('')}</details>` : ''}
+      </div>`;
+    }
+
+    async function load() {
+      if (!rid) return;
+      try {
+        data = await rapi(`/api/restaurant/${encodeURIComponent(rid)}/dashboard`);
+        const r = data.restaurant;
+        $('title').textContent = `${r.logo_text ? r.logo_text + ' · ' : ''}${r.name || 'Your restaurant'}`;
+        if (token) localStorage.setItem('restaurantLogin', JSON.stringify({ name: r.name, redirect: location.pathname + location.search }));
+        const open = data.slots.find((s) => s.status === 'open');
+        $('top').innerHTML = `<div class="slot-head"><div>
+            ${r.listed ? '<span class="ok-text">Your menu is live.</span>' : '<span class="error">Not visible to customers yet - add your name and menu.</span>'}
+            <div class="muted">Orders come in during ${data.window_minutes}-minute windows, then you have ${data.prep_minutes} minutes to cook before drivers collect the whole batch.
+            ${data.next_window ? 'Next scheduled window: ' + clock(data.next_window) + '.' : ''} Tip share so far: ${money(data.tips.earned_cents)} (${data.tip_restaurant_percent}% of tips).</div></div>
+          <div class="actions">${open ? '' : `<button id="open-win" ${r.listed ? '' : 'disabled'}>Open ${data.window_minutes}-min order window</button>`}
+            <button id="pause" class="${r.paused ? '' : 'secondary'}">${r.paused ? '▶ Resume taking orders' : '⛔ Stop taking orders'}</button></div></div>
+          ${r.paused ? '<p class="error"><strong>Sales capped:</strong> customers see "Sold out for now" and can\'t order. Orders already in still show below.</p>' : ''}`;
+        $('pause').onclick = () => {
+          const stop = !r.paused;
+          if (stop && !confirm('Stop taking orders? Customers will see "Sold out for now".')) return;
+          act(() => rapi(`/api/restaurant/${encodeURIComponent(rid)}/sales`, { method: 'POST', body: { paused: stop } }));
+        };
+        if (!menuDirty) { menu = r.menu.map((m) => ({ ...m })); renderMenu(); }
+        $('ai-link').hidden = !token;
+        if (token) $('ai-link').href = `/setup.html?token=${encodeURIComponent(token)}`;
+        const ow = $('open-win');
+        if (ow) ow.onclick = () => act(() => rapi(`/api/restaurant/${encodeURIComponent(rid)}/window/open`, { method: 'POST' }));
+        $('slots').innerHTML = data.slots.map(slotCard).join('') || '<div class="card center muted">No time slots yet. Open your first order window above.</div>';
+      } catch (e) { $('top').innerHTML = `<p class="error">${esc(e.message)}</p>`; }
+    }
+
+    // ---- Menu & prices (inline edit) ----
+    let menu = [], menuDirty = false;
+    function renderMenu() {
+      $('menu').innerHTML = '<tr><th>Item</th><th>Price</th><th>Category</th><th>Sold out</th><th></th></tr>' + (menu.map((m, i) => `<tr>
+        <td><input data-i="${i}" data-f="name" value="${esc(m.name)}" /></td>
+        <td><input data-i="${i}" data-f="price" inputmode="decimal" value="${esc(m.price)}" style="width:90px" /></td>
+        <td><input data-i="${i}" data-f="category" value="${esc(m.category || 'Menu')}" /></td>
+        <td><input type="checkbox" data-i="${i}" data-f="soldout" ${m.available === false ? 'checked' : ''} style="width:auto" /></td>
+        <td><button class="small secondary" data-del="${i}">Delete</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No items yet - add one below.</td></tr>');
+    }
+    $('menu').oninput = $('menu').onchange = (e) => {
+      const el = e.target, f = el.dataset.f;
+      if (!f) return;
+      menuDirty = true;
+      if (f === 'soldout') menu[Number(el.dataset.i)].available = !el.checked;
+      else menu[Number(el.dataset.i)][f] = el.value;
+    };
+    $('menu').onclick = (e) => { const b = e.target.closest('[data-del]'); if (b) { menu.splice(Number(b.dataset.del), 1); menuDirty = true; renderMenu(); } };
+    $('add').onsubmit = (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      const price = parseFloat(String(f.get('price')).replace('$', ''));
+      if (!(price >= 0)) return alert('Enter a price, e.g. 12 or 12.50');
+      menu.push({ name: f.get('name').trim(), price, category: f.get('category').trim() || 'Menu' });
+      menuDirty = true; e.target.reset(); renderMenu();
+    };
+    $('save-menu').onclick = async () => {
+      try {
+        const r = await rapi(`/api/restaurant/${encodeURIComponent(rid)}/menu`, { method: 'PUT', body: { menu: menu.map((m) => ({ ...m, price: parseFloat(String(m.price).replace('$', '')) })) } });
+        menuDirty = false; menu = r.menu; renderMenu();
+        $('menu-msg').innerHTML = '<span class="ok-text">✓ Menu saved.</span>';
+        load();
+      } catch (x) { $('menu-msg').innerHTML = `<span class="error">${esc(x.message)}</span>`; }
+    };
+
+    $('slots').onclick = (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      const base = `/api/restaurant/${encodeURIComponent(rid)}`;
+      if (b.dataset.close && confirm('Close the order window and start cooking?')) act(() => rapi(`${base}/batches/${b.dataset.close}/close`, { method: 'POST' }));
+      if (b.dataset.ready) act(() => rapi(`${base}/batches/${b.dataset.ready}/ready`, { method: 'POST' }));
+      if (b.dataset.cancel && confirm('Cancel this order?')) act(() => rapi(`${base}/orders/${b.dataset.cancel}/cancel`, { method: 'POST' }));
+    };
+    setInterval(() => document.querySelectorAll('[data-until]').forEach((el) => { el.textContent = countdown(el.dataset.until); }), 1000);
+    (async () => { await picker().catch((e) => { $('top').innerHTML = `<p class="error">${esc(e.message)}</p>`; }); await load(); setInterval(load, 15000); })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,159 @@
+/* =====================================================================
+   style.css - SKIP THE LINE. shared styles (plain CSS, no build step)
+
+   THEME: black & gold, "Penthouse and Shanty" = luxe meets rustic.
+   >>> To change the look, edit ONLY the variables in :root below. <<<
+   Body text uses Arial (clean & readable); headings use the hand-lettered
+   'Rye' Google Font (loaded in each page's <head>) with serif fallbacks.
+   Layout is mobile-first, centered, max 520px wide (dashboards: .wide).
+   ===================================================================== */
+:root {
+  /* Colors */
+  --bg: #0b0b0b;            /* near-black page background */
+  --card: #1a1a1a;          /* charcoal cards */
+  --card-2: #242424;        /* inputs, hover, nested panels */
+  --gold: #d4af37;          /* rich gold accent */
+  --gold-light: #f0d77a;    /* gold highlight (gradients, hover) */
+  --gold-dark: #9c7a1f;     /* gold shadow */
+  --ink: #f5f1e6;           /* main text (warm off-white) */
+  --muted: #a89f8a;         /* secondary text */
+  --line: rgba(212, 175, 55, .35); /* thin gold borders */
+  --wood-1: #3b2a1a;        /* rustic wood-grain divider tones */
+  --wood-2: #5a3f24;
+  --ok: #6fbf73;  --warn: #e0a030;  --danger: #e05a4f;
+
+  /* Type & shape */
+  --font-body: Arial, Helvetica, sans-serif;
+  --font-display: 'Rye', 'Georgia', 'Times New Roman', serif;
+  --radius: 18px;
+  --max: 520px;
+}
+
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; font-family: var(--font-body); color: var(--ink); background: var(--bg); text-align: center; line-height: 1.45; }
+a { color: var(--gold); }
+h1, h2, h3, .display { font-family: var(--font-display); color: var(--gold); font-weight: 400; letter-spacing: .02em; }
+h1 { font-size: 1.7rem; margin: 18px 0 6px; }
+.muted { color: var(--muted); }
+.error { color: var(--danger); font-weight: 700; }
+main { max-width: var(--max); margin: 0 auto; padding: 8px 16px 110px; }
+body.wide main { max-width: 1000px; } /* admin & restaurant dashboards need room for tables */
+
+/* ---- Brand header (filled in by common.js renderBrand) ---- */
+header.brand { padding: 22px 16px 10px; max-width: var(--max); margin: 0 auto; position: relative; }
+body.wide header.brand { max-width: 1000px; }
+header.brand .logo { font-family: var(--font-display); font-size: 2.2rem; color: var(--gold); text-decoration: none; display: block;
+  text-shadow: 0 2px 0 var(--gold-dark); }
+header.brand .tagline { color: var(--ink); font-size: .95rem; margin: 4px 0 10px; }
+.pill { display: inline-block; border: 1px solid var(--gold); color: var(--bg); background: linear-gradient(180deg, var(--gold-light), var(--gold));
+  border-radius: 999px; padding: 6px 16px; font-weight: 800; font-size: .8rem; letter-spacing: .12em; }
+header.brand .back { position: absolute; left: 16px; top: 14px; font-size: .9rem; text-decoration: none; }
+
+/* Rustic "wood plank" divider - pure CSS stripes, no images */
+.wood { height: 10px; max-width: var(--max); margin: 12px auto; border-radius: 3px; border-top: 1px solid var(--gold-dark); border-bottom: 1px solid var(--gold-dark);
+  background:
+    repeating-linear-gradient(90deg, transparent 0 46px, rgba(0,0,0,.45) 46px 48px),
+    repeating-linear-gradient(0deg, var(--wood-1) 0 2px, var(--wood-2) 2px 3px, var(--wood-1) 3px 5px); }
+body.wide .wood { max-width: 1000px; }
+
+/* ---- Cards, buttons, forms ---- */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; margin: 14px 0; text-align: left; }
+.card.center { text-align: center; }
+button, .btn { font: inherit; font-weight: 800; font-size: 1.05rem; letter-spacing: .03em; cursor: pointer; text-decoration: none; display: inline-block;
+  background: linear-gradient(180deg, var(--gold-light), var(--gold)); color: #111; border: 1px solid var(--gold-dark);
+  border-radius: 999px; padding: 14px 22px; }
+button.block, .btn.block { display: block; width: 100%; text-align: center; margin-top: 10px; }
+button.secondary, .btn.secondary { background: transparent; color: var(--gold); border: 1px solid var(--gold); }
+button.small { font-size: .85rem; padding: 7px 12px; }
+button:disabled, .btn.disabled { opacity: .45; cursor: not-allowed; }
+input, textarea, select { width: 100%; padding: 13px 14px; border: 1px solid var(--line); border-radius: 12px; font: inherit; font-size: 1rem;
+  margin: 6px 0 14px; background: var(--card-2); color: var(--ink); }
+input:focus, textarea:focus, select:focus { outline: 2px solid var(--gold); border-color: var(--gold); }
+label { font-weight: 700; font-size: .9rem; color: var(--ink); display: block; }
+.row { display: flex; gap: 10px; } .row > * { flex: 1; }
+
+/* ---- Restaurant list (front page = customer ordering) ---- */
+.rcard { display: block; text-decoration: none; color: var(--ink); text-align: center; }
+.rcard:hover { background: var(--card-2); }
+.rcard strong { font-family: var(--font-display); color: var(--gold); font-size: 1.25rem; font-weight: 400; display: block; }
+.rcard img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 12px; margin-bottom: 8px; }
+.rcard.closed { opacity: .5; }
+
+/* ---- Menu, cart, totals ---- */
+.menu-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px dashed var(--line); text-align: left; }
+.menu-item:last-child { border-bottom: 0; }
+.price { color: var(--gold); font-weight: 700; }
+.qty { display: flex; align-items: center; gap: 8px; } .qty button { padding: 6px 13px; font-size: 1rem; }
+.totals { width: 100%; border-collapse: collapse; } .totals td { padding: 5px 0; } .totals td:last-child { text-align: right; }
+.totals .grand td { font-weight: 800; font-size: 1.2rem; color: var(--gold); border-top: 1px solid var(--line); padding-top: 10px; }
+.totals .split td { font-size: .8rem; color: var(--muted); padding-top: 0; }
+.cart-bar { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(11,11,11,.96); border-top: 1px solid var(--gold); padding: 12px 16px; }
+.cart-bar .inner { max-width: var(--max); margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+
+/* Tip choices */
+.tips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 8px 0; }
+.tips button { padding: 11px 4px; font-size: .9rem; background: transparent; color: var(--gold); border: 1px solid var(--gold); }
+.tips button.on { background: linear-gradient(180deg, var(--gold-light), var(--gold)); color: #111; }
+
+/* ---- Status ---- */
+.badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: .75rem; font-weight: 800; border: 1px solid var(--line); color: var(--ink); background: var(--card-2); }
+.badge.placed { border-color: var(--muted); } .badge.accepted, .badge.preparing { color: var(--warn); border-color: var(--warn); }
+.badge.out_for_delivery { color: var(--gold); border-color: var(--gold); } .badge.delivered { color: var(--ok); border-color: var(--ok); }
+.badge.cancelled { color: var(--danger); border-color: var(--danger); }
+.steps { list-style: none; padding: 0; margin: 0; text-align: left; }
+.steps li { padding: 10px 14px; margin: 6px 0; border-radius: 12px; background: var(--card-2); color: var(--muted); border: 1px solid transparent; }
+.steps li.done { color: var(--ink); border-color: var(--gold); } .steps li.done::before { content: '\2713  '; color: var(--gold); }
+.steps li.cancelled { color: var(--danger); border-color: var(--danger); }
+
+/* ---- Dashboard tables ---- */
+.scroll { overflow-x: auto; }
+table.list { width: 100%; border-collapse: collapse; font-size: .9rem; }
+table.list th { color: var(--gold); font-weight: 700; }
+table.list th, table.list td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.actions button { margin: 2px 4px 2px 0; }
+.big { font-size: 1.3rem; color: var(--gold); font-weight: 800; }
+
+/* ---------- Maps (Leaflet + OpenStreetMap tiles) ---------- */
+.map { height: 300px; border-radius: var(--radius); border: 1px solid var(--line); margin: 12px 0; background: var(--card-2); }
+body.wide .map { height: 420px; }
+.leaflet-container { font-family: var(--font-body); }
+.pin { background: var(--gold); color: #0b0b0b; border: 2px solid #0b0b0b; border-radius: 50%; width: 28px; height: 28px;
+       display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 13px; box-shadow: 0 1px 4px #000; }
+.pin.me { background: #fff; }
+.pin.driver { background: var(--ok); color: #fff; }
+.pin.rest { border-radius: 6px; }
+
+/* ---------- Checkout steps: Cart -> Location -> Tip & Pay -> Confirm ---------- */
+.stepper { display: flex; gap: 6px; margin: 10px 0 16px; }
+.stepper span { flex: 1; text-align: center; padding: 8px 2px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.stepper span.on { background: var(--gold); color: #0b0b0b; border-color: var(--gold); font-weight: bold; }
+.stepper span.done { color: var(--gold); }
+.gps-btn { font-size: 20px; padding: 20px; }
+.ok-text { color: var(--ok); }
+
+/* ---------- Restaurant dashboard time slots ---------- */
+.slot { border-left: 4px solid var(--gold); }
+.slot.cooking { border-left-color: var(--warn); }
+.slot.done, .slot.out { opacity: .75; }
+.slot-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.countdown { font-family: var(--font-display); font-size: 28px; color: var(--gold); }
+.stats { display: flex; gap: 16px; flex-wrap: wrap; margin: 8px 0; }
+.stats div { background: var(--card-2); border-radius: 12px; padding: 8px 12px; }
+.stats b { display: block; font-size: 20px; color: var(--gold); }
+.prep { columns: 2; padding-left: 18px; }
+.ticket { background: var(--card-2); border-radius: 12px; padding: 10px; margin: 6px 0; }
+.chat { background: var(--card-2); border-radius: 12px; padding: 10px; max-height: 240px; overflow: auto; }
+.chat .me { text-align: right; color: var(--gold-light); margin: 6px 0; }
+.chat .bot { color: var(--ink); margin: 6px 0; }
+table.edit input { padding: 8px; margin: 0; min-width: 90px; }
+
+/* Make the HTML "hidden" attribute always win over display rules above. */
+[hidden] { display: none !important; }
+
+/* ---- Code login pages (/r restaurants, /d drivers) ---- */
+.code-input { font-size: 28px; text-align: center; letter-spacing: .25em; text-transform: uppercase; font-family: var(--font-display); }
+
+/* ---- Driver view: the map is the main element ---- */
+.map.driver-map { height: 58vh; min-height: 340px; }
+.pin-inline { display: inline-block; background: var(--gold); color: #0b0b0b; border-radius: 50%; width: 18px; height: 18px; line-height: 18px; font-size: 11px; font-weight: bold; text-align: center; }

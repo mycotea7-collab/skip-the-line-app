@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- menu.html?r=<restaurant-id> - Customers: one restaurant's menu (from the active event JSON) + cart. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Menu | SKIP THE LINE.</title>
+  <!-- Heading font: 'Rye' (hand-lettered, rustic). Falls back to Georgia/serif if offline. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="brand" data-back="/" data-back-label="Restaurants"></header>
+  <main>
+    <h1 id="name">Loading...</h1>
+    <p class="muted" id="tagline"></p>
+    <p id="window" class="muted"></p>
+    <div class="card" id="menu"></div>
+  </main>
+  <div class="cart-bar"><div class="inner"><span id="cart-summary">Cart is empty</span><a class="btn disabled" id="checkout" href="#">Checkout</a></div></div>
+  <script src="/js/common.js"></script>
+  <script>
+    const rid = param('r') || '';
+    let restaurant, cart;
+
+    function render() {
+      // Group items by category ("Menu", "Drinks", "Extras"...), in the order they first appear.
+      const cats = [];
+      restaurant.menu.forEach((m) => { const c = m.category || 'Menu'; if (!cats.includes(c)) cats.push(c); });
+      document.getElementById('menu').innerHTML = cats.map((c) => `<h3>${esc(c)}</h3>` + restaurant.menu.filter((m) => (m.category || 'Menu') === c).map((m) => {
+        const q = cart.items[m.id] || 0;
+        const soldOut = m.available === false;
+        return `<div class="menu-item">
+          <div><strong>${esc(m.name)}</strong> <span class="price">${money(Math.round(m.price * 100))}</span>
+            <div class="muted">${esc(m.description || '')}</div></div>
+          <div class="qty">${soldOut ? '<span class="muted">Sold out</span>' : `
+            <button class="secondary" data-id="${esc(m.id)}" data-d="-1" ${q ? '' : 'disabled'}>-</button>
+            <span>${q}</span>
+            <button data-id="${esc(m.id)}" data-d="1" ${restaurant.open ? '' : 'disabled'}>+</button>`}</div></div>`;
+      }).join('')).join('') || '<p class="muted">No items yet.</p>';
+      const count = Object.values(cart.items).reduce((a, b) => a + b, 0);
+      const sub = restaurant.menu.reduce((s, m) => s + Math.round(m.price * 100) * (cart.items[m.id] || 0), 0);
+      document.getElementById('cart-summary').textContent = count ? `${count} item(s) - ${money(sub)}` : 'Cart is empty';
+      const btn = document.getElementById('checkout');
+      const canOrder = count && restaurant.open;
+      btn.href = canOrder ? `/checkout.html?r=${encodeURIComponent(rid)}` : '#';
+      btn.classList.toggle('disabled', !canOrder);
+    }
+
+    document.getElementById('menu').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-id]');
+      if (!b) return;
+      const id = b.dataset.id;
+      cart.items[id] = Math.max(0, Math.min(99, (cart.items[id] || 0) + Number(b.dataset.d)));
+      if (!cart.items[id]) delete cart.items[id];
+      Cart.save(cart);
+      render();
+    });
+
+    api(`/api/restaurants/${encodeURIComponent(rid)}`).then((r) => {
+      restaurant = r;
+      document.title = `${r.name} | SKIP THE LINE.`;
+      document.getElementById('name').textContent = r.name;
+      document.getElementById('tagline').textContent = r.tagline || '';
+      document.getElementById('window').innerHTML = r.open
+        ? `<span class="ok-text">${esc(windowSentence(r.window))}</span> Every order in a window is cooked together and leaves with the drivers at once.`
+        : r.paused ? '<span class="error">Sold out for now - not taking orders.</span>'
+        : '<span class="error">Not taking orders yet.</span> Check back soon.';
+      cart = Cart.load(rid, r.eventId);
+      render();
+    }).catch((e) => {
+      document.getElementById('name').textContent = 'Restaurant not available';
+      document.getElementById('menu').innerHTML = `<p class="error">${esc(e.message)}</p><a href="/">See this weekend's restaurants</a>`;
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+# render.yaml - one-click "Blueprint" deploy on Render (https://render.com).
+# Render reads this when you choose New > Blueprint and pick this repo.
+# The SQLite database and the weekend event files live on a persistent disk
+# mounted at /var/data, so they survive restarts and redeploys.
+# Secret values (passwords, keys) are entered in the Render dashboard, never here.
+services:
+  - type: web
+    name: skip-the-line
+    runtime: node
+    plan: starter            # persistent disks need a paid instance (about $7/month)
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/config
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: DB_PATH
+        value: /var/data/app.db
+      - key: EVENTS_DIR
+        value: /var/data/events
+      - key: TZ                  # scheduled window times use this time zone
+        value: America/New_York
+      - key: DELIVERY_FEE
+        value: "10.00"
+      - key: TIP_DRIVER_PERCENT
+        value: "70"
+      - key: ORDER_WINDOW_MINUTES
+        value: "60"
+      - key: PREP_MINUTES
+        value: "30"
+      - key: ADMIN_PASSWORD      # you type this in the dashboard
+        sync: false
+      - key: BASE_URL            # e.g. https://skip-the-line.onrender.com (used in QR codes + texts)
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_FROM
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false

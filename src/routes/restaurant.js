@@ -1,0 +1,154 @@
+/**
+ * routes/restaurant.js - Restaurant dashboard API.
+ * Access: admin password, or the restaurant's QR token (own restaurant only).
+ *
+ *   GET  /api/restaurant/:rid/dashboard          time slots (order windows) with orders, prep list, totals
+ *   POST /api/restaurant/:rid/window/open        open a 1-hour order window now
+ *   POST /api/restaurant/:rid/batches/:bid/close close the window early -> cooking (30-min prep timer starts)
+ *   POST /api/restaurant/:rid/batches/:bid/ready "Batch ready" -> drivers can pick up
+ *   POST /api/restaurant/:rid/orders/:oid/cancel cancel one order (before pickup)
+ *   PUT  /api/restaurant/:rid/menu               { menu }   add / edit items + prices, sold-out per item
+ *   POST /api/restaurant/:rid/sales              { paused } "Stop taking orders" (cap off sales) / resume
+ */
+const express = require('express');
+const config = require('../config');
+const { db } = require('../db');
+const events = require('../events');
+const batches = require('../batches');
+const orders = require('../orders');
+
+const router = express.Router();
+
+const STATUS_LABEL = { upcoming: 'Upcoming - pre-orders', open: 'Open - taking orders', cooking: 'Cooking', ready: 'Ready for pickup', out: 'Picked up', done: 'Delivered' };
+
+/** Resolve which event/restaurant this request may touch, or send an error. */
+function scope(req, res) {
+  const rid = String(req.params.rid);
+  const eventId = req.restaurantScope ? req.restaurantScope.event_id : events.getActiveEventId();
+  if (req.restaurantScope && req.restaurantScope.restaurant_id !== rid) {
+    res.status(403).json({ error: 'This link only opens its own restaurant.' });
+    return null;
+  }
+  const r = eventId && events.getRestaurant(eventId, rid);
+  if (!r) {
+    res.status(404).json({ error: 'Restaurant not found in this event.' });
+    return null;
+  }
+  return { eventId, rid, r };
+}
+
+/** Load a batch and make sure it belongs to this restaurant. */
+function ownBatch(s, bid, res) {
+  const b = batches.getBatch(Number(bid));
+  if (!b || b.event_id !== s.eventId || b.restaurant_id !== s.rid) {
+    res.status(404).json({ error: 'Time slot not found.' });
+    return null;
+  }
+  return b;
+}
+
+router.get('/:rid/dashboard', (req, res) => {
+  const s = scope(req, res);
+  if (!s) return;
+  batches.tick(); // make sure statuses are current
+  const slots = batches.listForRestaurant(s.eventId, s.rid).map((b) => {
+    const list = db
+      .prepare(
+        `SELECT o.*, d.name AS driver_name FROM orders o LEFT JOIN drivers d ON d.id = o.driver_id
+         WHERE o.batch_id = ? AND o.payment_status != 'awaiting_payment' ORDER BY o.id`
+      )
+      .all(b.id)
+      .map(orders.hydrate);
+    // Aggregated prep list: item x total qty across the slot (cancelled excluded).
+    const prep = {};
+    list.filter((o) => o.status !== 'cancelled').forEach((o) => o.items.forEach((i) => { prep[i.name] = (prep[i.name] || 0) + i.qty; }));
+    return {
+      ...b,
+      status_label: STATUS_LABEL[b.status] || b.status,
+      prep_list: Object.entries(prep).map(([name, qty]) => ({ name, qty })).sort((a, z) => z.qty - a.qty),
+      orders: list.map((o) => ({
+        id: o.id, status: o.status, items: o.items, notes: o.notes, customer_name: o.customer_name,
+        campsite: o.campsite, subtotal_cents: o.subtotal_cents, tip_restaurant_cents: o.tip_restaurant_cents,
+        driver_name: o.driver_name, created_at: o.created_at,
+      })),
+    };
+  });
+  const tips = db
+    .prepare("SELECT COALESCE(SUM(tip_restaurant_cents), 0) AS earned_cents FROM orders WHERE event_id = ? AND restaurant_id = ? AND status = 'delivered'")
+    .get(s.eventId, s.rid);
+  res.json({
+    event_id: s.eventId,
+    restaurant: { id: s.r.id, name: s.r.name, logo_text: s.r.logo_text || '', listed: events.isListed(s.r), paused: Boolean(s.r.paused), menu: s.r.menu },
+    window_minutes: config.orderWindowMinutes,
+    prep_minutes: config.prepMinutes,
+    tip_restaurant_percent: 100 - config.tipDriverPercent,
+    next_window: batches.nextScheduled(s.r),
+    slots,
+    tips,
+    server_time: new Date().toISOString(),
+  });
+});
+
+router.post('/:rid/window/open', (req, res, next) => {
+  const s = scope(req, res);
+  if (!s) return;
+  try {
+    res.status(201).json(batches.openWindow(s.eventId, s.rid));
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post('/:rid/batches/:bid/close', (req, res) => {
+  const s = scope(req, res);
+  const b = s && ownBatch(s, req.params.bid, res);
+  if (!b) return;
+  if (b.status !== 'open') return res.status(409).json({ error: 'This window is already closed.' });
+  res.json(batches.closeWindow(b.id));
+});
+
+router.post('/:rid/batches/:bid/ready', (req, res, next) => {
+  const s = scope(req, res);
+  const b = s && ownBatch(s, req.params.bid, res);
+  if (!b) return;
+  try {
+    res.json(batches.markReady(b.id));
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post('/:rid/orders/:oid/cancel', (req, res) => {
+  const s = scope(req, res);
+  if (!s) return;
+  const o = orders.getOrder(Number(req.params.oid));
+  if (!o || o.event_id !== s.eventId || o.restaurant_id !== s.rid) return res.status(404).json({ error: 'Order not found.' });
+  if (!orders.canTransition('restaurant', o.status, 'cancelled')) return res.status(409).json({ error: `Cannot cancel an order that is ${o.status}.` });
+  res.json(orders.setStatus(o.id, 'cancelled', 'by restaurant'));
+});
+
+/** Edit the menu right from the dashboard (same rules as the setup page). */
+router.put('/:rid/menu', (req, res) => {
+  const s = scope(req, res);
+  if (!s) return;
+  try {
+    const saved = events.updateRestaurant(s.eventId, s.rid, { menu: events.normaliseMenu(req.body && req.body.menu) });
+    res.json({ menu: saved.menu, listed: events.isListed(saved) });
+  } catch (e) {
+    res.status(e.status || 400).json({ error: e.errors ? e.errors.join(' ') : e.message });
+  }
+});
+
+/**
+ * Cap off sales: { paused: true } = "Stop taking orders" - customers see "Sold out for now"
+ * and new orders are refused, even inside an open window. { paused: false } resumes.
+ * Orders already placed are not affected.
+ */
+router.post('/:rid/sales', (req, res) => {
+  const s = scope(req, res);
+  if (!s) return;
+  const saved = events.updateRestaurant(s.eventId, s.rid, { paused: Boolean(req.body && req.body.paused) });
+  res.json({ paused: Boolean(saved.paused) });
+});
+
+module.exports = router;

@@ -1,0 +1,415 @@
+<!doctype html>
+<!--
+  admin.html - ADMINISTRATOR HUB at /admin (password: ADMIN_PASSWORD). Not linked from any
+  public page. The hub every other page hangs off. One-click access + live summaries of:
+    Entry points / QR codes - customer QR (-> ordering at /), restaurant QRs + codes (/r), driver QRs + codes (/d)
+    Events / weekend setup  - active event, restaurant slots, window times
+    Restaurants             - QR codes (PNG/SVG, print), each restaurant's setup page + dashboard
+    Orders by hour slot     - every 1-hour order window (batch) with its orders; close / ready overrides
+    Driver map              - live drivers, numbered stops in route order, restaurant pins
+    Drivers                 - add, on/off shift, QR code + login code, open the driver page
+    Storefront preview      - the customer pages + the customer QR code for festival signs
+    Tips report             - one tip split 70% driver / 30% restaurant (TIP_DRIVER_PERCENT)
+    Text message log        - every ETA / update / "driver is close" text (dry-run until Twilio keys are set)
+    Settings                - fee, tip %, window/prep minutes, speed, and whether each key is set
+  Live data refreshes every 15 seconds.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Admin hub | SKIP THE LINE.</title>
+  <!-- Heading font: 'Rye' (hand-lettered, rustic). Falls back to Georgia/serif if offline. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap" />
+  <link rel="stylesheet" href="/css/style.css" />
+  <style>
+    .hub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 20px; }
+    .tile { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 10px; text-align: center; color: var(--ink); text-decoration: none; }
+    .tile:hover { border-color: var(--gold); }
+    .tile .ico { font-size: 26px; display: block; }
+    .tile .t { font-family: var(--font-display); color: var(--gold); display: block; margin: 4px 0; }
+    .tile .s { font-size: 12px; color: var(--muted); }
+    section.card { text-align: left; scroll-margin-top: 10px; }
+    section h2 { margin-top: 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    section h2 a.top { font-family: var(--font-body); font-size: 13px; }
+    .qr { width: 96px; height: 96px; background: #fff; border-radius: 8px; }
+    .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; }
+    .kv dt { color: var(--muted); }
+    .kv dd { margin: 0; }
+    .yes { color: var(--ok); font-weight: bold; } .no { color: var(--warn); font-weight: bold; }
+    textarea.json { font-family: monospace; font-size: 12px; min-height: 260px; }
+    .flex { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    @media print { body * { visibility: hidden; } #print-area, #print-area * { visibility: visible; } #print-area { position: absolute; inset: 0; text-align: center; color: #000; background: #fff; } }
+  </style>
+</head>
+<body class="wide">
+  <header class="brand"></header>
+  <main>
+    <h1>Administrator hub</h1>
+    <p class="muted" id="hub-sub">Loading...</p>
+
+    <!-- One-click hub: every tile jumps to its section, with a live one-line summary. -->
+    <nav class="hub" id="hub">
+      <a class="tile" href="#events"><span class="ico">🎪</span><span class="t">Weekend setup</span><span class="s" id="s-events"></span></a>
+      <a class="tile" href="#restaurants"><span class="ico">🍳</span><span class="t">Restaurants</span><span class="s" id="s-rest"></span></a>
+      <a class="tile" href="#orders"><span class="ico">🧾</span><span class="t">Orders by slot</span><span class="s" id="s-orders"></span></a>
+      <a class="tile" href="#map"><span class="ico">🗺️</span><span class="t">Driver map</span><span class="s" id="s-map"></span></a>
+      <a class="tile" href="#drivers"><span class="ico">🚚</span><span class="t">Drivers</span><span class="s" id="s-drivers"></span></a>
+      <a class="tile" href="#storefront"><span class="ico">🍴</span><span class="t">Customer QR</span><span class="s" id="s-store"></span></a>
+      <a class="tile" href="#tips"><span class="ico">💰</span><span class="t">Tips 70/30</span><span class="s" id="s-tips"></span></a>
+      <a class="tile" href="#texts"><span class="ico">💬</span><span class="t">Text log</span><span class="s" id="s-texts"></span></a>
+      <a class="tile" href="#settings"><span class="ico">⚙️</span><span class="t">Settings</span><span class="s" id="s-settings"></span></a>
+    </nav>
+
+    <!-- EVENTS / WEEKEND SETUP -->
+    <section class="card" id="events">
+      <h2>Weekend setup <a class="top" href="#hub">↑ hub</a></h2>
+      <p class="muted">Restaurants are NOT built in. Each weekend is its own event with empty restaurant slots that the restaurants fill in themselves (QR code below).</p>
+      <div class="flex"><label style="flex:1">Active event (what customers see)<select id="active"></select></label></div>
+      <h3>Create / update an event</h3>
+      <form id="ev-form" class="row" style="flex-wrap:wrap">
+        <label>Event id<input name="id" placeholder="2026-12-05-winter-fest" required /></label>
+        <label>Name<input name="name" placeholder="Festival name" /></label>
+        <label>Dates<input name="dates" placeholder="Dec 5-7" /></label>
+        <label>Centre lat<input name="lat" inputmode="decimal" /></label>
+        <label>Centre lng<input name="lng" inputmode="decimal" /></label>
+        <label>Radius km<input name="radius_km" inputmode="decimal" placeholder="5" /></label>
+        <button type="submit">Save event</button>
+      </form>
+      <p class="muted">Order window times: each restaurant opens a 1-hour window from its dashboard, or schedule them in the JSON below as <code>"window_starts": ["2026-12-05T17:00"]</code> (server local time).</p>
+      <details><summary class="muted" style="cursor:pointer">Edit the full event JSON</summary>
+        <textarea class="json" id="ev-json"></textarea>
+        <div class="flex"><button class="small" id="ev-load">Load active event</button><button class="small secondary" id="ev-tpl">Load blank template</button><button class="small" id="ev-save">Save JSON</button></div>
+      </details>
+      <p id="ev-msg" class="muted"></p>
+    </section>
+
+    <!-- RESTAURANTS -->
+    <section class="card" id="restaurants">
+      <h2>Restaurants <span class="flex"><button class="small" id="add-slot">+ Add restaurant slot</button><a class="top" href="#hub">↑ hub</a></span></h2>
+      <p class="muted">Print each QR code (with its login code) and hand it to that restaurant. Scanning it - or typing the code at <code>/r</code> - takes them straight to their own dashboard (menu setup with the AI assistant first, while the menu is empty). No password; "New link" makes the old QR and code stop working.</p>
+      <div class="scroll"><table class="list" id="slots"></table></div>
+    </section>
+
+    <!-- ORDERS BY HOUR SLOT -->
+    <section class="card" id="orders">
+      <h2>Orders by hour slot <span class="flex"><button class="small secondary" id="redispatch">Re-run dispatch</button><a class="top" href="#hub">↑ hub</a></span></h2>
+      <p class="muted">Each restaurant takes orders for 1 hour, then cooks for 30 minutes; drivers pick the whole slot up at once.</p>
+      <div id="batches"></div>
+    </section>
+
+    <!-- DRIVER MAP -->
+    <section class="card" id="map">
+      <h2>Driver map <a class="top" href="#hub">↑ hub</a></h2>
+      <p class="muted">🚚 drivers (live GPS) · ▣ restaurant pickup pins · numbered gold pins = stop order on each driver's route.</p>
+      <div class="map" id="map-el"></div>
+      <div id="routes"></div>
+    </section>
+
+    <!-- DRIVERS -->
+    <section class="card" id="drivers">
+      <h2>Drivers <a class="top" href="#hub">↑ hub</a></h2>
+      <p class="muted">Each driver gets their own QR code and login code. Scanning it - or typing the code at <code>/d</code> - opens their map with their stops in delivery order and a time window for each.</p>
+      <form id="drv-form" class="row"><label>Name<input name="name" required /></label><label>Phone<input name="phone" type="tel" /></label><button type="submit">Add driver</button></form>
+      <div class="scroll"><table class="list" id="drv"></table></div>
+    </section>
+
+    <!-- STOREFRONT + ENTRY POINTS -->
+    <section class="card" id="storefront">
+      <h2>Customer QR &amp; entry points <a class="top" href="#hub">↑ hub</a></h2>
+      <div class="slot-head" style="align-items:flex-start">
+        <div>
+          <p>Put the <strong>customer QR code</strong> on festival signs. It opens food ordering directly: order → checkout → share location → live map.</p>
+          <div class="flex">
+            <a class="btn small secondary" href="/api/admin/qr/customer.png?download=1">PNG</a>
+            <a class="btn small secondary" href="/api/admin/qr/customer.svg?download=1">SVG</a>
+            <button class="small" id="print-customer">Print sign</button>
+          </div>
+          <table class="list" id="entry"></table>
+        </div>
+        <img class="qr" style="width:160px;height:160px" alt="Customer QR" src="/api/admin/qr/customer.svg" />
+      </div>
+      <h3>Preview the customer pages</h3>
+      <div class="flex">
+        <a class="btn small" href="/" target="_blank">Ordering page</a>
+        <a class="btn small secondary" href="/order-lookup.html" target="_blank">Track my order</a>
+      </div>
+      <div id="store-list"></div>
+    </section>
+
+    <!-- TIPS -->
+    <section class="card" id="tips">
+      <h2>Tips report <a class="top" href="#hub">↑ hub</a></h2>
+      <div id="tips-body"></div>
+    </section>
+
+    <!-- TEXT LOG -->
+    <section class="card" id="texts">
+      <h2>Text message log <a class="top" href="#hub">↑ hub</a></h2>
+      <p class="muted" id="texts-mode"></p>
+      <div class="scroll"><table class="list" id="texts-table"></table></div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="card" id="settings">
+      <h2>Settings <a class="top" href="#hub">↑ hub</a></h2>
+      <p class="muted">Set in the <code>.env</code> file on the server (then restart). Secret keys are never shown here, only whether they are set.</p>
+      <dl class="kv" id="settings-body"></dl>
+    </section>
+  </main>
+  <div id="print-area" hidden></div>
+
+  <script src="/js/common.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let state = { events: null, slots: [], map: null };
+    let mapObj = null, mapLayer = null;
+    const yes = (b, y = 'Set', n = 'Not set') => `<span class="${b ? 'yes' : 'no'}">${b ? y : n}</span>`;
+    const label = { upcoming: 'Upcoming - pre-orders', open: 'Open - taking orders', cooking: 'Cooking', ready: 'Ready for pickup', out: 'Out for delivery', done: 'Delivered' };
+    const act = async (fn) => { try { await fn(); await refresh(); } catch (e) { alert(e.message); } };
+
+    // ---------- Events ----------
+    async function loadEvents() {
+      const d = await api('/api/admin/events');
+      state.events = d;
+      const sel = $('active');
+      sel.innerHTML = '<option value="">- none (site shows "Coming soon") -</option>' +
+        d.events.map((e) => `<option value="${esc(e.id)}" ${e.id === d.active_event_id ? 'selected' : ''}>${esc(e.name || e.id)} (${esc(e.id)})</option>`).join('');
+      const ev = d.events.find((e) => e.id === d.active_event_id);
+      $('s-events').textContent = ev ? `Active: ${ev.name || ev.id}` : `${d.events.length} event(s), none active`;
+      $('hub-sub').textContent = ev ? `Active weekend: ${ev.name || ev.id}${ev.dates ? ' · ' + ev.dates : ''}` : 'No active weekend yet - create one below, then add restaurant slots.';
+    }
+    $('active').onchange = (e) => act(() => api('/api/admin/active-event', { method: 'PUT', body: { event_id: e.target.value || null } }));
+    $('ev-form').onsubmit = (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      const lat = parseFloat(f.get('lat')), lng = parseFloat(f.get('lng'));
+      const body = { id: f.get('id').trim(), name: f.get('name').trim(), dates: f.get('dates').trim() };
+      if (Number.isFinite(lat) && Number.isFinite(lng)) body.location = { lat, lng, radius_km: parseFloat(f.get('radius_km')) || 5 };
+      act(async () => {
+        await api('/api/admin/events', { method: 'POST', body });
+        if (!state.events.active_event_id) await api('/api/admin/active-event', { method: 'PUT', body: { event_id: body.id } });
+        $('ev-msg').textContent = `Saved ${body.id}.`;
+      });
+    };
+    $('ev-load').onclick = async () => {
+      const id = state.events && state.events.active_event_id;
+      if (!id) return alert('No active event.');
+      $('ev-json').value = JSON.stringify(await api(`/api/admin/events/${encodeURIComponent(id)}`), null, 2);
+    };
+    $('ev-tpl').onclick = async () => { $('ev-json').value = JSON.stringify(await api('/api/admin/template'), null, 2); };
+    $('ev-save').onclick = () => act(async () => {
+      const body = JSON.parse($('ev-json').value);
+      await api('/api/admin/events', { method: 'POST', body });
+      $('ev-msg').textContent = `Saved ${body.id}.`;
+    });
+
+    // ---------- Restaurants (slots + QR) ----------
+    async function loadSlots() {
+      const id = state.events && state.events.active_event_id;
+      $('add-slot').disabled = !id;
+      if (!id) { $('slots').innerHTML = '<tr><td class="muted">Activate an event first.</td></tr>'; $('s-rest').textContent = 'No event'; state.slots = []; return; }
+      const slots = await api(`/api/admin/events/${encodeURIComponent(id)}/slots`);
+      state.slots = slots;
+      const base = `/api/admin/events/${encodeURIComponent(id)}/slots/`;
+      $('slots').innerHTML = '<tr><th>QR</th><th>Restaurant</th><th>Login code</th><th>Menu</th><th>Order window</th><th>Links</th></tr>' + (slots.map((s) => `
+        <tr><td><img class="qr" alt="QR for ${esc(s.id)}" src="${base}${encodeURIComponent(s.id)}/qr.svg?v=${encodeURIComponent(s.setup_url.slice(-8))}" /></td>
+          <td><strong>${esc(s.name || '(empty slot)')}</strong><div class="muted">${esc(s.id)} · ${s.listed ? '<span class="yes">Live</span>' : 'Hidden until named + menu'}${s.has_pin ? ' · 📍 pin set' : ''}</div></td>
+          <td><span class="countdown" style="font-size:20px">${esc(s.code)}</span><div class="muted">type at /r</div></td>
+          <td>${s.items} item(s)</td>
+          <td>${s.window_open ? '<span class="badge placed">Open</span>' : `<button class="small" data-open="${esc(s.id)}" ${s.listed ? '' : 'disabled'}>Open 1-hr window</button>`}</td>
+          <td class="actions">
+            <a class="btn small" href="${esc(s.setup_url)}" target="_blank">Setup page</a>
+            <a class="btn small" href="${esc(s.dashboard_url)}" target="_blank">Dashboard</a>
+            <a class="btn small secondary" href="${base}${encodeURIComponent(s.id)}/qr.png?download=1">PNG</a>
+            <a class="btn small secondary" href="${base}${encodeURIComponent(s.id)}/qr.svg?download=1">SVG</a>
+            <button class="small secondary" data-print="${esc(s.id)}">Print</button>
+            <button class="small secondary" data-rotate="${esc(s.id)}">New link</button></td></tr>`).join('') || '<tr><td class="muted">No slots yet - click "+ Add restaurant slot".</td></tr>');
+      const live = slots.filter((s) => s.listed).length;
+      $('s-rest').textContent = `${slots.length} slot(s) · ${live} live · ${slots.filter((s) => s.window_open).length} open`;
+      $('store-list').innerHTML = slots.filter((s) => s.listed).map((s) => `<a class="btn small secondary" target="_blank" href="/menu.html?r=${encodeURIComponent(s.id)}">${esc(s.name)} menu</a>`).join(' ');
+      $('s-store').textContent = `Print sign · ${live} restaurant(s) live`;
+    }
+    $('add-slot').onclick = () => act(() => api(`/api/admin/events/${encodeURIComponent(state.events.active_event_id)}/slots`, { method: 'POST' }));
+    $('slots').onclick = (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      const ev = encodeURIComponent(state.events.active_event_id);
+      if (b.dataset.open) act(() => api(`/api/admin/restaurants/${encodeURIComponent(b.dataset.open)}/window/open`, { method: 'POST' }));
+      if (b.dataset.rotate && confirm('Make a new link? The old QR code will stop working.')) act(() => api(`/api/admin/events/${ev}/slots/${encodeURIComponent(b.dataset.rotate)}/rotate`, { method: 'POST' }));
+      if (b.dataset.print) {
+        const s = state.slots.find((x) => x.id === b.dataset.print);
+        printCard(s.name || 'Restaurant', `/api/admin/events/${ev}/slots/${encodeURIComponent(s.id)}/qr.svg`, s.code, 'Scan for your restaurant dashboard, or go to', '/r');
+      }
+    };
+
+    /** Print one QR card: title, QR image, login code, instructions. */
+    function printCard(title, img, code, how, path) {
+      const pa = $('print-area');
+      pa.hidden = false;
+      pa.innerHTML = `<h1 style="font-family:Arial">SKIP THE LINE.</h1><h2 style="font-family:Arial">${esc(title)}</h2>
+        <img style="width:70%;max-width:500px" src="${img}" onload="window.print()" />
+        <p style="font-family:Arial;font-size:20px">${esc(how)} <strong>${esc(location.host + path)}</strong>${code ? ` and enter code <strong style="font-size:28px;letter-spacing:4px">${esc(code)}</strong>` : ''}</p>`;
+      window.onafterprint = () => { pa.hidden = true; };
+    }
+    $('print-customer').onclick = () => printCard('Festival food delivered to your campsite', '/api/admin/qr/customer.svg', '', 'Scan to order food, or go to', '/');
+
+    // ---------- Orders by hour slot ----------
+    async function loadBatches() {
+      const [list, ords] = await Promise.all([api('/api/admin/batches'), api('/api/admin/orders')]);
+      $('batches').innerHTML = list.map((b) => {
+        const mine = ords.filter((o) => o.batch_id === b.id);
+        const food = mine.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + o.subtotal_cents, 0);
+        const timer = b.status === 'open' ? `closes in ${countdown(b.closes_at)}` : b.status === 'cooking' ? `pickup in ${countdown(b.pickup_at)}` : '';
+        return `<div class="card slot ${esc(b.status)}">
+          <div class="slot-head"><strong>${esc(b.restaurant_name || b.restaurant_id)} · ${clock(b.opens_at)}-${clock(b.closes_at)}</strong>
+            <span><span class="badge ${b.status === 'open' ? 'placed' : ''}">${esc(label[b.status] || b.status)}</span> <span class="muted">${timer}</span></span></div>
+          <div class="muted">${b.order_count} order(s) · ${money(food)} food · pickup ${clock(b.pickup_at)}${b.route_notes ? ' · route: ' + esc(b.route_notes) : ''}</div>
+          <div class="actions">${b.status === 'open' ? `<button class="small" data-close="${b.id}">Close window now</button>` : ''}
+            ${b.status === 'cooking' ? `<button class="small" data-ready="${b.id}">Mark batch ready</button>` : ''}</div>
+          ${mine.length ? `<table class="list"><tr><th>#</th><th>Customer</th><th>Site</th><th>Status</th><th>Driver / stop</th><th>Total</th><th>Tip</th><th>Texts</th></tr>${mine.map((o) => `
+            <tr><td>${o.id}</td><td>${esc(o.customer_name)}</td><td>${esc(o.campsite || '')}</td><td><span class="badge ${esc(o.status)}">${esc(STATUS_LABELS[o.status] || o.status)}</span></td>
+              <td>${esc(o.driver_name || '-')}${o.route_seq ? ' · #' + o.route_seq : ''}</td><td>${money(o.total_cents)}</td><td>${o.tip_cents ? money(o.tip_cents) : '-'}</td>
+              <td>${o.text_count ? `<a href="#texts" data-texts="${o.id}">${o.text_count}</a>` : '0'}</td></tr>`).join('')}</table>` : ''}
+        </div>`;
+      }).join('') || '<p class="muted">No order windows yet. Restaurants open them from their dashboard (or use "Open 1-hr window" above).</p>';
+      const open = list.filter((b) => b.status === 'open').length;
+      const active = ords.filter((o) => ['placed', 'accepted', 'preparing', 'out_for_delivery'].includes(o.status)).length;
+      $('s-orders').textContent = `${open} window(s) open · ${active} active order(s)`;
+    }
+    $('batches').onclick = (e) => {
+      const b = e.target.closest('button');
+      if (b && b.dataset.close) act(() => api(`/api/admin/batches/${b.dataset.close}/close`, { method: 'POST' }));
+      if (b && b.dataset.ready) act(() => api(`/api/admin/batches/${b.dataset.ready}/ready`, { method: 'POST' }));
+      const t = e.target.closest('[data-texts]');
+      if (t) { textFilter = Number(t.dataset.texts); loadTexts(); }
+    };
+    $('redispatch').onclick = () => act(async () => { const r = await api('/api/admin/dispatch', { method: 'POST' }); alert(`Assigned ${r.assigned} order(s).`); });
+
+    // ---------- Map ----------
+    async function loadMap() {
+      const m = await api('/api/admin/map');
+      const onShift = m.drivers.filter((d) => d.is_available).length;
+      $('s-map').textContent = `${m.drivers.length} driver(s) on map · ${m.deliveries.length} stop(s)`;
+      // Routes listed per driver in stop order.
+      const byDriver = {};
+      m.deliveries.forEach((o) => { const k = o.driver_name || 'Not assigned yet'; (byDriver[k] = byDriver[k] || []).push(o); });
+      $('routes').innerHTML = Object.entries(byDriver).map(([name, list]) => `<p><strong>${esc(name)}:</strong> ${list.sort((a, b) => (a.route_seq || 99) - (b.route_seq || 99))
+        .map((o) => `${o.route_seq ? '#' + o.route_seq + ' ' : ''}${esc(o.campsite || 'order ' + o.id)}`).join(' → ')}</p>`).join('') || '<p class="muted">No live deliveries.</p>';
+      try {
+        const pts = [...m.drivers, ...m.restaurants, ...m.deliveries];
+        const center = m.center || pts[0] || { lat: 39.5, lng: -98.35 };
+        if (!mapObj) mapObj = await makeMap('map-el', center, m.center || pts.length ? 15 : 4);
+        const L = window.L;
+        if (mapLayer) mapLayer.remove();
+        mapLayer = L.layerGroup().addTo(mapObj);
+        if (m.center && m.center.radius_km) L.circle([m.center.lat, m.center.lng], { radius: m.center.radius_km * 1000, color: '#d4af37', weight: 1, fillOpacity: 0.03 }).addTo(mapLayer);
+        m.restaurants.forEach((r) => L.marker([r.lat, r.lng], { icon: pinIcon('▣', 'rest') }).bindTooltip(r.name).addTo(mapLayer));
+        m.drivers.forEach((d) => L.marker([d.lat, d.lng], { icon: pinIcon('🚚', 'driver') }).bindTooltip(`${d.name}${d.is_available ? '' : ' (off shift)'}`).addTo(mapLayer));
+        Object.values(byDriver).forEach((list) => {
+          list.forEach((o) => L.marker([o.lat, o.lng], { icon: pinIcon(o.route_seq || '?') }).bindTooltip(`${o.campsite || 'Order ' + o.id} · ${o.customer_name} · ${STATUS_LABELS[o.status]}`).addTo(mapLayer));
+          if (list.length > 1) L.polyline(list.filter((o) => o.route_seq).map((o) => [o.lat, o.lng]), { color: '#d4af37', weight: 2, dashArray: '6 6' }).addTo(mapLayer);
+        });
+        if (pts.length > 1 && !state.fitted) { mapObj.fitBounds(pts.map((p) => [p.lat, p.lng]), { padding: [30, 30] }); state.fitted = true; }
+      } catch (e) { $('map-el').innerHTML = `<p class="muted center">${esc(e.message)}</p>`; }
+      return onShift;
+    }
+
+    // ---------- Drivers ----------
+    async function loadDrivers() {
+      const list = await api('/api/admin/drivers');
+      state.drivers = list;
+      $('drv').innerHTML = '<tr><th>QR</th><th>Driver</th><th>Login code</th><th>Phone</th><th>Shift</th><th>Active jobs</th><th>Last GPS</th><th></th></tr>' + (list.map((d) => `
+        <tr><td><img class="qr" alt="QR for ${esc(d.name)}" src="/api/admin/drivers/${d.id}/qr.svg?v=${esc(d.code)}" /></td><td>${esc(d.name)}</td>
+          <td><span class="countdown" style="font-size:20px">${esc(d.code)}</span><div class="muted">type at /d</div></td><td>${esc(d.phone || '')}</td>
+          <td><button class="small ${d.is_available ? '' : 'secondary'}" data-shift="${d.id}" data-on="${d.is_available ? 0 : 1}">${d.is_available ? 'On shift' : 'Off shift'}</button></td>
+          <td>${d.active_orders}</td><td>${d.location_at ? clock(d.location_at) : '-'}</td>
+          <td class="actions"><a class="btn small" href="${esc(d.login_url)}" target="_blank">Driver page</a>
+            <a class="btn small secondary" href="/api/admin/drivers/${d.id}/qr.png?download=1">PNG</a>
+            <button class="small secondary" data-dprint="${d.id}">Print</button>
+            <button class="small secondary" data-drotate="${d.id}">New code</button>
+            <button class="small secondary" data-del="${d.id}">Remove</button></td></tr>`).join('') || '<tr><td class="muted">No drivers yet.</td></tr>');
+      $('s-drivers').textContent = `${list.filter((d) => d.is_available).length} on shift / ${list.length}`;
+    }
+    $('drv-form').onsubmit = (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      act(async () => { await api('/api/admin/drivers', { method: 'POST', body: { name: f.get('name'), phone: f.get('phone') } }); e.target.reset(); });
+    };
+    $('drv').onclick = (e) => {
+      const b = e.target.closest('button');
+      if (b && b.dataset.shift) act(() => api(`/api/drivers/${b.dataset.shift}/availability`, { method: 'POST', body: { available: b.dataset.on === '1' } }));
+      if (b && b.dataset.dprint) {
+        const d = state.drivers.find((x) => x.id === Number(b.dataset.dprint));
+        printCard(`Driver: ${d.name}`, `/api/admin/drivers/${d.id}/qr.svg`, d.code, 'Scan for your deliveries map, or go to', '/d');
+      }
+      if (b && b.dataset.drotate && confirm('Make a new code? The old QR and code stop working.')) act(() => api(`/api/admin/drivers/${b.dataset.drotate}/rotate`, { method: 'POST' }));
+      if (b && b.dataset.del && confirm('Remove this driver?')) act(() => api(`/api/admin/drivers/${b.dataset.del}`, { method: 'DELETE' }));
+    };
+
+    // ---------- Tips ----------
+    async function loadTips() {
+      const id = state.events && state.events.active_event_id;
+      const t = await api('/api/admin/tips' + (id ? `?event_id=${encodeURIComponent(id)}` : ''));
+      $('tips-body').innerHTML = `<p>One tip per order, split <strong>${t.driver_percent}% driver / ${100 - t.driver_percent}% restaurant</strong> (delivered orders, this weekend).</p>
+        <div class="stats"><div><b>${money(t.total_driver_cents)}</b>to drivers</div><div><b>${money(t.total_restaurant_cents)}</b>to restaurants</div><div><b>${money(t.total_driver_cents + t.total_restaurant_cents)}</b>total tips</div></div>
+        <table class="list"><tr><th>Driver</th><th>Delivered</th><th>Earned</th><th>Pending</th></tr>${t.drivers.map((d) => `<tr><td>${esc(d.driver_name)}</td><td>${d.delivered_orders}</td><td>${money(d.earned_cents)}</td><td>${money(d.pending_cents)}</td></tr>`).join('')}</table>
+        <table class="list"><tr><th>Restaurant</th><th>Delivered</th><th>Tip share</th></tr>${t.restaurants.map((r) => `<tr><td>${esc(r.restaurant_name)}</td><td>${r.delivered_orders}</td><td>${money(r.earned_cents)}</td></tr>`).join('')}</table>`;
+      $('s-tips').textContent = `${money(t.total_driver_cents)} drivers · ${money(t.total_restaurant_cents)} rest.`;
+    }
+
+    // ---------- Text log ----------
+    let textFilter = null;
+    async function loadTexts() {
+      const list = await api('/api/admin/notifications');
+      const shown = textFilter ? list.filter((n) => n.order_id === textFilter) : list;
+      const kinds = { pickup: 'On the way', eta_update: 'ETA update', close: 'Driver is close' };
+      $('texts-table').innerHTML = (textFilter ? `<caption>Order #${textFilter} only · <a href="#texts" id="all-texts">show all</a></caption>` : '') +
+        '<tr><th>Time</th><th>Order</th><th>To</th><th>Type</th><th>Message</th><th>Status</th></tr>' + (shown.map((n) => `
+        <tr><td>${clock(n.created_at.includes('T') ? n.created_at : n.created_at.replace(' ', 'T') + 'Z')}</td><td><a href="#texts" data-o="${n.order_id}">#${n.order_id}</a> ${esc(n.customer_name || '')}</td><td>${esc(n.to_phone)}</td>
+          <td>${esc(kinds[n.kind] || n.kind)}</td><td>${esc(n.body)}</td><td>${n.status === 'dry_run' ? 'Dry-run (logged)' : esc(n.status)}${n.error ? ' · ' + esc(n.error) : ''}</td></tr>`).join('') || '<tr><td class="muted" colspan="6">No texts yet.</td></tr>');
+      $('s-texts').textContent = `${list.length} text(s)`;
+    }
+    $('texts-table').onclick = (e) => {
+      const a = e.target.closest('[data-o]');
+      if (a) { textFilter = Number(a.dataset.o); loadTexts(); }
+      if (e.target.id === 'all-texts') { textFilter = null; loadTexts(); }
+    };
+
+    // ---------- Settings ----------
+    async function loadSettings() {
+      const s = await api('/api/admin/settings');
+      const k = s.keys;
+      $('texts-mode').textContent = k.twilio.effect;
+      $('entry').innerHTML = `<tr><th>Who</th><th>Address</th><th>How they get in</th></tr>
+        <tr><td>Customers</td><td><a href="/" target="_blank">${esc(s.base_url)}/</a></td><td>The customer QR code - straight to ordering</td></tr>
+        <tr><td>Restaurants</td><td><a href="/r" target="_blank">${esc(s.base_url)}/r</a></td><td>Their own QR code, or type their R-code</td></tr>
+        <tr><td>Drivers</td><td><a href="/d" target="_blank">${esc(s.base_url)}/d</a></td><td>Their own QR code, or type their D-code</td></tr>
+        <tr><td>You (admin)</td><td>${esc(s.base_url)}/admin</td><td>Password (ADMIN_PASSWORD) - keep this address private</td></tr>`;
+      $('settings-body').innerHTML = `
+        <dt>Delivery fee</dt><dd>${money(s.delivery_fee_cents)} flat (DELIVERY_FEE)</dd>
+        <dt>Tax rate</dt><dd>${(s.tax_rate * 100).toFixed(2)}% on food (TAX_RATE) - confirm your local rate</dd>
+        <dt>Tip split</dt><dd>${s.tip_driver_percent}% driver / ${s.tip_restaurant_percent}% restaurant (TIP_DRIVER_PERCENT) · presets ${s.tip_presets_cents.map((c) => c ? money(c) : 'No tip').join(', ')}, custom up to ${money(s.max_tip_cents)}</dd>
+        <dt>Order window</dt><dd>${s.order_window_minutes} min (ORDER_WINDOW_MINUTES)</dd>
+        <dt>Prep time</dt><dd>${s.prep_minutes} min before pickup (PREP_MINUTES)</dd>
+        <dt>Stops per driver</dt><dd>up to ${s.max_stops_per_driver} (MAX_STOPS_PER_DRIVER)</dd>
+        <dt>ETA assumptions</dt><dd>${s.driver_speed_kmh} km/h straight-line (DRIVER_SPEED_KMH) + ${s.stop_minutes} min per handoff (STOP_MINUTES)</dd>
+        <dt>Text rules</dt><dd>re-text when ETA moves ≥ ${s.eta_change_minutes} min or stop # changes · "driver is close" within ${s.close_alert_meters} m or next stop ≤ ${s.close_alert_minutes} min, once per order</dd>
+        <dt>ZIP check</dt><dd>${s.zone_check ? 'ON: ' + esc(s.delivery_zips.join(', ')) : 'Off (campsite + map pin delivery)'} (ZONE_CHECK)</dd>
+        <dt>Site address</dt><dd>${esc(s.base_url)} (BASE_URL - used in QR codes and texts)</dd>
+        <dt>Stripe</dt><dd>${yes(k.stripe.set)} · webhook ${yes(k.stripe.webhook_set)} · ${esc(k.stripe.effect)}</dd>
+        <dt>Twilio SMS</dt><dd>${yes(k.twilio.set)} · ${esc(k.twilio.effect)}</dd>
+        <dt>OpenAI</dt><dd>${yes(k.openai.set)} · ${esc(k.openai.effect)}</dd>
+        <dt>Admin password</dt><dd>${k.admin_password_default ? '<span class="no">Still the default "change-me" - set ADMIN_PASSWORD!</span>' : '<span class="yes">Custom password set</span>'}</dd>`;
+      $('s-settings').textContent = `$${s.delivery_fee_cents / 100} fee · ${s.tip_driver_percent}/${s.tip_restaurant_percent} · SMS ${k.twilio.set ? 'live' : 'dry-run'}`;
+    }
+
+    async function refresh() {
+      await loadEvents();
+      await Promise.all([loadSlots(), loadBatches(), loadMap(), loadDrivers(), loadTips(), loadTexts(), loadSettings()].map((p) => p.catch((e) => console.error(e))));
+    }
+    refresh();
+    setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 15000);
+  </script>
+</body>
+</html>

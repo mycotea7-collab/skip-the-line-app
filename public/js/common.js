@@ -1,0 +1,150 @@
+/* common.js - helpers shared by all pages: brand header, money formatting,
+ * API calls, cart storage. */
+
+/** 1234 -> "$12.34" */
+function money(cents) {
+  return '$' + (cents / 100).toFixed(2);
+}
+
+/** Escape text before inserting into HTML (menus come from editable JSON). */
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/** fetch wrapper: JSON in/out, throws Error(message) on non-2xx. */
+async function api(url, options = {}) {
+  // Resolve against location.origin (which never contains user:pass@), so calls
+  // still work if a dashboard was opened via a URL with credentials in it.
+  const res = await fetch(new URL(url, location.origin), {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    body: options.body && typeof options.body !== 'string' ? JSON.stringify(options.body) : options.body,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+/** Query string param helper. */
+function param(name) {
+  return new URLSearchParams(location.search).get(name);
+}
+
+/* Cart: one cart per restaurant, stored in the browser (localStorage).
+ * Shape: { eventId, restaurantId, items: { [itemId]: qty } }
+ * A cart from a previous weekend's event is ignored automatically. */
+const Cart = {
+  key: (rid) => `cart-${rid}`,
+  load(rid, eventId) {
+    try {
+      const c = JSON.parse(localStorage.getItem(this.key(rid)));
+      if (c && c.eventId === eventId) return c;
+    } catch {}
+    return { eventId, restaurantId: rid, items: {} };
+  },
+  save(cart) { localStorage.setItem(this.key(cart.restaurantId), JSON.stringify(cart)); },
+  clear(rid) { localStorage.removeItem(this.key(rid)); },
+  lines(cart) { return Object.entries(cart.items).filter(([, q]) => q > 0).map(([id, qty]) => ({ id, qty })); },
+};
+
+const STATUS_LABELS = {
+  placed: 'Order placed', accepted: 'Accepted', preparing: 'Preparing',
+  out_for_delivery: 'Out for delivery', delivered: 'Delivered', cancelled: 'Cancelled',
+};
+
+/**
+ * Brand header shared by every page. Put this in the page:
+ *   <header class="brand" data-back="/" data-back-label="Restaurants"></header>
+ * and it is filled with SKIP THE LINE. + tagline + the FLAT $10 DELIVERY pill
+ * (the amount comes from the server's DELIVERY_FEE setting).
+ */
+async function renderBrand() {
+  const h = document.querySelector('header.brand');
+  if (!h) return;
+  const back = h.dataset.back ? `<a class="back" href="${esc(h.dataset.back)}">&larr; ${esc(h.dataset.backLabel || 'Back')}</a>` : '';
+  h.innerHTML = `${back}<a class="logo" href="/">SKIP THE LINE.</a>
+    <div class="tagline">Festival Food Delivered to Your Campsite</div>
+    <span class="pill" id="fee-pill">FLAT $10 DELIVERY</span>`;
+  h.insertAdjacentHTML('afterend', '<div class="wood" aria-hidden="true"></div>');
+  try {
+    const cfg = await api('/api/config');
+    const fee = cfg.delivery_fee_cents % 100 ? money(cfg.delivery_fee_cents) : '$' + cfg.delivery_fee_cents / 100;
+    document.getElementById('fee-pill').textContent = `FLAT ${fee} DELIVERY`;
+  } catch {}
+}
+document.addEventListener('DOMContentLoaded', renderBrand);
+
+/* ---------- Maps ----------
+ * Leaflet 1.9.4 + OpenStreetMap tiles, loaded on demand from unpkg (no build
+ * step). Needs internet on the viewer's phone; pages still work without the map.
+ */
+let leafletPromise;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  leafletPromise = leafletPromise || new Promise((resolve, reject) => {
+    const css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+    document.head.appendChild(css);
+    const s = document.createElement('script');
+    s.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    s.onload = () => resolve(window.L);
+    s.onerror = () => reject(new Error('Map could not load (offline?)'));
+    document.head.appendChild(s);
+  });
+  return leafletPromise;
+}
+
+/** Create a map in element #id centred on {lat,lng}. */
+async function makeMap(id, center, zoom = 15) {
+  const L = await loadLeaflet();
+  const map = L.map(id).setView([center.lat, center.lng], zoom);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors',
+  }).addTo(map);
+  return map;
+}
+
+/** Round gold marker with a label (stop number, emoji...). kind: '' | 'me' | 'driver' | 'rest' */
+function pinIcon(label, kind = '') {
+  return window.L.divIcon({ className: '', html: `<div class="pin ${kind}">${esc(label)}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] });
+}
+
+/** "h:mm AM" in the viewer's local time. */
+function clock(iso) {
+  return iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+}
+
+/** "12:34" countdown text until iso (or "now"). */
+function countdown(iso) {
+  const ms = Date.parse(iso) - Date.now();
+  if (!(ms > 0)) return '0:00';
+  const m = Math.floor(ms / 60000);
+  const s = Math.floor((ms % 60000) / 1000);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+/** Ask the phone for GPS. Resolves {lat,lng,accuracy_m}. */
+function getGps() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('This phone/browser does not share location. Drop a pin on the map instead.'));
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy_m: Math.round(p.coords.accuracy) }),
+      (e) => reject(new Error(e.code === 1 ? 'Location permission was denied. Drop a pin on the map instead.' : 'Could not get GPS. Drop a pin on the map instead.')),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
+    );
+  });
+}
+
+/**
+ * One plain sentence telling the customer which 1-hour window their order joins.
+ * Missed a window? Orders go into the NEXT hour slot instead of being refused.
+ *   "This order joins the 5:00-6:00 PM window, with pickup about 6:30 PM and delivery after that."
+ */
+function windowSentence(w) {
+  if (!w) return '';
+  const lead = w.status === 'upcoming' ? 'Ordering ahead: this order joins'
+    : w.next_slot ? 'The last window closed, so this order joins the next one -'
+    : 'This order joins';
+  return `${lead} the ${clock(w.opens_at)}-${clock(w.closes_at)} window, with pickup about ${clock(w.pickup_at)} and delivery after that.`;
+}

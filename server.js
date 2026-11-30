@@ -1,0 +1,111 @@
+/**
+ * server.js - Entry point. Run with `npm start`.
+ *
+ * SKIP THE LINE. - festival food delivered to your campsite.
+ * No "pick your role" page: everyone goes straight to their own part.
+ *   Customers   /          the festival QR code opens food ordering directly
+ *   Restaurants /r         their QR code (/r?token=...) or a short code (R....) typed at /r
+ *                          -> their dashboard (or menu setup while the menu is empty)
+ *   Drivers     /d         their QR code (/d?token=...) or a short code (D....) typed at /d
+ *                          -> their map + route
+ *   Admin       /admin     password (ADMIN_PASSWORD); not linked from any public page
+ *
+ * Restaurants are NOT hardcoded: each weekend's line-up lives in an event
+ * JSON file and starts as empty slots (see src/events.js, README).
+ */
+const path = require('path');
+const express = require('express');
+const config = require('./src/config');
+require('./src/db'); // create tables on start
+const { requireAdmin, requireRestaurantOrAdmin, requireDriverOrAdmin } = require('./src/auth');
+const login = require('./src/routes/login');
+const payments = require('./src/payments');
+const dispatch = require('./src/dispatch');
+const batches = require('./src/batches');
+const tokens = require('./src/tokens');
+const { router: publicRouter, markPaid } = require('./src/routes/public');
+
+const app = express();
+app.disable('x-powered-by');
+
+// Stripe webhook needs the RAW body to verify its signature, so it is
+// registered BEFORE express.json().
+app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), (req, res) => {
+  if (!payments.enabled || !config.stripeWebhookSecret) return res.status(404).end();
+  try {
+    const event = payments.parseWebhook(req.body, req.headers['stripe-signature']);
+    if (event.type === 'checkout.session.completed' && event.data.object.payment_status === 'paid') {
+      markPaid(Number(event.data.object.metadata.order_id));
+    }
+    res.json({ received: true });
+  } catch (e) {
+    res.status(400).send(`Webhook error: ${e.message}`);
+  }
+});
+
+app.use(express.json({ limit: '1mb' }));
+
+// --- API ---
+app.use('/api/setup', require('./src/routes/setup')); // token in the QR link, no password
+app.use('/api/restaurant', requireRestaurantOrAdmin, require('./src/routes/restaurant'));
+app.use('/api/login', login.router); // restaurant / driver short codes
+app.use('/api/drivers', requireDriverOrAdmin, require('./src/routes/driver'));
+app.use('/api/admin', requireAdmin, require('./src/routes/admin'));
+app.use('/api', publicRouter);
+
+// --- Entry points ---
+const page = (name) => path.join(__dirname, 'public', name);
+// Restaurants: /r?token=... (their QR code) jumps straight in; /r alone = "enter your code".
+app.get(['/r', '/restaurant'], (req, res) => {
+  const scope = req.query.token && tokens.lookup(String(req.query.token));
+  if (scope) return res.redirect(login.restaurantLanding(scope.event_id, scope.restaurant_id, String(req.query.token)).redirect);
+  res.sendFile(page('r.html'));
+});
+// Drivers: /d?token=... (their QR code) jumps straight in; /d alone = "enter your code".
+app.get(['/d', '/driver'], (req, res) => {
+  if (req.query.token && tokens.lookupDriver(String(req.query.token))) return res.redirect(`/driver.html?token=${encodeURIComponent(String(req.query.token))}`);
+  res.sendFile(page('d.html'));
+});
+app.get('/admin', requireAdmin, (req, res) => res.sendFile(page('admin.html')));
+
+// --- Protected pages (before express.static) ---
+// Dashboard pages open with a valid token, otherwise the admin password.
+app.get('/restaurant.html', (req, res, next) => {
+  if (req.query.token && tokens.lookup(String(req.query.token))) return next();
+  return requireAdmin(req, res, next);
+}, (req, res) => res.sendFile(page('restaurant.html')));
+app.get('/driver.html', (req, res, next) => {
+  if (req.query.token && tokens.lookupDriver(String(req.query.token))) return next();
+  return requireAdmin(req, res, next);
+}, (req, res) => res.sendFile(page('driver.html')));
+app.get('/admin.html', requireAdmin, (req, res) => res.sendFile(page('admin.html')));
+
+// --- Public pages / assets ---
+app.use(express.static(path.join(__dirname, 'public')));
+
+// --- Errors ---
+app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  const status = err.status || (err.type === 'entity.parse.failed' ? 400 : 500);
+  if (status >= 500) console.error(err);
+  res.status(status).json({ error: status >= 500 ? 'Something went wrong.' : err.message });
+});
+
+// Every 15 s: open scheduled windows, close windows that are due (-> cooking +
+// dispatch), update batch status, and retry dispatch for waiting orders.
+setInterval(() => {
+  try {
+    batches.tick();
+    dispatch.dispatchPending().catch((e) => console.error('[dispatch]', e));
+  } catch (e) {
+    console.error('[tick]', e);
+  }
+}, 15_000).unref();
+
+app.listen(config.port, () => {
+  console.log(`SKIP THE LINE. running at ${config.baseUrl}`);
+  console.log(`Payments: ${payments.enabled ? 'Stripe Checkout' : 'pay on delivery (no STRIPE_SECRET_KEY set)'}`);
+  console.log(`Delivery fee: $${(config.deliveryFeeCents / 100).toFixed(2)} | Tax: ${config.taxRate} | Tips: ${config.tipDriverPercent}% driver / ${100 - config.tipDriverPercent}% restaurant`);
+  console.log(`Order window: ${config.orderWindowMinutes} min, prep: ${config.prepMinutes} min | SMS: ${require('./src/notifications').isLive() ? 'Twilio' : 'dry-run (logged only)'}`);
+});

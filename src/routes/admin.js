@@ -1,0 +1,328 @@
+/**
+ * routes/admin.js - Administrator API (/admin hub). Password required.
+ *
+ * Weekend set-up (no restaurants exist until the admin adds empty slots):
+ *   GET  /api/admin/template                     blank event template JSON
+ *   GET  /api/admin/events                       saved events + which is active
+ *   GET  /api/admin/events/:id                   one event's JSON
+ *   POST /api/admin/events                       create/replace an event (full JSON, or just {id,name,dates,location})
+ *   PUT  /api/admin/active-event                 { event_id } (null = nothing open)
+ *   POST /api/admin/events/:id/slots             add an EMPTY restaurant slot (+ QR token)
+ *   GET  /api/admin/events/:id/slots             slots with setup links
+ *   GET  /api/admin/events/:id/slots/:rid/qr.(png|svg)   QR code for the restaurant setup page
+ *   POST /api/admin/events/:id/slots/:rid/rotate replace the token (old QR stops working)
+ *
+ * Order windows / batches:
+ *   GET  /api/admin/batches                      all batches for the active event
+ *   POST /api/admin/restaurants/:rid/window/open open a window (override)
+ *   POST /api/admin/batches/:id/close | /ready   override
+ *
+ * Map:      GET /api/admin/map                  drivers, restaurant pins, live delivery pins
+ * Drivers:  POST /api/admin/drivers  {name, phone};  DELETE /api/admin/drivers/:id
+ * Orders:   GET /api/admin/orders;  POST /api/admin/orders/:id/status;  POST /api/admin/dispatch
+ * Texts:    GET /api/admin/orders/:id/notifications   SMS history (sent / dry-run)
+ * Tips:     GET /api/admin/tips[?event_id=]     totals per driver and per restaurant (70/30 split)
+ */
+const fs = require('fs');
+const path = require('path');
+const express = require('express');
+const QRCode = require('qrcode');
+const config = require('../config');
+const { db } = require('../db');
+const events = require('../events');
+const tokens = require('../tokens');
+const batches = require('../batches');
+const orders = require('../orders');
+const dispatch = require('../dispatch');
+const notifications = require('../notifications');
+
+const router = express.Router();
+const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+router.get('/template', (req, res) => {
+  // Template lives in the events folder; falls back to the copy in the repo
+  // (e.g. when EVENTS_DIR points at a fresh persistent disk on Render).
+  const own = path.join(path.resolve(config.eventsDir), '_template.json');
+  const repo = path.join(__dirname, '..', '..', 'data', 'events', '_template.json');
+  res.type('json').send(fs.readFileSync(fs.existsSync(own) ? own : repo, 'utf8'));
+});
+
+router.get('/events', (req, res) => res.json({ active_event_id: events.getActiveEventId(), events: events.listEvents() }));
+
+router.get('/events/:id', (req, res) => {
+  const ev = events.loadEvent(req.params.id);
+  if (!ev) return res.status(404).json({ error: 'Event not found or invalid.' });
+  res.json(ev);
+});
+
+router.post('/events', (req, res) => {
+  try {
+    const body = { restaurants: [], ...req.body };
+    // Quick-create from the form keeps any existing slots of the same event.
+    const existing = events.loadEvent(body.id);
+    if (existing && !Array.isArray(req.body.restaurants)) body.restaurants = existing.restaurants;
+    res.status(201).json(events.saveEvent(body));
+  } catch (e) {
+    res.status(400).json({ error: e.errors ? e.errors.join(' ') : e.message, errors: e.errors || [] });
+  }
+});
+
+router.put('/active-event', (req, res) => {
+  try {
+    const id = req.body && req.body.event_id ? String(req.body.event_id) : null;
+    events.setActiveEventId(id);
+    res.json({ active_event_id: id });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+const setupUrl = (token) => `${config.baseUrl}/setup.html?token=${encodeURIComponent(token)}`;
+// What the restaurant / driver QR codes encode: straight into their own page.
+const restaurantLoginUrl = (token) => `${config.baseUrl}/r?token=${encodeURIComponent(token)}`;
+const driverLoginUrl = (token) => `${config.baseUrl}/d?token=${encodeURIComponent(token)}`;
+
+/** Send a QR code for url as PNG or SVG (?download=1 forces a file download). */
+async function sendQr(req, res, url, filename) {
+  const opts = { margin: 2, width: 600, color: { dark: '#000000', light: '#ffffff' }, errorCorrectionLevel: 'M' };
+  if (req.query.download) res.attachment(`${filename}.${req.params.fmt}`);
+  if (req.params.fmt === 'svg') return res.type('image/svg+xml').send(await QRCode.toString(url, { ...opts, type: 'svg' }));
+  res.type('png').send(await QRCode.toBuffer(url, opts));
+}
+
+/** Customer QR code: opens food ordering (the site's front page). Put it on festival signs. */
+router.get('/qr/customer.:fmt(png|svg)', wrap(async (req, res) => sendQr(req, res, `${config.baseUrl}/`, 'qr-customers-order-food')));
+
+router.get('/events/:id/slots', (req, res) => {
+  const ev = events.loadEvent(req.params.id);
+  if (!ev) return res.status(404).json({ error: 'Event not found.' });
+  res.json(ev.restaurants.map((r) => {
+    const { token, code } = tokens.getOrCreateRow(ev.id, r.id);
+    const open = batches.getOpenBatch(ev.id, r.id);
+    return {
+      id: r.id, name: r.name, listed: events.isListed(r), items: r.menu.length,
+      has_pin: Number.isFinite(r.lat), window_open: Boolean(open), code, login_url: restaurantLoginUrl(token), setup_url: setupUrl(token),
+      dashboard_url: `${config.baseUrl}/restaurant.html?r=${encodeURIComponent(r.id)}&token=${encodeURIComponent(token)}`,
+    };
+  }));
+});
+
+router.post('/events/:id/slots', (req, res, next) => {
+  try {
+    const slot = events.addSlot(req.params.id);
+    const { token, code } = tokens.getOrCreateRow(req.params.id, slot.id);
+    res.status(201).json({ ...slot, code, login_url: restaurantLoginUrl(token), setup_url: setupUrl(token) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.post('/events/:id/slots/:rid/rotate', (req, res) => {
+  if (!events.getRestaurant(req.params.id, req.params.rid)) return res.status(404).json({ error: 'Slot not found.' });
+  tokens.rotate(req.params.id, req.params.rid);
+  const { token, code } = tokens.getOrCreateRow(req.params.id, req.params.rid);
+  res.json({ code, login_url: restaurantLoginUrl(token), setup_url: setupUrl(token) });
+});
+
+/** Restaurant QR code: opens their dashboard (or menu setup while empty). ?download=1 forces a file download. */
+router.get('/events/:id/slots/:rid/qr.:fmt(png|svg)', wrap(async (req, res) => {
+  if (!events.getRestaurant(req.params.id, req.params.rid)) return res.status(404).json({ error: 'Slot not found.' });
+  const { token } = tokens.getOrCreateRow(req.params.id, req.params.rid);
+  return sendQr(req, res, restaurantLoginUrl(token), `qr-${req.params.id}-${req.params.rid}`);
+}));
+
+router.get('/batches', (req, res) => {
+  batches.tick();
+  const id = events.getActiveEventId();
+  res.json(
+    db.prepare(
+      `SELECT b.*, (SELECT COUNT(*) FROM orders o WHERE o.batch_id = b.id AND o.status != 'cancelled') AS order_count
+       FROM batches b WHERE b.event_id = ? ORDER BY b.opens_at DESC LIMIT 100`
+    ).all(id || '')
+  );
+});
+
+router.post('/restaurants/:rid/window/open', (req, res, next) => {
+  try {
+    res.status(201).json(batches.openWindow(events.getActiveEventId(), req.params.rid));
+  } catch (e) {
+    next(e);
+  }
+});
+router.post('/batches/:id/close', (req, res) => res.json(batches.closeWindow(Number(req.params.id))));
+router.post('/batches/:id/ready', (req, res, next) => {
+  try {
+    res.json(batches.markReady(Number(req.params.id)));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** Everything the admin map needs: drivers, restaurant pickup pins, live deliveries. */
+router.get('/map', (req, res) => {
+  const ev = events.getActiveEvent();
+  res.json({
+    center: ev && ev.location ? ev.location : null,
+    drivers: db.prepare('SELECT id, name, is_available, lat, lng, location_at FROM drivers WHERE lat IS NOT NULL').all(),
+    restaurants: ev ? ev.restaurants.filter((r) => Number.isFinite(r.lat)).map((r) => ({ id: r.id, name: r.name || r.id, lat: r.lat, lng: r.lng })) : [],
+    deliveries: db
+      .prepare(
+        `SELECT o.id, o.lat, o.lng, o.status, o.campsite, o.route_seq, o.restaurant_name, o.customer_name, d.name AS driver_name
+         FROM orders o LEFT JOIN drivers d ON d.id = o.driver_id
+         WHERE o.event_id = ? AND o.status IN ('placed','accepted','preparing','out_for_delivery')`
+      )
+      .all(ev ? ev.id : ''),
+  });
+});
+
+/** Drivers with their login code + QR link (admin only). */
+router.get('/drivers', (req, res) => {
+  const list = db.prepare('SELECT id, name, phone, is_available, lat, lng, location_at FROM drivers ORDER BY name').all();
+  res.json(list.map((d) => {
+    const c = tokens.driverCredentials(d.id);
+    const active = db.prepare("SELECT COUNT(*) AS n FROM orders WHERE driver_id = ? AND status IN ('accepted','preparing','out_for_delivery')").get(d.id).n;
+    return { ...d, is_available: Boolean(d.is_available), active_orders: active, code: c.code, login_url: driverLoginUrl(c.token) };
+  }));
+});
+
+/** Driver QR code: opens that driver's map + route. */
+router.get('/drivers/:id/qr.:fmt(png|svg)', wrap(async (req, res) => {
+  const c = tokens.driverCredentials(Number(req.params.id));
+  if (!c) return res.status(404).json({ error: 'Driver not found.' });
+  return sendQr(req, res, driverLoginUrl(c.token), `qr-driver-${c.id}`);
+}));
+
+/** New code + QR for a driver (the old ones stop working). */
+router.post('/drivers/:id/rotate', (req, res) => {
+  const c = tokens.rotateDriver(Number(req.params.id));
+  if (!c) return res.status(404).json({ error: 'Driver not found.' });
+  res.json({ code: c.code, login_url: driverLoginUrl(c.token) });
+});
+
+router.post('/drivers', wrap(async (req, res) => {
+  const name = String((req.body && req.body.name) || '').trim().slice(0, 100);
+  const phone = String((req.body && req.body.phone) || '').trim().slice(0, 30);
+  if (!name) return res.status(400).json({ error: 'Driver name is required.' });
+  const info = db.prepare('INSERT INTO drivers (name, phone) VALUES (?, ?)').run(name, phone || null);
+  const c = tokens.driverCredentials(info.lastInsertRowid);
+  await dispatch.dispatchPending();
+  const d = db.prepare('SELECT id, name, phone, is_available FROM drivers WHERE id = ?').get(info.lastInsertRowid);
+  res.status(201).json({ ...d, code: c.code, login_url: driverLoginUrl(c.token) });
+}));
+
+router.delete('/drivers/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const busy = db.prepare("SELECT COUNT(*) AS n FROM orders WHERE driver_id = ? AND status IN ('accepted','preparing','out_for_delivery')").get(id).n;
+  if (busy) return res.status(409).json({ error: 'Driver has active deliveries.' });
+  db.prepare('UPDATE orders SET driver_id = NULL WHERE driver_id = ?').run(id); // keep order history
+  const r = db.prepare('DELETE FROM drivers WHERE id = ?').run(id);
+  if (!r.changes) return res.status(404).json({ error: 'Driver not found.' });
+  res.json({ deleted: id });
+});
+
+router.get('/orders', (req, res) => {
+  const rows = db
+    .prepare(
+      `SELECT o.*, d.name AS driver_name, (SELECT COUNT(*) FROM notifications n WHERE n.order_id = o.id) AS text_count
+       FROM orders o LEFT JOIN drivers d ON d.id = o.driver_id ORDER BY o.id DESC LIMIT 300`
+    )
+    .all()
+    .map(orders.hydrate);
+  res.json(rows);
+});
+
+router.get('/orders/:id/notifications', (req, res) => res.json(notifications.historyFor(Number(req.params.id))));
+
+router.post('/orders/:id/status', wrap(async (req, res) => {
+  const order = orders.getOrder(Number(req.params.id));
+  if (!order) return res.status(404).json({ error: 'Order not found.' });
+  const to = req.body && req.body.status;
+  if (!orders.canTransition('admin', order.status, to)) return res.status(409).json({ error: `Cannot change from ${order.status} to ${to}.` });
+  orders.setStatus(order.id, to, 'by admin');
+  if (order.batch_id) batches.refreshStatus(order.batch_id);
+  await dispatch.dispatchPending();
+  res.json(orders.getOrder(order.id));
+}));
+
+router.post('/dispatch', wrap(async (req, res) => res.json({ assigned: await dispatch.dispatchPending() })));
+
+/**
+ * Tip totals. Each tip is split driver/restaurant (TIP_DRIVER_PERCENT, default 70/30).
+ *   drivers:     driver's share. "earned" = delivered orders, "pending" = still on the way.
+ *   restaurants: restaurant's share on delivered orders.
+ * Cancelled orders are excluded. Optional ?event_id= limits it to one weekend.
+ */
+router.get('/tips', (req, res) => {
+  const eventId = req.query.event_id ? String(req.query.event_id) : null;
+  const drivers = db
+    .prepare(
+      `SELECT d.id AS driver_id, d.name AS driver_name,
+              COUNT(CASE WHEN o.status = 'delivered' THEN 1 END) AS delivered_orders,
+              COALESCE(SUM(CASE WHEN o.status = 'delivered' THEN o.tip_driver_cents END), 0) AS earned_cents,
+              COALESCE(SUM(CASE WHEN o.status IN ('accepted','preparing','out_for_delivery') THEN o.tip_driver_cents END), 0) AS pending_cents
+       FROM drivers d
+       LEFT JOIN orders o ON o.driver_id = d.id AND (? IS NULL OR o.event_id = ?)
+       GROUP BY d.id ORDER BY earned_cents DESC, d.name`
+    )
+    .all(eventId, eventId);
+  const restaurants = db
+    .prepare(
+      `SELECT event_id, restaurant_id, restaurant_name, COUNT(*) AS delivered_orders, SUM(tip_restaurant_cents) AS earned_cents
+       FROM orders WHERE status = 'delivered' AND (? IS NULL OR event_id = ?)
+       GROUP BY event_id, restaurant_id ORDER BY earned_cents DESC`
+    )
+    .all(eventId, eventId);
+  res.json({
+    event_id: eventId,
+    driver_percent: config.tipDriverPercent,
+    total_driver_cents: drivers.reduce((s, r) => s + r.earned_cents, 0),
+    total_restaurant_cents: restaurants.reduce((s, r) => s + r.earned_cents, 0),
+    drivers,
+    restaurants,
+  });
+});
+
+/** Recent text messages across all orders (newest first) for the admin text log. */
+router.get('/notifications', (req, res) => {
+  res.json(
+    db.prepare(
+      `SELECT n.id, n.order_id, n.kind, n.to_phone, n.body, n.status, n.error, n.created_at, o.customer_name, o.campsite
+       FROM notifications n LEFT JOIN orders o ON o.id = n.order_id ORDER BY n.id DESC LIMIT 300`
+    ).all()
+  );
+});
+
+/**
+ * Current settings for the admin hub. Values come from .env (edit .env and
+ * restart to change them). Secret keys are NEVER returned - only whether each is set.
+ */
+router.get('/settings', (req, res) => {
+  const set = (v) => Boolean(v && String(v).trim());
+  res.json({
+    delivery_fee_cents: config.deliveryFeeCents,
+    tax_rate: config.taxRate,
+    tip_driver_percent: config.tipDriverPercent,
+    tip_restaurant_percent: 100 - config.tipDriverPercent,
+    tip_presets_cents: config.tipPresetsCents,
+    max_tip_cents: config.maxTipCents,
+    order_window_minutes: config.orderWindowMinutes,
+    prep_minutes: config.prepMinutes,
+    max_stops_per_driver: config.maxStopsPerDriver,
+    driver_speed_kmh: config.driverSpeedKmh,
+    stop_minutes: config.stopMinutes,
+    eta_change_minutes: config.etaChangeMinutes,
+    close_alert_meters: config.closeAlertMeters,
+    close_alert_minutes: config.closeAlertMinutes,
+    zone_check: config.zoneCheck,
+    delivery_zips: config.deliveryZips,
+    base_url: config.baseUrl,
+    keys: {
+      stripe: { set: set(config.stripeSecretKey), webhook_set: set(config.stripeWebhookSecret), effect: config.stripeEnabled ? 'Card payments via Stripe Checkout' : 'Pay on delivery (no STRIPE_SECRET_KEY)' },
+      twilio: { set: set(config.twilioSid) && set(config.twilioToken) && set(config.twilioFrom), dry_run: !notifications.isLive(), effect: notifications.isLive() ? 'Real texts via Twilio' : 'Dry-run: texts are logged, not sent' },
+      openai: { set: set(config.openaiApiKey), model: config.openaiModel, effect: set(config.openaiApiKey) ? 'AI menu assistant + AI route review on' : 'Built-in menu parser + route planner (no AI key)' },
+      admin_password_default: config.adminPassword === 'change-me',
+    },
+  });
+});
+
+module.exports = router;
