@@ -1,47 +1,57 @@
 <!doctype html>
 <!--
-  r.html - RESTAURANT LOGIN (/r). Scanning the restaurant's QR code (/r?token=...) skips this page and
-  goes straight to its dashboard (or menu setup while the menu is empty). Otherwise type the short
-  code from the admin (starts with R).
-  No role picker: customers never see this; they land on food ordering at /.
+  r.html - VENDOR SIGN-IN (/r). Same look as the Claude version Michael liked: "VENDOR PORTAL", pick your
+  restaurant (chips), type your password = the restaurant code from the organiser (starts
+  with R), Sign in. Scanning the restaurant's QR code (/r?token=...) skips this page.
+  The code must belong to the chip picked. No sample passwords are shown on the page.
+  Customers never see this; they land on food ordering at /.
 -->
 <html lang="en">
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Restaurants | SKIP THE LINE.</title>
+  <title>Vendor portal | Skip the Line</title>
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
-  <header class="brand"></header>
   <main>
-    <h1>🍳 Restaurants</h1>
-    <p class="muted">Scan the QR code the organiser gave you, or type your restaurant code.</p>
-    <div class="card" id="again" hidden></div>
-    <form class="card" id="form">
-      <label>Your code<input id="code" class="code-input" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="R4M9XT" maxlength="12" /></label>
-      <button class="block" type="submit">Go</button>
+    <h1 class="caps">Vendor portal</h1>
+    <p class="sub">Sign in to manage your menu and orders</p>
+    <div id="again" hidden></div>
+    <form id="form" style="text-align:left">
+      <label>Restaurant</label>
+      <div class="chips" id="chips"></div>
+      <label for="code">Password</label>
+      <input id="code" type="password" autocomplete="current-password" autocapitalize="characters" spellcheck="false" placeholder="Your restaurant code" maxlength="12" />
+      <button class="block" type="submit">Sign in</button>
       <p class="error" id="err"></p>
     </form>
-    <p class="muted center">Lost your code? Ask the organiser for a new one.</p>
+    <p class="muted">Your password is the restaurant code on the card the organiser gave you. Lost it? Ask the organiser for a new one.</p>
+    <a class="link" href="/">‹ Back to customer view</a>
   </main>
   <script src="/js/common.js"></script>
   <script>
-    const KEY = 'restaurantLogin';
-    const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+    const $ = (id) => document.getElementById(id);
+    let picked = null;
+    const saved = JSON.parse(localStorage.getItem('restaurantLogin') || 'null');
     if (saved && saved.redirect) {
-      const a = document.getElementById('again');
-      a.hidden = false;
-      a.innerHTML = `<a class="btn block" href="${esc(saved.redirect)}">Continue as ${esc(saved.name || 'last login')}</a>`;
+      $('again').hidden = false;
+      $('again').innerHTML = `<a class="btn secondary block" href="${esc(saved.redirect)}">Continue as ${esc(saved.name || 'last sign-in')}</a>`;
     }
-    document.getElementById('form').onsubmit = async (e) => {
+    api('/api/restaurants').then((d) => {
+      const list = d.restaurants || [];
+      if (list.length) picked = list[0].id;
+      const draw = () => { $('chips').innerHTML = list.map((r) => `<button type="button" class="chip ${r.id === picked ? 'on' : ''}" data-id="${esc(r.id)}">${esc(r.name)}</button>`).join('') || '<p class="muted">No restaurants yet.</p>'; };
+      draw();
+      $('chips').onclick = (e) => { const b = e.target.closest('[data-id]'); if (b) { picked = b.dataset.id; draw(); } };
+    }).catch(() => {});
+    $('form').onsubmit = async (e) => {
       e.preventDefault();
-      const err = document.getElementById('err');
-      err.textContent = '';
+      $('err').textContent = '';
       try {
-        const r = await api('/api/login', { method: 'POST', body: { code: document.getElementById('code').value } });
-        localStorage.setItem(r.type === 'driver' ? 'driverLogin' : 'restaurantLogin', JSON.stringify({ name: r.name, redirect: r.redirect }));
-        location.href = r.redirect; // a restaurant code typed on /d (or vice versa) still lands in the right place
-      } catch (x) { err.textContent = x.message; }
+        const r = await api('/api/login', { method: 'POST', body: { code: $('code').value, restaurant_id: picked || undefined } });
+        localStorage.setItem('restaurantLogin', JSON.stringify({ name: r.name, redirect: r.redirect }));
+        location.href = r.redirect;
+      } catch (x) { $('err').textContent = x.message === "That code didn't work. Check it and try again." ? "That password didn't work for this restaurant. Check it and try again." : x.message; }
     };
   </script>
 </body>

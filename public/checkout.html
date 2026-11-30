@@ -14,7 +14,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Checkout | SKIP THE LINE.</title>
+  <title>Checkout | Skip the Line</title>
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -25,7 +25,7 @@
     <p class="error" id="cancelled" hidden>Payment was cancelled. Your cart is still here.</p>
 
     <!-- STEP 1: CART -->
-    <section class="card step" data-step="1">
+    <section class="paper step" data-step="1">
       <h2>Your cart</h2>
       <div class="muted" id="rname"></div>
       <div class="items" id="lines"></div>
@@ -71,6 +71,7 @@
       <p class="muted" style="margin-top:-8px">We text your <b>4-digit delivery code</b> to this number. Give it to your driver.</p>
       <label class="check"><input type="checkbox" id="sms" checked /> Also text me when it's on the way, ETA updates and when the driver is close. Reply STOP anytime.</label>
       <label style="margin-top:12px">Notes for the kitchen / driver (optional)<textarea id="notes" rows="2"></textarea></label>
+      <div class="paper"><div class="ptitle">Receipt</div>
       <div id="review" class="muted"></div>
       <table class="totals">
         <tr><td>Subtotal</td><td id="t-sub"></td></tr>
@@ -79,7 +80,7 @@
         <tr><td>Tip</td><td id="t-tip"></td></tr>
         <tr class="split"><td colspan="2" id="t-split"></td></tr>
         <tr class="grand"><td>Total</td><td id="t-total"></td></tr>
-      </table>
+      </table></div>
       <p class="muted" id="paymode"></p>
       <p class="error" id="place-err"></p>
       <div class="row"><button class="secondary" data-back>Back</button><button id="place" class="big-btn">Place order</button></div>

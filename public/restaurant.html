@@ -1,68 +1,87 @@
 <!doctype html>
 <!--
-  restaurant.html - RESTAURANT PAGE. Opened from the restaurant's own QR code or
-  login code (/r -> ?r=<id>&token=..., no password), or by the owner (admin sign-in,
-  then pick a restaurant).
-  TAB 1 "MENU" (opens first) - a Square-style item library:
-     your name on the front page (rename "Restaurant 1" to your real name)
-     Add item: type the name, type the price, tap Add. Saved right away.
-     Each item: Sold out switch · Edit (name/price) · Delete. Saved right away.
-  TAB 2 "ORDERS" - "Stop taking orders" / "Open order window" / orders-per-hour limit,
-     then a plain black-on-white sheet for the chosen hour: current time, the window,
-     the batch due (pickup) time, one ROW PER ORDER (placed time, name, site) with a
-     COLUMN PER ITEM, and a TOTAL row. "Close window now" / "Batch ready".
-  TAB 3 "TOTALS" - the same hour as big numbers per item for the cooks.
-  TAB 4 "SALES" - items sold and dollars per day (food sales; tip share separate).
+  restaurant.html - VENDOR PORTAL (one restaurant). Opened from the restaurant's QR code or
+  sign-in at /r (-> ?r=<id>&token=..., no password), or by the owner from /admin.
+  Look = the Claude demo: gold blackletter titles, pill tabs, white data cards.
+  Tabs:  Orders | Sales | Menu & hours        (+ "Sign out" pill on its own row)
+   ORDERS - "Time now", then a white card for one hour: window · "N of CAP orders" · Due time,
+            "Still collecting orders (closes in X min)", black "Start cooking all" (closes the
+            window), then "Batch ready" while cooking. Orders / Totals switch:
+              Orders = table  # Name | Time | one column per item (short names)
+              Totals = big counts per item for the cooks ("Smash Burger 14").
+            Earlier hours as chips. Under the card: Open order window, Stop taking orders,
+            Cancel an order.
+   SALES  - "Sold today · N orders": Item | Sold | Amount, Total; one card per earlier day.
+   MENU & HOURS - Hours (Opens / Closes; outside them customers see Closed and can't order),
+            Order limit (− 20 + orders / hour; a full hour rolls new orders to the next one),
+            Menu rows [name][price][Showing/Hidden][✕] that save as you type, Add item,
+            your name on the front page.
+  ?tab=orders|totals|sales|menu opens a tab directly.
 -->
 <html lang="en">
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Restaurant | SKIP THE LINE.</title>
+  <title>Vendor portal | Skip the Line</title>
   <link rel="stylesheet" href="/css/style.css" />
 </head>
-<body class="wide">
-  <header class="brand"></header>
+<body>
   <main>
-    <h1 id="title">Your restaurant</h1>
+    <a class="backlink" id="owner-back" href="/admin" hidden>‹ Owner</a>
+    <div id="head-menu" hidden><h1 class="caps">Vendor portal</h1><p class="sub" id="rname-grey"></p></div>
+    <div class="vname" id="rname-white">Your restaurant</div>
     <label id="picker-wrap" hidden>Restaurant<select id="picker"></select></label>
-    <div class="tabs"><button id="tab-menu" class="on" type="button">Menu</button><button id="tab-orders" type="button">Orders</button><button id="tab-totals" type="button">Totals</button><button id="tab-sales" type="button">Sales</button></div>
+    <nav class="pills" id="tabs">
+      <button type="button" id="tab-orders" class="on">Orders</button><button type="button" id="tab-sales">Sales</button><button type="button" id="tab-menu">Menu &amp; hours</button>
+    </nav>
+    <nav class="pills"><button type="button" id="signout">Sign out</button></nav>
 
-    <!-- TAB 1: MENU (Square-style item library) -->
-    <div id="pane-menu" class="editor-wrap">
+    <!-- ORDERS -->
+    <div id="pane-orders">
+      <p class="timenow">Time now: <span data-now></span></p>
+      <div class="paper" id="k-orders"></div>
+      <div id="top"></div>
+    </div>
+
+    <!-- SALES -->
+    <div id="pane-sales" hidden><div id="k-sales"></div></div>
+
+    <!-- MENU & HOURS -->
+    <div id="pane-menu" hidden>
       <p id="live-note" class="center"></p>
-      <form class="card" id="add">
-        <h2 style="margin-top:0">Add an item</h2>
-        <div class="sq-add">
-          <input name="name" placeholder="Item name (e.g. Burger)" required autocomplete="off" />
-          <input name="price" placeholder="Price" inputmode="decimal" required autocomplete="off" />
-          <button type="submit" class="big-btn">+ Add item</button>
-        </div>
-      </form>
-      <div class="card">
-        <h2 style="margin-top:0">Your menu</h2>
-        <div class="sq-list" id="menu"></div>
+      <section class="vsec">
+        <h2>Hours</h2>
+        <p class="sub">Customers can only order while you're open.</p>
+        <div class="row"><label>Opens<select id="h-open"></select></label><label>Closes<select id="h-close"></select></label></div>
+        <p class="muted" id="hours-msg"></p>
+      </section>
+      <section class="vsec">
+        <h2>Order limit</h2>
+        <p class="sub">The most orders you'll accept per hour</p>
+        <div class="stepnum"><button type="button" id="cap-minus" aria-label="Fewer">−</button><input id="cap" inputmode="numeric" value="20" /><button type="button" id="cap-plus" aria-label="More">+</button><span class="muted">orders / hour</span></div>
+        <p class="muted" id="cap-msg">When an hour is full, new orders go into the next hour.</p>
+      </section>
+      <section class="vsec">
+        <h2>Menu</h2>
+        <div id="menu"></div>
+        <form class="mrow" id="add" style="grid-template-columns:1fr 74px auto">
+          <input name="name" placeholder="New item" autocomplete="off" required />
+          <input name="price" placeholder="$" inputmode="decimal" autocomplete="off" required />
+          <button type="submit">+ Add</button>
+        </form>
         <p id="menu-msg" class="center"></p>
-      </div>
-      <form class="card" id="profile">
-        <h3 style="margin-top:0">Your name on the front page</h3>
-        <input name="name" id="p-name" placeholder="Restaurant name" required />
-        <input name="tagline" id="p-tagline" placeholder="One line about you (optional), e.g. Smash burgers &amp; fries" />
-        <button type="submit" class="secondary block">Save name</button>
-        <p id="profile-msg" class="center"></p>
-        <a class="muted" id="ai-link" hidden href="#">Have a long menu? Paste it into the AI menu assistant</a>
-      </form>
+      </section>
+      <section class="vsec">
+        <h2>Your name</h2>
+        <form id="profile">
+          <input name="name" id="p-name" placeholder="Restaurant name" required />
+          <input name="tagline" id="p-tagline" placeholder="One line about you (optional)" />
+          <button type="submit" class="secondary block">Save name</button>
+          <p id="profile-msg" class="center"></p>
+        </form>
+        <a class="link" id="ai-link" hidden href="#">Long menu? Paste it into the AI menu assistant</a>
+      </section>
     </div>
-
-    <!-- TAB 2: ORDERS -->
-    <!-- TAB 2: ORDERS - plain black-on-white sheet: one row per order, one column per item -->
-    <div id="pane-orders" hidden>
-      <div class="kitchen" id="k-orders"></div>
-      <div class="card" id="top"></div>
-    </div>
-    <!-- TAB 3: TOTALS - big counts per item for the cooks ("Smash Burger 14") -->
-    <div id="pane-totals" hidden><div class="kitchen" id="k-totals"></div></div>
-    <!-- TAB 4: SALES - items sold + dollars per day, to square up with the owner -->
-    <div id="pane-sales" hidden><div class="kitchen" id="k-sales"></div></div>
+    <a class="link" href="/">‹ Back to customer view</a>
   </main>
   <script src="/js/common.js"></script>
   <script>
@@ -71,12 +90,16 @@
     let rid = param('r') || localStorage.getItem('restaurantId') || '';
     let data;
     const rapi = (url, opt = {}) => api(url, { ...opt, headers: token ? { 'X-Restaurant-Token': token } : {} });
+    const base = () => `/api/restaurant/${encodeURIComponent(rid)}`;
     const act = async (fn) => { try { await fn(); await load(); } catch (e) { alert(e.message); } };
+    const minsLeft = (t) => Math.max(0, Math.ceil((Date.parse(t) - Date.now()) / 60000));
+    const short = (n) => (n.length <= 8 ? n : n.split(/\s+/).sort((a, b) => b.length - a.length)[0].slice(0, 8));
 
     async function picker() {
-      if (token) return; // QR link: own restaurant only
+      if (token) return; // vendor login: own restaurant only
+      $('owner-back').hidden = false;
       const ev = await api('/api/admin/events');
-      if (!ev.active_event_id) { $('top').innerHTML = '<p class="muted">No active event yet.</p>'; return; }
+      if (!ev.active_event_id) return;
       const slots = await api(`/api/admin/events/${encodeURIComponent(ev.active_event_id)}/slots`);
       $('picker-wrap').hidden = false;
       if (!rid || !slots.some((s) => s.id === rid)) rid = slots[0] ? slots[0].id : '';
@@ -84,117 +107,144 @@
       $('picker').onchange = (e) => { rid = e.target.value; localStorage.setItem('restaurantId', rid); load(); };
     }
 
-    // ---- Kitchen sheets (Orders + Totals) for one hour slot ----
-    let selSlot = null;
-    const pickSlot = () => {
-      const keep = data.slots.find((x) => x.id === selSlot);
-      if (keep) return keep;
-      return data.slots.find((x) => x.status === 'open') || data.slots.find((x) => ['cooking', 'ready'].includes(x.status)) || data.slots[0];
-    };
-    const slotChips = (cur) => `<div class="slot-chips">${data.slots.slice(0, 8).map((x) => `<button type="button" class="${x.id === cur.id ? '' : 'secondary'}" data-slot="${x.id}">${clock(x.opens_at)} · ${x.order_count} · ${esc(String(x.status_label).split(' - ')[0])}</button>`).join('')}</div>`;
-    const clockBar = (x) => `<div class="clockbar"><span>Now <b data-now></b></span><span>Window <b>${clock(x.opens_at)}-${clock(x.closes_at)}</b></span>
-        <span>Due (pickup) <b>${clock(x.pickup_at)}</b></span><span class="muted">${esc(x.status_label)}${x.status === 'open' ? ' · closes in <b data-until="' + esc(x.closes_at) + '">' + countdown(x.closes_at) + '</b>' : x.status === 'cooking' ? ' · pickup in <b data-until="' + esc(x.pickup_at) + '">' + countdown(x.pickup_at) + '</b>' : ''}</span></div>`;
-    function renderKitchen() {
+    // ---------- ORDERS (one hour at a time) ----------
+    let selSlot = null, view = param('tab') === 'totals' ? 'totals' : 'orders';
+    const pickSlot = () => data.slots.find((x) => x.id === selSlot)
+      || data.slots.find((x) => x.status === 'open') || data.slots.find((x) => ['cooking', 'ready'].includes(x.status)) || data.slots[0];
+    function renderOrders() {
+      const r = data.restaurant;
       const x = pickSlot();
-      if (!x) {
-        $('k-orders').innerHTML = $('k-totals').innerHTML = '<h2>No orders yet</h2><p class="muted">Open your first order window above.</p>';
-        return;
-      }
+      if (!x) { $('k-orders').innerHTML = '<div class="ptitle">No orders yet</div><p class="muted">Open your first order window below.</p>'; return; }
       selSlot = x.id;
-      // Columns: every item ordered in this hour, in menu order.
+      const live = x.orders.filter((o) => o.status !== 'cancelled');
       const names = [];
-      data.restaurant.menu.forEach((m) => { if (x.orders.some((o) => o.items.some((i) => i.name === m.name))) names.push(m.name); });
+      r.menu.forEach((m) => { if (x.orders.some((o) => o.items.some((i) => i.name === m.name))) names.push(m.name); });
       x.orders.forEach((o) => o.items.forEach((i) => { if (!names.includes(i.name)) names.push(i.name); }));
       const qty = (o, n) => o.items.filter((i) => i.name === n).reduce((a, i) => a + i.qty, 0);
-      const live = x.orders.filter((o) => o.status !== 'cancelled');
       const totals = names.map((n) => live.reduce((a, o) => a + qty(o, n), 0));
+      const state = x.status === 'open' ? `Still collecting orders (closes in <span data-mins="${esc(x.closes_at)}">${minsLeft(x.closes_at)}</span> min)`
+        : x.status === 'upcoming' ? `Pre-orders - window opens ${clock(x.opens_at)}`
+        : x.status === 'cooking' ? `Cooking - drivers pick up in <span data-mins="${esc(x.pickup_at)}">${minsLeft(x.pickup_at)}</span> min`
+        : esc(x.status_label);
+      const action = x.status === 'open' ? `<button class="black" data-close="${x.id}">Start cooking all</button>`
+        : x.status === 'cooking' ? `<button class="black" data-ready="${x.id}">Batch ready for pickup</button>` : '';
+      const chips = data.slots.length > 1 ? `<div class="chips">${data.slots.slice(0, 8).map((s) => `<button type="button" class="chip small ${s.id === x.id ? 'on' : ''}" data-slot="${s.id}">${clock(s.opens_at)} · ${s.order_count}</button>`).join('')}</div>` : '';
+      const table = `<div class="smallcaps">Orders</div><table class="plain"><tr><th>#</th><th>Name</th><th>Time</th>${names.map((n) => `<th class="c" title="${esc(n)}">${esc(short(n))}</th>`).join('')}</tr>
+          ${x.orders.map((o) => `<tr class="${o.status === 'cancelled' ? 'cancelled' : ''}"><td>${o.id}</td><td class="nm" title="${esc(o.customer_name)}${o.campsite ? ' · ' + esc(o.campsite) : ''}">${esc(o.customer_name)}</td>
+            <td class="t">${new Date(String(o.created_at).replace(' ', 'T') + 'Z').toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, '')}</td>
+            ${names.map((n) => `<td class="c n">${qty(o, n) || '<span style="color:#bbb">_</span>'}</td>`).join('')}</tr>`).join('')}
+          <tr class="total"><td colspan="3">Total</td>${totals.map((t) => `<td class="c n">${t}</td>`).join('')}</tr></table>
+          ${x.orders.length ? '' : '<p class="foot">No orders in this hour yet.</p>'}`;
+      const big = `<div class="smallcaps">Totals to make</div><div class="big-totals">${names.map((n, k) => `<div><span>${esc(n)}</span><b>${totals[k]}</b></div>`).join('') || '<p class="foot">Nothing to make yet.</p>'}</div>`;
+      $('k-orders').innerHTML = `<div><b>${clock(x.opens_at)}–${clock(x.closes_at)}</b> · ${live.length} of ${r.hourly_cap} orders · Due <b>${clock(x.pickup_at)}</b></div>
+        <p style="font-weight:800;margin:8px 0 12px">${state}</p>${action}
+        <div class="seg"><button type="button" data-view="orders" class="${view === 'orders' ? 'on' : ''}">Orders</button><button type="button" data-view="totals" class="${view === 'totals' ? 'on' : ''}">Totals</button></div>
+        ${chips}${view === 'orders' ? table : big}`;
       const cancellable = x.orders.filter((o) => ['placed', 'accepted', 'preparing'].includes(o.status));
-      const actions = `${x.status === 'open' ? `<button data-close="${x.id}">Close window now (start cooking)</button>` : ''}${x.status === 'cooking' ? `<button data-ready="${x.id}">✓ Batch ready for pickup</button>` : ''}`;
-      $('k-orders').innerHTML = `<h2>Orders ${clock(x.opens_at)}-${clock(x.closes_at)} (${live.length})</h2>${clockBar(x)}${slotChips(x)}
-        <div class="scroll"><table><tr><th class="l">#</th><th class="l">Name / site</th>${names.map((n) => `<th>${esc(n)}</th>`).join('')}</tr>
-        ${x.orders.map((o) => `<tr class="${o.status === 'cancelled' ? 'cancelled' : ''}"><td class="l"><b>#${o.id}</b><div>${new Date(String(o.created_at).replace(' ', 'T') + 'Z').toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, '')}</div>${o.status === 'cancelled' ? '<div>cancelled</div>' : ''}</td>
-          <td class="l">${esc(o.customer_name)}${o.campsite ? '<div>' + esc(o.campsite) + '</div>' : ''}${o.notes ? `<div class="muted">${esc(o.notes)}</div>` : ''}</td>
-          ${names.map((n) => `<td><b>${qty(o, n) || ''}</b></td>`).join('')}</tr>`).join('')}
-        <tr class="tot"><td colspan="2" class="l">TOTAL TO MAKE</td>${totals.map((t) => `<td>${t}</td>`).join('')}</tr></table></div>
-        ${x.orders.length ? '' : '<p class="muted">No orders in this hour yet.</p>'}<div style="margin-top:10px">${actions}</div>
-        ${cancellable.length ? `<div class="row" style="margin-top:10px;align-items:center"><select id="cancel-pick" style="margin:0">${cancellable.map((o) => `<option value="${o.id}">#${o.id} ${esc(o.customer_name)}</option>`).join('')}</select><button class="secondary" data-cancelpick="1">Cancel order</button></div>` : ''}`;
-      $('k-totals').innerHTML = `<h2>To make: ${clock(x.opens_at)}-${clock(x.closes_at)}</h2>${clockBar(x)}${slotChips(x)}
-        <div class="big-totals">${names.map((n, k) => `<div><span>${esc(n)}</span><b>${totals[k]}</b></div>`).join('') || '<p class="muted">Nothing to make yet.</p>'}</div>
-        <p class="muted">${live.length} orders · due ${clock(x.pickup_at)}</p>`;
-      document.querySelectorAll('[data-now]').forEach((el) => { el.textContent = nowClock(); });
+      const open = data.slots.find((s) => s.status === 'open');
+      $('top').innerHTML = `${r.paused ? '<p class="error">Orders stopped - customers see "Sold out for now".</p>' : ''}
+        ${!data.restaurant.hours_open ? '<p class="error">You\'re outside your opening hours - customers see "Closed".</p>' : ''}
+        <div style="display:grid;gap:8px">
+          ${open ? '' : `<button id="open-win" ${r.listed ? '' : 'disabled'}>Open ${data.window_minutes}-min order window</button>`}
+          <button class="secondary" id="pause">${r.paused ? '▶ Resume taking orders' : 'Stop taking orders'}</button>
+          ${cancellable.length ? `<div class="row"><select id="cancel-pick" style="margin:0">${cancellable.map((o) => `<option value="${o.id}">#${o.id} ${esc(o.customer_name)}</option>`).join('')}</select><button class="secondary" id="cancel-btn">Cancel order</button></div>` : ''}
+        </div>
+        <p class="muted" style="text-align:left">${data.window_minutes}-minute order windows, then ${data.prep_minutes} minutes to cook before drivers collect the batch.${data.next_window ? ' Next scheduled window: ' + clock(data.next_window) + '.' : ''}</p>`;
+      const ow = $('open-win');
+      if (ow) ow.onclick = () => act(() => rapi(`${base()}/window/open`, { method: 'POST' }));
+      $('pause').onclick = () => {
+        const stop = !r.paused;
+        if (stop && !confirm('Stop taking orders? Customers will see "Sold out for now".')) return;
+        act(() => rapi(`${base()}/sales`, { method: 'POST', body: { paused: stop } }));
+      };
+      if ($('cancel-btn')) $('cancel-btn').onclick = () => confirm('Cancel this order?') && act(() => rapi(`${base()}/orders/${$('cancel-pick').value}/cancel`, { method: 'POST' }));
     }
+    $('k-orders').onclick = (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.slot) { selSlot = Number(b.dataset.slot); renderOrders(); }
+      if (b.dataset.view) { view = b.dataset.view; renderOrders(); }
+      if (b.dataset.close && confirm('Close the order window and start cooking?')) act(() => rapi(`${base()}/batches/${b.dataset.close}/close`, { method: 'POST' }));
+      if (b.dataset.ready) act(() => rapi(`${base()}/batches/${b.dataset.ready}/ready`, { method: 'POST' }));
+    };
+
+    // ---------- SALES ----------
+    const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     async function loadSales() {
       try {
-        const d = await rapi(`/api/restaurant/${encodeURIComponent(rid)}/sales`);
-        $('k-sales').innerHTML = `<h2>Sales</h2><p class="muted">Food sales are yours. Delivery fees aren't included. Your ${data ? data.tip_restaurant_percent : 30}% tip share is shown separately.</p>
-          <div class="clockbar"><span>All days: <b>${money(d.total.food_cents)}</b> food</span><span><b>${d.total.orders}</b> orders</span><span>tip share <b>${money(d.total.tip_cents)}</b></span></div>
-          ${d.days.map((day) => `<h3>${esc(new Date(day.date + 'T12:00').toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }))}</h3>
-            <table><tr><th class="l">Item</th><th>Sold</th><th>$</th></tr>${day.items.map((i) => `<tr><td class="l">${esc(i.name)}</td><td>${i.qty}</td><td>${money(i.cents)}</td></tr>`).join('')}
-            <tr class="tot"><td class="l">${day.orders} orders</td><td></td><td>${money(day.food_cents)}</td></tr></table>
-            <p class="muted">Tip share this day: ${money(day.tip_cents)}</p>`).join('') || '<p class="muted">No sales yet.</p>'}`;
+        const d = await rapi(`${base()}/sales`);
+        const today = dayKey(new Date());
+        const card = (day) => `<div class="paper"><div class="ptitle">${day.date === today ? 'Sold today' : esc(new Date(day.date + 'T12:00').toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }))} · ${day.orders} orders</div>
+            <table class="plain"><tr><th>Item</th><th class="c">Sold</th><th class="r">Amount</th></tr>
+            ${day.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="c n">${i.qty}</td><td class="r">${money(i.cents)}</td></tr>`).join('')}
+            <tr class="total"><td>Total</td><td></td><td class="r">${money(day.food_cents)}</td></tr></table>
+            <p class="foot">Counts every order placed ${day.date === today ? 'today' : 'that day'}, at the price when it was ordered. Food only: delivery fees and tips are not included.${day.tip_cents ? ` Your tip share (paid separately): ${money(day.tip_cents)}.` : ''}</p></div>`;
+        const days = d.days.some((x) => x.date === today) ? d.days : [{ date: today, orders: 0, food_cents: 0, tip_cents: 0, items: [] }, ...d.days];
+        $('k-sales').innerHTML = days.map(card).join('');
       } catch (e) { $('k-sales').innerHTML = `<p class="error">${esc(e.message)}</p>`; }
     }
 
-    async function load() {
-      if (!rid) return;
+    // ---------- MENU & HOURS ----------
+    const HOURS = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
+    const hLabel = (h) => { const n = Number(h.slice(0, 2)); return `${n % 12 || 12}:${h.slice(3)} ${n < 12 ? 'AM' : 'PM'}`; };
+    function renderHours(h) {
+      const opts = (sel) => '<option value="">Any time</option>' + HOURS.map((t) => `<option value="${t}" ${t === sel ? 'selected' : ''}>${hLabel(t)}</option>`).join('');
+      $('h-open').innerHTML = opts(h && h.opens);
+      $('h-close').innerHTML = opts(h && h.closes);
+      $('hours-msg').textContent = h ? `Open ${hLabel(h.opens)}–${hLabel(h.closes)}. Outside these hours customers see "Closed".` : 'No hours set: you take orders whenever an order window is open.';
+    }
+    async function saveHours() {
+      const o = $('h-open').value, c = $('h-close').value;
+      if ((o && !c) || (!o && c)) { $('hours-msg').textContent = 'Pick both an opening and a closing time.'; return; }
       try {
-        data = await rapi(`/api/restaurant/${encodeURIComponent(rid)}/dashboard`);
-        const r = data.restaurant;
-        $('title').textContent = r.name || 'Your restaurant';
-        if (token) localStorage.setItem('restaurantLogin', JSON.stringify({ name: r.name, redirect: location.pathname + location.search }));
-        const open = data.slots.find((s) => s.status === 'open');
-        $('top').innerHTML = `<div class="slot-head"><div>
-            ${r.listed ? '<span class="ok-text">Your menu is live.</span>' : '<span class="error">Not visible to customers yet - add your name and menu.</span>'}
-            <div class="muted">Orders come in during ${data.window_minutes}-minute windows, then you have ${data.prep_minutes} minutes to cook before drivers collect the whole batch.
-            ${data.next_window ? 'Next scheduled window: ' + clock(data.next_window) + '.' : ''} Tip share so far: ${money(data.tips.earned_cents)} (${data.tip_restaurant_percent}% of tips).</div></div>
-          <div class="actions">${open ? '' : `<button id="open-win" ${r.listed ? '' : 'disabled'}>Open ${data.window_minutes}-min order window</button>`}
-            <button id="pause" class="${r.paused ? '' : 'secondary'}">${r.paused ? '▶ Resume taking orders' : '⛔ Stop taking orders'}</button></div></div>
-          ${r.paused ? '<p class="error"><strong>Sales capped:</strong> customers see "Sold out for now" and can\'t order. Orders already in still show below.</p>' : ''}
-          <form id="cap-form" class="row" style="align-items:end;margin-top:10px"><label>Orders per hour (limit)<input id="cap" inputmode="numeric" value="${r.hourly_cap}" style="margin-bottom:0" /></label><button type="submit" class="secondary">Save limit</button></form>
-          <p class="muted" id="cap-msg">When an hour is full, new orders go into the next hour.</p>`;
-        $('cap-form').onsubmit = (e) => { e.preventDefault(); act(() => rapi(`/api/restaurant/${encodeURIComponent(rid)}/profile`, { method: 'PUT', body: { hourly_cap: Number($('cap').value) } })); };
-        $('pause').onclick = () => {
-          const stop = !r.paused;
-          if (stop && !confirm('Stop taking orders? Customers will see "Sold out for now".')) return;
-          act(() => rapi(`/api/restaurant/${encodeURIComponent(rid)}/sales`, { method: 'POST', body: { paused: stop } }));
-        };
-        if (editing < 0) { menu = r.menu.map((m) => ({ ...m })); renderMenu(); }
-        if (document.activeElement !== $('p-name') && document.activeElement !== $('p-tagline')) { $('p-name').value = r.name || ''; $('p-tagline').value = r.tagline || ''; }
-        const live = data.slots.reduce((n, sl) => n + sl.orders.filter((o) => ['placed', 'accepted', 'preparing'].includes(o.status)).length, 0);
-        $('tab-orders').textContent = live ? `Orders (${live})` : 'Orders';
-        $('live-note').innerHTML = !r.listed ? '<span class="error">Add at least one item so customers can order.</span>'
-          : r.paused ? '<span class="error">Sales stopped - customers see "Sold out for now". Resume on the Orders tab.</span>'
-          : '<span class="ok-text">✓ Your menu is live on the front page.</span>';
-        $('ai-link').hidden = !token;
-        if (token) $('ai-link').href = `/setup.html?token=${encodeURIComponent(token)}`;
-        const ow = $('open-win');
-        if (ow) ow.onclick = () => act(() => rapi(`/api/restaurant/${encodeURIComponent(rid)}/window/open`, { method: 'POST' }));
-        renderKitchen();
-        if (!$('pane-sales').hidden) loadSales();
-      } catch (e) { $('top').innerHTML = `<p class="error">${esc(e.message)}</p>`; }
+        await rapi(`${base()}/profile`, { method: 'PUT', body: { hours: o ? { opens: o, closes: c } : null } });
+        await load();
+      } catch (e) { $('hours-msg').innerHTML = `<span class="error">${esc(e.message)}</span>`; }
     }
+    $('h-open').onchange = saveHours; $('h-close').onchange = saveHours;
+    let capTimer;
+    const setCap = (v) => {
+      v = Math.max(1, Math.min(500, Math.round(Number(v) || 1)));
+      $('cap').value = v;
+      clearTimeout(capTimer);
+      capTimer = setTimeout(async () => {
+        try { await rapi(`${base()}/profile`, { method: 'PUT', body: { hourly_cap: v } }); $('cap-msg').textContent = `Saved: up to ${v} orders an hour. A full hour sends new orders to the next one.`; load(); }
+        catch (e) { $('cap-msg').innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+      }, 500);
+    };
+    $('cap-minus').onclick = () => setCap(Number($('cap').value) - 1);
+    $('cap-plus').onclick = () => setCap(Number($('cap').value) + 1);
+    $('cap').onchange = () => setCap($('cap').value);
 
-    // ---- MENU tab: Square-style item library. Every change saves immediately. ----
-    let menu = [], editing = -1;
-    function renderMenu() {
-      $('menu').innerHTML = menu.map((m, i) => i === editing ? `<div class="sq-row editing">
-          <input id="e-name" value="${esc(m.name)}" /><input id="e-price" inputmode="decimal" value="${esc(m.price)}" style="max-width:110px" />
-          <button data-save="${i}">Save</button><button class="secondary" data-cancel-edit>Cancel</button></div>`
-        : `<div class="sq-row ${m.available === false ? 'off' : ''}">
-          <div class="nm">${esc(m.name)}</div><div class="pr">${money(Math.round(m.price * 100))}</div>
-          <div class="acts"><label class="toggle"><input type="checkbox" data-sold="${i}" ${m.available === false ? 'checked' : ''} />Sold out</label>
-          <button class="secondary" data-edit="${i}">Edit</button><button class="secondary" data-del="${i}">Delete</button></div></div>`).join('')
-        || '<p class="muted center">No items yet. Add your first one above.</p>';
-    }
+    let menu = [];
     const toPrice = (v) => parseFloat(String(v).replace(/[$\s]/g, ''));
+    function renderMenu() {
+      $('menu').innerHTML = menu.map((m, i) => `<div class="mrow ${m.available === false ? 'off' : ''}">
+          <input data-name="${i}" value="${esc(m.name)}" aria-label="Item name" />
+          <input data-price="${i}" value="${esc(Number(m.price).toFixed(2))}" inputmode="decimal" aria-label="Price" />
+          <button type="button" class="secondary ${m.available === false ? 'hid' : ''}" data-toggle="${i}">${m.available === false ? 'Hidden' : 'Showing'}</button>
+          <button type="button" class="secondary x" data-del="${i}" aria-label="Delete">✕</button></div>`).join('')
+        || '<p class="muted center">No items yet. Add your first one below.</p>';
+    }
     async function saveMenu(msg) {
       try {
-        const r = await rapi(`/api/restaurant/${encodeURIComponent(rid)}/menu`, { method: 'PUT', body: { menu } });
-        menu = r.menu; editing = -1; renderMenu();
+        const r = await rapi(`${base()}/menu`, { method: 'PUT', body: { menu } });
+        menu = r.menu; renderMenu();
         $('menu-msg').innerHTML = `<span class="ok-text">✓ ${esc(msg)}</span>`;
         load();
       } catch (x) { $('menu-msg').innerHTML = `<span class="error">${esc(x.message)}</span>`; }
     }
+    $('menu').onchange = (e) => {
+      const t = e.target;
+      if (t.dataset.name !== undefined) { const v = t.value.trim(); if (!v) { $('menu-msg').innerHTML = '<span class="error">Type a name.</span>'; return; } menu[t.dataset.name].name = v; saveMenu('Saved'); }
+      if (t.dataset.price !== undefined) { const p = toPrice(t.value); if (!(p >= 0)) { $('menu-msg').innerHTML = '<span class="error">Type a price, e.g. 12 or 12.50</span>'; return; } menu[t.dataset.price].price = p; saveMenu('Saved'); }
+    };
+    $('menu').onclick = (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.toggle) { const m = menu[Number(b.dataset.toggle)]; m.available = m.available === false; saveMenu(m.available ? `${m.name} is showing` : `${m.name} is hidden`); }
+      if (b.dataset.del && confirm(`Delete ${menu[Number(b.dataset.del)].name}?`)) { const [gone] = menu.splice(Number(b.dataset.del), 1); saveMenu(`Deleted ${gone.name}`); }
+    };
     $('add').onsubmit = (e) => {
       e.preventDefault();
       const f = new FormData(e.target);
@@ -205,58 +255,63 @@
       e.target.reset(); e.target.elements.name.focus();
       saveMenu(`Added ${name}`);
     };
-    $('menu').onchange = (e) => {
-      const i = e.target.dataset.sold;
-      if (i === undefined) return;
-      menu[Number(i)].available = !e.target.checked;
-      saveMenu(e.target.checked ? `${menu[i].name} marked sold out` : `${menu[i].name} back on sale`);
-    };
-    $('menu').onclick = (e) => {
-      const b = e.target.closest('button');
-      if (!b) return;
-      if (b.dataset.edit) { editing = Number(b.dataset.edit); renderMenu(); $('e-name').focus(); }
-      if (b.hasAttribute('data-cancel-edit')) { editing = -1; renderMenu(); }
-      if (b.dataset.save) {
-        const i = Number(b.dataset.save), price = toPrice($('e-price').value), name = $('e-name').value.trim();
-        if (!name || !(price >= 0)) { $('menu-msg').innerHTML = '<span class="error">Type a name and a price.</span>'; return; }
-        Object.assign(menu[i], { name, price });
-        saveMenu('Saved');
-      }
-      if (b.dataset.del && confirm(`Delete ${menu[Number(b.dataset.del)].name}?`)) {
-        const [gone] = menu.splice(Number(b.dataset.del), 1);
-        saveMenu(`Deleted ${gone.name}`);
-      }
-    };
     $('profile').onsubmit = async (e) => {
       e.preventDefault();
       try {
-        await rapi(`/api/restaurant/${encodeURIComponent(rid)}/profile`, { method: 'PUT', body: { name: $('p-name').value, tagline: $('p-tagline').value } });
+        await rapi(`${base()}/profile`, { method: 'PUT', body: { name: $('p-name').value, tagline: $('p-tagline').value } });
         $('profile-msg').innerHTML = '<span class="ok-text">✓ Name saved. Customers see it now.</span>';
         load();
       } catch (x) { $('profile-msg').innerHTML = `<span class="error">${esc(x.message)}</span>`; }
     };
-    const TABS = ['menu', 'orders', 'totals', 'sales'];
-    const tab = (name) => {
-      TABS.forEach((t) => { $(`pane-${t}`).hidden = t !== name; $(`tab-${t}`).classList.toggle('on', t === name); });
-      if (name === 'sales') loadSales();
-    };
-    TABS.forEach((t) => { $(`tab-${t}`).onclick = () => tab(t); });
-    if (TABS.includes(param('tab'))) tab(param('tab'));
 
-    const kitchenClick = (e) => {
-      const b = e.target.closest('button');
-      if (!b) return;
-      if (b.dataset.slot) { selSlot = Number(b.dataset.slot); renderKitchen(); return; }
-      const base = `/api/restaurant/${encodeURIComponent(rid)}`;
-      if (b.dataset.close && confirm('Close the order window and start cooking?')) act(() => rapi(`${base}/batches/${b.dataset.close}/close`, { method: 'POST' }));
-      if (b.dataset.ready) act(() => rapi(`${base}/batches/${b.dataset.ready}/ready`, { method: 'POST' }));
-      if (b.dataset.cancelpick) b.dataset.cancel = $('cancel-pick').value;
-      if (b.dataset.cancel && confirm('Cancel this order?')) act(() => rapi(`${base}/orders/${b.dataset.cancel}/cancel`, { method: 'POST' }));
+    // ---------- load + tabs ----------
+    async function load() {
+      if (!rid) return;
+      try {
+        data = await rapi(`${base()}/dashboard`);
+        const r = data.restaurant;
+        $('rname-white').textContent = $('rname-grey').textContent = r.name || 'Your restaurant';
+        document.title = `${r.name || 'Vendor portal'} | Skip the Line`;
+        if (token) localStorage.setItem('restaurantLogin', JSON.stringify({ name: r.name, redirect: location.pathname + location.search }));
+        const busy = document.activeElement && $('pane-menu').contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
+        if (!busy) { menu = r.menu.map((m) => ({ ...m })); renderMenu(); $('p-name').value = r.name || ''; $('p-tagline').value = r.tagline || ''; $('cap').value = r.hourly_cap; }
+        if (document.activeElement !== $('h-open') && document.activeElement !== $('h-close')) renderHours(r.hours);
+        const live = data.slots.reduce((n, sl) => n + sl.orders.filter((o) => ['placed', 'accepted', 'preparing'].includes(o.status)).length, 0);
+        $('tab-orders').textContent = live ? `Orders (${live})` : 'Orders';
+        $('live-note').innerHTML = !r.listed ? '<span class="error">Add at least one item so customers can order.</span>'
+          : r.paused ? '<span class="error">Orders stopped - customers see "Sold out for now". Resume on the Orders tab.</span>' : '';
+        $('ai-link').hidden = !token;
+        if (token) $('ai-link').href = `/setup.html?token=${encodeURIComponent(token)}`;
+        renderOrders();
+        if (!$('pane-sales').hidden) loadSales();
+      } catch (e) { $('k-orders').innerHTML = `<p class="error">${esc(e.message)}</p>`; }
+    }
+    const TABS = ['orders', 'sales', 'menu'];
+    function tab(name) {
+      TABS.forEach((t) => { $(`pane-${t}`).hidden = t !== name; $(`tab-${t}`).classList.toggle('on', t === name); });
+      $('head-menu').hidden = name !== 'menu';      // Menu & hours: "VENDOR PORTAL" + grey name
+      $('rname-white').hidden = name === 'menu';    // Orders / Sales: white bold name
+      if (name === 'sales') loadSales();
+    }
+    TABS.forEach((t) => { $(`tab-${t}`).onclick = () => tab(t); });
+    const want = param('tab') === 'totals' ? 'orders' : param('tab');
+    tab(TABS.includes(want) ? want : 'orders');
+    $('signout').onclick = () => {
+      localStorage.removeItem('restaurantLogin');
+      if (token) location.href = '/r';
+      else api('/api/admin-logout', { method: 'POST' }).finally(() => { location.href = '/admin/login'; });
     };
-    $('k-orders').onclick = kitchenClick;
-    $('k-totals').onclick = kitchenClick;
-    setInterval(() => document.querySelectorAll('.kitchen [data-until]').forEach((el) => { el.textContent = countdown(el.dataset.until); }), 1000);
-    (async () => { await picker().catch((e) => { $('top').innerHTML = `<p class="error">${esc(e.message)}</p>`; }); await load(); setInterval(load, 15000); })();
+    setInterval(() => {
+      document.querySelectorAll('[data-now]').forEach((el) => { el.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); });
+      document.querySelectorAll('[data-mins]').forEach((el) => { el.textContent = minsLeft(el.dataset.mins); });
+    }, 1000);
+    document.querySelectorAll('[data-now]').forEach((el) => { el.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); });
+    (async () => {
+      await picker().catch((e) => { $('k-orders').innerHTML = `<p class="error">${esc(e.message)}</p>`; });
+      await load();
+      if (data && !data.restaurant.menu.length && !param('tab')) tab('menu'); // brand-new restaurant: start on the menu
+      setInterval(load, 15000);
+    })();
   </script>
 </body>
 </html>

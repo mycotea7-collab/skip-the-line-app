@@ -45,7 +45,8 @@ router.get('/config', (req, res) => {
 /** Public summary of a restaurant (never includes tokens or private fields). */
 function publicRestaurant(eventId, r) {
   // The window a new order would join right now (current hour, next hour slot, or a pre-order window).
-  const w = batches.targetWindow(eventId, r.id);
+  const hours = events.hoursState(r);
+  const w = hours.open ? batches.targetWindow(eventId, r.id) : null; // outside opening hours = closed
   const current = batches.getOpenBatch(eventId, r.id);
   return {
     id: r.id,
@@ -57,6 +58,8 @@ function publicRestaurant(eventId, r) {
     image: r.image || '',
     open: Boolean(w), // can order now (false when paused / not started yet)
     paused: Boolean(r.paused),
+    hours: hours.set ? { opens: hours.opens, closes: hours.closes, label: hours.label } : null,
+    closed_hours: !hours.open,          // true = outside opening hours ("Closed - opens 7:00 AM")
     window: w ? {
       opens_at: w.opens_at, closes_at: w.closes_at, pickup_at: w.pickup_at,
       status: w.status,                // open | upcoming
@@ -126,6 +129,8 @@ router.post('/orders', async (req, res, next) => {
       return res.status(400).json({ error: 'That restaurant is not taking orders right now.' });
     }
     if (restaurant.paused) return res.status(409).json({ error: `${restaurant.name} has stopped taking orders for now (sold out).` });
+    const hours = events.hoursState(restaurant);
+    if (!hours.open) return res.status(409).json({ error: `${restaurant.name} is closed right now. Hours: ${hours.label}.` });
     // Missed the window? The order is not refused - it joins the next hour slot.
     const plan = batches.targetWindow(ev.id, restaurant.id);
     if (!plan) return res.status(409).json({ error: `${restaurant.name} isn't taking orders yet. Check back soon.` });

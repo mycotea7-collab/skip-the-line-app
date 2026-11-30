@@ -59,14 +59,14 @@ const STATUS_LABELS = {
 /**
  * Brand header shared by every page. Put this in the page:
  *   <header class="brand" data-back="/" data-back-label="Restaurants"></header>
- * and it is filled with "Skip the line" + tagline + the "Flat $10 delivery" pill
+ * and it is filled with "Skip the Line" (gold blackletter) + tagline + the "Flat $10 delivery" pill
  * (the amount comes from the server's DELIVERY_FEE setting).
  */
 async function renderBrand() {
   const h = document.querySelector('header.brand');
   if (!h) return;
-  const back = h.dataset.back ? `<a class="back" href="${esc(h.dataset.back)}">&larr; ${esc(h.dataset.backLabel || 'Back')}</a>` : '';
-  h.innerHTML = `${back}<a class="logo" href="/">Skip the line</a>
+  const back = h.dataset.back ? `<a class="back" href="${esc(h.dataset.back)}">‹ ${esc(h.dataset.backLabel || 'Back')}</a>` : '';
+  h.innerHTML = `${back}<a class="logo" href="/">Skip the Line</a>
     <div class="tagline">Festival food delivered to your campsite</div>
     <span class="pill" id="fee-pill">Flat $10 delivery</span>`;
   // (The old wood-plank divider was dropped for a cleaner look.)

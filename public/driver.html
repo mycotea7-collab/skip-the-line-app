@@ -1,37 +1,42 @@
 <!doctype html>
 <!--
-  driver.html - DELIVERY DRIVER page. Opened from the driver's own QR code / login
-  code (/d -> driver.html?token=...: only that driver), or by the owner (pick any driver).
-  Top: Earned today (fee + tip share of today's deliveries) and this run's payout.
-  "Today's run": pick the ONE restaurant you work this run (one pickup, then deliveries).
-  The MAP: you (live GPS) + numbered pins in delivery order (closest-first) + route line.
-  One card per stop: payout ($10 fee + your tip share), ETA + delivery window,
-  "Navigate in Google Maps", and ONE big step button:
-     Accept -> Picked up (one pickup for the whole batch) -> On the way -> Delivered
-     (type the customer's 4-digit code). Refreshes every 10 s.
+  driver.html - DELIVERY DRIVER page (Claude demo look). Opened from the driver's own QR
+  code / login code (/d -> driver.html?token=...: only that driver), or by the owner.
+  LIST: Earned today + this run, "Today's run" (one restaurant per run), one card per stop
+  in closest-first order (restaurant, stop # + site, status word, payout, ETA), then the
+  MAP (you on live GPS + numbered pins + route line).
+  Tap a stop -> DETAIL (#o=<id>): "‹ Orders", restaurant name, status word, Customer /
+  Deliver to / Order / Your payout, "Navigate in Google Maps", and ONE gold button:
+    New -> "Accept order"; Accepted -> "Picked up the food" (whole batch, once the kitchen
+    is ready); Picked up -> "Start delivery"; On the way -> "Ask the customer for their
+    4-digit code" + code box + "Confirm delivery". Refreshes every 10 s.
 -->
 <html lang="en">
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Driver | SKIP THE LINE.</title>
+  <title>Driver | Skip the Line</title>
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
-  <header class="brand"></header>
   <main>
-    <h1>Driver</h1>
-    <label>I am<select id="who"></select></label>
-    <div class="earn"><div><b id="earned">$0.00</b>Earned today <span class="muted" id="earned-n"></span></div><div><b id="run-pay">$0.00</b>This run</div></div>
-    <label>Today's run<select id="run"></select></label>
-    <!-- Stops first (closest-first order, one big button each), then THE MAP:
-         🚚 = you (live GPS), gold 1, 2, 3... = your stops in delivery order. -->
-    <div id="jobs"></div>
-    <div class="map driver-map" id="map"></div>
-    <p class="muted center" id="map-legend">🚚 you · <span class="pin-inline">1</span> <span class="pin-inline">2</span> <span class="pin-inline">3</span> stops in delivery order · ▣ pickup</p>
-    <div class="card" id="me" hidden>
-      <div class="row"><button id="shift"></button><button class="secondary" id="gps">📍 Share my GPS</button></div>
-      <p class="muted" id="gps-msg"></p>
+    <!-- LIST -->
+    <div id="list-view">
+      <h1 id="hi">Driver</h1>
+      <p class="sub" id="hi-sub">Your deliveries, closest first</p>
+      <label id="who-wrap">I am<select id="who"></select></label>
+      <div class="earn"><div><b id="earned">$0.00</b>Earned today <span class="muted" id="earned-n"></span></div><div><b id="run-pay">$0.00</b>This run</div></div>
+      <label>Today's run<select id="run"></select></label>
+      <div id="jobs"></div>
+      <div class="map driver-map" id="map"></div>
+      <p class="muted center" id="map-legend">🚚 you · <span class="pin-inline">1</span> <span class="pin-inline">2</span> <span class="pin-inline">3</span> stops in delivery order · ▣ pickup</p>
+      <div class="card" id="me" hidden>
+        <div class="row"><button id="shift"></button><button class="secondary" id="gps">📍 Share my GPS</button></div>
+        <p class="muted" id="gps-msg"></p>
+      </div>
+      <nav class="pills"><button type="button" id="signout">Sign out</button></nav>
     </div>
+    <!-- DETAIL (one order) -->
+    <div id="detail-view" hidden></div>
   </main>
   <script src="/js/common.js"></script>
   <script>
@@ -47,8 +52,8 @@
       const list = await dapi('/api/drivers');
       if (token && list[0]) {
         driverId = list[0].id; // a driver link only ever returns that one driver
-        $('who').closest('label').hidden = true;
-        document.querySelector('h1').textContent = `Hi, ${list[0].name.split(' ')[0]}`;
+        $('who-wrap').hidden = true;
+        $('hi').textContent = `Hi, ${list[0].name.split(' ')[0]}`;
         localStorage.setItem('driverLogin', JSON.stringify({ name: list[0].name, redirect: location.pathname + location.search }));
         return;
       }
@@ -87,19 +92,54 @@
       } catch (e) { $('map').innerHTML = `<p class="muted center">${esc(e.message)}</p>`; }
     }
 
-    // One big step button per stop: Accept -> Picked up -> On the way -> Delivered (code).
-    function stepButton(o) {
-      if (!o.driver_accepted_at && ['accepted', 'preparing'].includes(o.status)) return `<button data-accept="${o.id}">Accept</button>`;
-      if (o.status === 'preparing') {
+    // Where an order is in the driver's 4 steps.
+    function stateOf(o) {
+      if (o.status === 'delivered') return { key: 'done', word: 'Delivered' };
+      if (!o.driver_accepted_at && ['accepted', 'preparing', 'placed'].includes(o.status)) return { key: 'new', word: 'New' };
+      if (o.status === 'out_for_delivery' && o.on_the_way_at) return { key: 'way', word: 'On the way' };
+      if (o.status === 'out_for_delivery') return { key: 'picked', word: 'Picked up' };
+      return { key: 'accepted', word: 'Accepted' };
+    }
+    // The one gold button for the order's state.
+    function actionFor(o) {
+      const st = stateOf(o).key;
+      if (st === 'new') return `<button class="block" data-accept="${o.id}">Accept order</button>`;
+      if (st === 'accepted') {
         const ready = o.batch_status === 'ready' || o.ready_for_pickup || Date.now() >= Date.parse(o.pickup_at);
-        return ready ? `<button data-pick="${o.batch_id}">Picked up (${esc(o.restaurant_name)})</button>`
-          : `<button disabled>Picked up · food ready ~${clock(o.pickup_at)}</button>`;
+        return ready ? `<button class="block" data-pick="${o.batch_id}">Picked up the food</button>`
+          : `<button class="block" disabled>Picked up the food</button><p class="muted">The kitchen has it ready about ${clock(o.pickup_at)}.</p>`;
       }
-      if (o.status === 'out_for_delivery' && !o.on_the_way_at) return `<button data-way="${o.id}">On the way</button>`;
-      if (o.status === 'out_for_delivery') return `<div class="code-row"><input inputmode="numeric" maxlength="4" placeholder="Code" id="code-${o.id}" />
-        <button data-done="${o.id}">Delivered</button></div>`;
+      if (st === 'picked') return `<button class="block" data-way="${o.id}">Start delivery</button>`;
+      if (st === 'way') return `<p style="margin:16px 0 8px;font-weight:700">Ask the customer for their 4-digit code</p>
+          <input class="code-entry" id="code-${o.id}" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="• • • •" />
+          <button class="block" data-done="${o.id}">Confirm delivery</button>`;
       return '';
     }
+    const items = (o) => o.items.map((i) => `${i.qty}× ${esc(i.name)}`).join(', ');
+    function renderDetail(o) {
+      const st = stateOf(o);
+      $('detail-view').innerHTML = `<a class="backlink" href="#">‹ Orders</a>
+        <h1>${esc(o.restaurant_name)}</h1><p class="statusword">${esc(st.word)}</p>
+        <div class="kvlist">
+          <div><span>Customer</span><em>${esc(o.customer_name)}${o.customer_phone ? ` · <a href="tel:${esc(o.customer_phone)}">Call</a>` : ''}</em></div>
+          <div><span>Deliver to</span><em>${esc(o.campsite || 'Map pin')}${o.location_note ? `<br><span class="muted">${esc(o.location_note)}</span>` : ''}</em></div>
+          <div><span>Order</span><em>${items(o)}${o.notes ? `<br><span class="muted">${esc(o.notes)}</span>` : ''}</em></div>
+          ${o.eta && o.eta.eta_at ? `<div><span>ETA</span><em>${clock(o.eta.eta_at)} (stop ${o.route_seq || '?'})</em></div>` : ''}
+          ${o.payment_status === 'due_on_delivery' ? `<div><span>Collect</span><b class="error">${money(o.total_cents)}</b></div>` : ''}
+          <div><span>Your payout</span><b>${money(o.payout_cents)}</b></div>
+        </div>
+        <a class="btn secondary block" target="_blank" rel="noopener" href="${esc(o.nav_url)}">🗺️ Navigate in Google Maps</a>
+        <div style="margin-top:12px">${actionFor(o)}</div>`;
+    }
+    const openId = () => Number((location.hash.match(/o=(\d+)/) || [])[1]) || 0;
+    function show() {
+      const id = openId();
+      const o = id && data && data.deliveries.find((x) => x.id === id);
+      $('list-view').hidden = Boolean(o);
+      $('detail-view').hidden = !o;
+      if (o) renderDetail(o);
+    }
+    window.addEventListener('hashchange', () => { show(); window.scrollTo(0, 0); });
 
     async function load() {
       if (!driverId) return;
@@ -118,15 +158,13 @@
         const typing = document.activeElement && document.activeElement.id && document.activeElement.id.startsWith('code-');
         if (!typing) {
           const done = data.deliveries.filter((o) => o.status === 'delivered');
-          $('jobs').innerHTML = active.map((o) => `<div class="card stop">
-              <div class="head"><span class="num">Stop ${o.route_seq || '?'} · ${esc(o.campsite || 'Pin')}</span><span class="pay">${money(o.payout_cents)}</span></div>
-              <div><strong>${esc(o.customer_name)}</strong> · ${esc(o.restaurant_name)}${o.eta && o.eta.eta_at ? ` · ETA ${clock(o.eta.eta_at)} <span class="muted">(deliver ${windowText(o.eta)})</span>` : ` · pickup ${clock(o.pickup_at)}`}</div>
-              ${o.location_note ? `<div class="muted">${esc(o.location_note)}</div>` : ''}
-              <div class="muted">${o.items.map((i) => `${i.qty}× ${esc(i.name)}`).join(', ')}${o.notes ? ' · ' + esc(o.notes) : ''}</div>
-              <div class="muted">$10 fee + ${money(o.tip_driver_cents)} tip · ${o.payment_status === 'due_on_delivery' ? `<strong class="error">Collect ${money(o.total_cents)}</strong>` : 'Paid'} · <a href="tel:${esc(o.customer_phone)}">Call</a></div>
-              <div class="btns">${stepButton(o)}<a class="btn secondary" target="_blank" rel="noopener" href="${esc(o.nav_url)}">Navigate in Google Maps</a></div>
-            </div>`).join('') || '<div class="card center muted">No deliveries yet. Stay on shift - orders are handed out when a window closes.</div>';
+          $('jobs').innerHTML = active.map((o) => `<a class="card stopcard" href="#o=${o.id}">
+              <div class="top"><span class="rn">${esc(o.restaurant_name)}</span><span class="pay">${money(o.payout_cents)}</span></div>
+              <div><strong>Stop ${o.route_seq || '?'} · ${esc(o.campsite || 'Pin')}</strong> · ${esc(o.customer_name)}</div>
+              <div class="muted">${esc(stateOf(o).word)}${o.eta && o.eta.eta_at ? ` · ETA ${clock(o.eta.eta_at)} (deliver ${windowText(o.eta)})` : ` · pickup ${clock(o.pickup_at)}`}</div>
+            </a>`).join('') || '<div class="card center muted">No deliveries yet. Stay on shift - orders are handed out when a window closes.</div>';
           if (done.length) $('jobs').insertAdjacentHTML('beforeend', `<div class="card"><h3 style="margin-top:0">Delivered today</h3>${done.map((o) => `<div class="muted">#${o.id} ${esc(o.campsite || '')} · ${esc(o.restaurant_name)} · ${money(o.payout_cents)}</div>`).join('')}</div>`);
+          show();
         }
         drawMap();
       } catch (e) { $('jobs').innerHTML = `<p class="error">${esc(e.message)}</p>`; }
@@ -147,7 +185,9 @@
       }, (e) => { $('gps-msg').textContent = 'GPS error: ' + e.message; }, { enableHighAccuracy: true, maximumAge: 5000 });
     };
     $('run').onchange = (e) => act(() => dapi(`/api/drivers/${driverId}/run`, { method: 'POST', body: { restaurant_id: e.target.value || null } }));
-    $('jobs').onclick = (e) => {
+    $('signout').onclick = () => { localStorage.removeItem('driverLogin'); location.href = token ? '/d' : '/admin'; };
+    $('detail-view').onclick = (e) => {
+      if (e.target.closest('.backlink')) { e.preventDefault(); location.hash = ''; return; }
       const b = e.target.closest('button');
       if (!b) return;
       if (b.dataset.accept) act(() => dapi(`/api/drivers/${driverId}/orders/${b.dataset.accept}/accept`, { method: 'POST' }));
@@ -155,7 +195,7 @@
       if (b.dataset.way) act(() => dapi(`/api/drivers/${driverId}/orders/${b.dataset.way}/on-the-way`, { method: 'POST' }));
       if (b.dataset.done) {
         const code = $(`code-${b.dataset.done}`).value;
-        act(() => dapi(`/api/drivers/${driverId}/orders/${b.dataset.done}/status`, { method: 'POST', body: { status: 'delivered', code } }));
+        act(async () => { await dapi(`/api/drivers/${driverId}/orders/${b.dataset.done}/status`, { method: 'POST', body: { status: 'delivered', code } }); location.hash = ''; });
       }
     };
     (async () => {

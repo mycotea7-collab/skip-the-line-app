@@ -17,9 +17,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Admin hub | SKIP THE LINE.</title>
+  <title>Admin hub | Skip the Line</title>
   <link rel="stylesheet" href="/css/style.css" />
   <style>
+    .pills .s { display: none; }
     .hub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 20px; }
     .tile { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 10px; text-align: center; color: var(--ink); text-decoration: none; }
     .tile:hover { border-color: var(--gold); }
@@ -40,25 +41,29 @@
   </style>
 </head>
 <body class="wide">
-  <header class="brand"></header>
   <main>
-    <h1>Administrator hub</h1>
-    <p><button class="small secondary" type="button" onclick="api('/api/admin-logout',{method:'POST'}).then(()=>location.href='/admin/login')">Sign out</button></p>
-    <p class="muted" id="hub-sub">Loading...</p>
-
-    <!-- One-click hub: every tile jumps to its section, with a live one-line summary. -->
-    <nav class="hub" id="hub">
-      <a class="tile" href="#events"><span class="ico">🎪</span><span class="t">Weekend setup</span><span class="s" id="s-events"></span></a>
-      <a class="tile" href="#restaurants"><span class="ico">🍳</span><span class="t">Restaurants</span><span class="s" id="s-rest"></span></a>
-      <a class="tile" href="#orders"><span class="ico">🧾</span><span class="t">Orders by slot</span><span class="s" id="s-orders"></span></a>
-      <a class="tile" href="#map"><span class="ico">🗺️</span><span class="t">Driver map</span><span class="s" id="s-map"></span></a>
-      <a class="tile" href="#drivers"><span class="ico">🚚</span><span class="t">Drivers</span><span class="s" id="s-drivers"></span></a>
-      <a class="tile" href="#storefront"><span class="ico">🍴</span><span class="t">Customer QR</span><span class="s" id="s-store"></span></a>
-      <a class="tile" href="#owed"><span class="ico">🧮</span><span class="t">Owed to restaurants</span><span class="s" id="s-owed"></span></a>
-      <a class="tile" href="#tips"><span class="ico">💰</span><span class="t">Tips 70/30</span><span class="s" id="s-tips"></span></a>
-      <a class="tile" href="#texts"><span class="ico">💬</span><span class="t">Text log</span><span class="s" id="s-texts"></span></a>
-      <a class="tile" href="#settings"><span class="ico">⚙️</span><span class="t">Settings</span><span class="s" id="s-settings"></span></a>
-    </nav>
+    <!-- OWNER screen (Claude demo look): what each restaurant sold and is owed. -->
+    <div id="owner" style="max-width:520px;margin:0 auto">
+      <h1 class="caps">Owner</h1>
+      <p class="sub" id="owed-sub">Sold today</p>
+      <div class="chips" style="justify-content:center" id="owed-days"></div>
+      <div id="owed-body"><p class="muted">Loading...</p></div>
+      <!-- Everything else the owner runs, one tap away (sections below). -->
+      <nav class="pills" id="hub">
+        <a href="#orders">Orders<span class="s" id="s-orders"></span></a>
+        <a href="#map">Driver map<span class="s" id="s-map"></span></a>
+        <a href="#drivers">Drivers<span class="s" id="s-drivers"></span></a>
+        <a href="#restaurants">Restaurants<span class="s" id="s-rest"></span></a>
+        <a href="#events">Weekend setup<span class="s" id="s-events"></span></a>
+        <a href="#storefront">Customer QR<span class="s" id="s-store"></span></a>
+        <a href="#tips">Tips<span class="s" id="s-tips"></span></a>
+        <a href="#texts">Texts<span class="s" id="s-texts"></span></a>
+        <a href="#settings">Settings<span class="s" id="s-settings"></span></a>
+      </nav>
+      <p class="muted" id="hub-sub">Loading...</p>
+      <nav class="pills"><button type="button" id="signout">Sign out</button></nav>
+      <a class="link" href="/">‹ Back to customer view</a>
+    </div>
 
     <!-- EVENTS / WEEKEND SETUP -->
     <section class="card" id="events">
@@ -140,13 +145,6 @@
     <section class="card" id="tips">
       <h2>Tips report <a class="top" href="#hub">↑ hub</a></h2>
       <div id="tips-body"></div>
-    </section>
-
-    <!-- OWED TO EACH RESTAURANT -->
-    <section class="card" id="owed">
-      <h2>Owed to each restaurant <a class="top" href="#hub">↑ hub</a></h2>
-      <label>Day<select id="owed-day"><option value="">Whole weekend</option></select></label>
-      <div id="owed-body"></div>
     </section>
 
     <!-- TEXT LOG -->
@@ -355,19 +353,27 @@
 
     // ---------- Tips ----------
     // Owner screen: what each restaurant is owed (food sales; fees + tips excluded).
+    // OWNER screen: one white card per restaurant (items sold, Owed to vendor), then the total.
+    let owedDay = 'today';
+    const dayName = (d) => new Date(d + 'T12:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
     async function loadOwed() {
-      const day = $('owed-day').value;
-      const o = await api(`/api/admin/owed${day ? '?date=' + day : ''}`);
-      const days = [...new Set(o.restaurants.flatMap((r) => r.days.map((d) => d.date)))].sort().reverse();
-      if (!day) $('owed-day').innerHTML = '<option value="">Whole weekend</option>' + days.map((d) => `<option value="${d}">${esc(new Date(d + 'T12:00').toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }))}</option>`).join('');
-      $('owed-body').innerHTML = `<div class="kitchen"><table>
-          <tr><th class="l">Restaurant</th><th>Orders</th><th>Food sales</th>${o.owner_cut_percent ? `<th>Owner ${o.owner_cut_percent}%</th>` : ''}<th>Owed</th><th>Tip share<div>(separate)</div></th></tr>
-          ${o.restaurants.map((r) => `<tr><td class="l">${esc(r.name)}</td><td>${r.orders}</td><td>${money(r.food_sales_cents)}</td>${o.owner_cut_percent ? `<td>${money(r.owner_cut_cents)}</td>` : ''}<td><b>${money(r.owed_cents)}</b></td><td>${money(r.tip_share_cents)}</td></tr>`).join('')}
-          <tr class="tot"><td class="l">Total</td><td></td><td></td>${o.owner_cut_percent ? '<td></td>' : ''}<td>${money(o.total_owed_cents)}</td><td></td></tr></table></div>
-        <p class="error">⚑ Assumption to confirm: ${esc(o.assumption)}</p>`;
-      $('s-owed').textContent = `${money(o.total_owed_cents)} owed`;
+      const o = await api(`/api/admin/owed${owedDay ? '?date=' + owedDay : ''}`);
+      const days = o.all_days.filter((d) => d !== o.today);
+      $('owed-days').innerHTML = [['today', 'Today'], ['', 'Whole weekend'], ...days.map((d) => [d, dayName(d)])]
+        .map(([v, t]) => `<button type="button" class="chip small ${v === owedDay ? 'on' : ''}" data-day="${v}">${esc(t)}</button>`).join('');
+      $('owed-sub').textContent = owedDay === 'today' ? 'Sold today' : owedDay ? `Sold ${dayName(owedDay)}` : 'Sold this weekend';
+      const cut = o.owner_cut_percent;
+      $('owed-body').innerHTML = o.restaurants.map((r) => `<div class="paper"><div class="ptitle">${esc(r.name)} · ${r.orders} orders</div>
+          <table class="plain">${r.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="c n">${i.qty}</td><td class="r">${money(i.cents)}</td></tr>`).join('') || '<tr><td class="t" colspan="3">Nothing sold yet.</td></tr>'}
+          ${cut ? `<tr><td>Owner cut ${cut}%</td><td></td><td class="r">−${money(r.owner_cut_cents)}</td></tr>` : ''}
+          <tr class="total"><td colspan="2">Owed to vendor</td><td class="r">${money(r.owed_cents)}</td></tr></table>
+          <p class="foot">Their tip share (paid separately): ${money(r.tip_share_cents)}</p></div>`).join('')
+        + `<div class="paper"><div class="ptitle" style="margin:0">Total owed to vendors: ${money(o.total_owed_cents)}</div>
+          <p class="foot">Food sales only. Delivery fees and tips are not included.</p>
+          <p class="foot">⚑ To confirm: ${esc(o.assumption)}</p></div>`;
     }
-    $('owed-day').onchange = () => loadOwed().catch((e) => alert(e.message));
+    $('owed-days').onclick = (e) => { const b = e.target.closest('[data-day]'); if (b) { owedDay = b.dataset.day; loadOwed().catch((x) => alert(x.message)); } };
+    $('signout').onclick = () => api('/api/admin-logout', { method: 'POST' }).then(() => { location.href = '/admin/login'; });
 
     async function loadTips() {
       const id = state.events && state.events.active_event_id;

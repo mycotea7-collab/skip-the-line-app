@@ -10,7 +10,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SKIP THE LINE. | Festival Food Delivered to Your Campsite</title>
+  <title>Skip the Line | Festival Food Delivered to Your Campsite</title>
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -19,7 +19,7 @@
     <h1 id="title">Pick a restaurant</h1>
     <p class="lead" id="subtitle">Order food, we bring it to your campsite.</p>
     <div class="stores" id="list"></div>
-    <p class="muted" style="margin-top:22px"><a href="/order-lookup.html">Already ordered? Track your order</a></p>
+    <a class="link" style="margin-top:22px" href="/order-lookup.html">Already ordered? Track your order</a>
   </main>
   <script src="/js/common.js"></script>
   <script>
@@ -27,6 +27,7 @@
     function status(r) {
       if (!r.listed) return '<div class="status wait">Menu coming soon</div>';
       if (r.paused) return '<div class="status wait">Sold out for now</div>';
+      if (r.closed_hours) return `<div class="status wait">Closed · open ${esc(r.hours.label)}</div>`;
       if (!r.open) return `<div class="status wait">${r.next_window ? 'Opens ' + clock(r.next_window) : 'Not taking orders yet'}</div>`;
       return `<div class="status ok">${r.window.status === 'upcoming' ? 'Pre-order' : 'Ordering now'} · driver pickup ~${clock(r.window.pickup_at)}</div>`;
     }

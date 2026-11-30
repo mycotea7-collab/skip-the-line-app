@@ -262,7 +262,11 @@ router.post('/dispatch', wrap(async (req, res) => res.json({ assigned: await dis
 router.get('/owed', (req, res) => {
   const ev = events.getActiveEvent();
   if (!ev) return res.json({ event_id: null, restaurants: [], owner_cut_percent: config.ownerCutPercent });
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? String(req.query.date) : null;
+  // ?date=YYYY-MM-DD, ?date=today (server local day), or nothing = the whole event.
+  const t = new Date();
+  const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+  const q = String(req.query.date || '') === 'today' ? today : String(req.query.date || '');
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : null;
   const { salesByDay } = require('./restaurant');
   const cut = config.ownerCutPercent;
   const list = ev.restaurants.filter((r) => r.name).map((r) => {
@@ -270,6 +274,11 @@ router.get('/owed', (req, res) => {
     const days = date ? s.days.filter((d) => d.date === date) : s.days;
     const food = days.reduce((n, d) => n + d.food_cents, 0);
     const ownerCut = Math.round((food * cut) / 100);
+    const items = {};
+    days.forEach((d) => d.items.forEach((i) => {
+      const it = (items[i.name] = items[i.name] || { name: i.name, qty: 0, cents: 0 });
+      it.qty += i.qty; it.cents += i.cents;
+    }));
     return {
       id: r.id, name: r.name,
       orders: days.reduce((n, d) => n + d.orders, 0),
@@ -278,10 +287,12 @@ router.get('/owed', (req, res) => {
       owed_cents: food - ownerCut,
       tip_share_cents: days.reduce((n, d) => n + d.tip_cents, 0),
       days: days.map((d) => ({ date: d.date, orders: d.orders, food_cents: d.food_cents })),
+      items: Object.values(items).sort((a, b) => b.qty - a.qty), // what sold, for the Owner screen
+
     };
   });
   res.json({
-    event_id: ev.id, date, owner_cut_percent: cut, restaurants: list,
+    event_id: ev.id, date, today, all_days: [...new Set(ev.restaurants.filter((r) => r.name).flatMap((r) => salesByDay(ev.id, r.id).days.map((d) => d.date)))].sort().reverse(), owner_cut_percent: cut, restaurants: list,
     total_owed_cents: list.reduce((n, r) => n + r.owed_cents, 0),
     assumption: `Restaurants get ${100 - cut}% of food sales${cut ? ` (owner keeps ${cut}%)` : ''}. Delivery fees and tips are not included; each restaurant's tip share is shown separately. Change OWNER_CUT_PERCENT to set an owner cut.`,
   });

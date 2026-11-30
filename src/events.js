@@ -17,6 +17,9 @@
  *
  *   paused: true   // optional: "Stop taking orders" from the restaurant dashboard
  *   hourly_cap: 20 // optional: max orders per 1-hour window (default HOURLY_ORDER_CAP)
+ *   hours: { opens: "07:00", closes: "14:00" } // optional opening hours (server local
+ *          time, 24h). Outside them customers see "Closed" and orders are refused.
+ *          No hours = open whenever a window is running. closes < opens = past midnight.
  *
  * Restaurants are an open list per weekend (never hardcoded in code).
  */
@@ -75,12 +78,37 @@ function validateEvent(ev) {
     if (r.hourly_cap !== undefined && r.hourly_cap !== null && !(Number.isInteger(r.hourly_cap) && r.hourly_cap >= 1 && r.hourly_cap <= 500)) {
       errors.push(`${where}.hourly_cap must be a whole number from 1 to 500.`);
     }
+    if (r.hours !== undefined && r.hours !== null) {
+      const ok = r.hours && HHMM.test(r.hours.opens || '') && HHMM.test(r.hours.closes || '') && r.hours.opens !== r.hours.closes;
+      if (!ok) errors.push(`${where}.hours must look like {"opens":"07:00","closes":"14:00"} (different times).`);
+    }
     const menu = r.menu === undefined ? [] : r.menu;
     if (!Array.isArray(menu)) return errors.push(`${where}.menu must be an array.`);
     const ids = new Set();
     menu.forEach((item, j) => validateItem(item, `${where}.menu[${j}]`, errors, ids));
   });
   return errors;
+}
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const minutesOf = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+/** "14:00" -> "2:00 PM" */
+function hhmmLabel(hhmm) {
+  const h = Number(hhmm.slice(0, 2));
+  return `${h % 12 || 12}:${hhmm.slice(3)} ${h < 12 ? 'AM' : 'PM'}`;
+}
+/**
+ * Opening hours check (server local time - set TZ on the host, e.g. America/New_York).
+ * Returns { set, open, opens, closes, label }. No hours set = always open.
+ */
+function hoursState(r, now = new Date()) {
+  const h = r && r.hours;
+  if (!h) return { set: false, open: true, opens: null, closes: null, label: '' };
+  const m = now.getHours() * 60 + now.getMinutes();
+  const o = minutesOf(h.opens);
+  const c = minutesOf(h.closes);
+  const open = o < c ? m >= o && m < c : m >= o || m < c; // closes < opens = runs past midnight
+  return { set: true, open, opens: h.opens, closes: h.closes, label: `${hhmmLabel(h.opens)}-${hhmmLabel(h.closes)}` };
 }
 
 /** A restaurant is "listed" once it has a name and at least one available item. */
@@ -220,6 +248,8 @@ function ensureStarterEvent() {
 
 module.exports = {
   ensureStarterEvent,
+  hoursState,
+  HHMM,
   normaliseMenu,
   validateEvent,
   isListed,

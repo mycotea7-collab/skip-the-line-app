@@ -147,32 +147,49 @@ Customer QR → `/` (two big restaurant cards) → menu (tap **Add**, then − /
 - **Today's run:** pick one restaurant for the run (or "Any restaurant"). New batches from
   other restaurants aren't given to you; stops you haven't picked up yet from other
   restaurants are handed back.
-- Stops are listed closest-first (same route and ETAs as before), each with one big
-  button that steps through **Accept → Picked up → On the way → Delivered**. Picked up
-  unlocks when the kitchen taps Batch ready (or the pickup time has passed).
-  **Delivered** needs the customer's 4-digit code; a wrong code is refused.
-- **Navigate in Google Maps** on every stop (opens google.com/maps/dir to the pin).
+- Stops are listed closest-first (same route and ETAs as before). Tap one for its detail
+  screen: restaurant, status (New / Accepted / Picked up / On the way), Customer, Deliver
+  to, Order, Your payout, **🗺️ Navigate in Google Maps** (google.com/maps/dir to the pin),
+  and one gold button: **Accept order → Picked up the food → Start delivery →** "Ask the
+  customer for their 4-digit code" + **Confirm delivery**. Picked up unlocks when the
+  kitchen taps Batch ready (or the pickup time has passed). A wrong code is refused.
 - The map with numbered pins and your live location is below the stops.
 
-## Restaurant page layout
-Four tabs: **Menu | Orders | Totals | Sales** (`?tab=orders|totals|sales` opens one directly).
-- **Menu** (opens first) is the Square-style editor described above.
-- **Orders** is a plain black-on-white sheet for one hour (chips switch hours): the
-  current time (live), the window, the batch **due (pickup) time** with a countdown, then
-  **one row per order** (order #, placed time, name, campsite) with **a column per item**,
-  and a **TOTAL TO MAKE** row. Below: Close window now / Batch ready, and Cancel order.
-  Under the sheet: **Stop taking orders / Resume**, **Open order window**, and
-  **Orders per hour (limit)** - default 20 (`HOURLY_ORDER_CAP`), editable per restaurant.
-  When an hour is full, new orders go into the next hour's window automatically.
-- **Totals** shows the same hour as big counts per item ("Smash Burger 14").
-- **Sales** shows items sold and dollars per day (food sales; delivery fees excluded;
-  the restaurant's tip share shown separately).
+## Vendor portal (restaurant page)
+Sign in at `/r`: **VENDOR PORTAL**, tap your restaurant, type your password (the restaurant
+code on your card), **Sign in** - or scan your QR code. The code must belong to the
+restaurant you tapped. Pill tabs **Orders | Sales | Menu & hours** and **Sign out**
+(`?tab=orders|totals|sales|menu` opens one directly).
+- **Orders:** "Time now", then a white card for one hour: window · "N of 20 orders" · Due
+  time, "Still collecting orders (closes in N min)", a black **Start cooking all** button
+  (closes the window; then **Batch ready for pickup**), and an **Orders / Totals** switch.
+  Orders = table `# Name | Time | one column per item`, with a Total row. Totals = big
+  counts per item ("Smash Burger 14"). Chips switch to earlier hours. Below the card:
+  Open order window, Stop taking orders / Resume, Cancel order.
+- **Sales:** "Sold today · N orders" with Item | Sold | Amount and a Total (food only;
+  fees and tips not included; your tip share noted), one card per earlier day.
+- **Menu & hours:**
+  - **Hours** - Opens / Closes. Outside them the front page and menu say **Closed** and
+    orders are refused (server-checked). "Any time" = no hours. Hours use the server's
+    local time, so set `TZ` on Render (e.g. `TZ=America/New_York`). Closing earlier than
+    opening means past midnight.
+  - **Order limit** - − 20 + orders / hour (default `HOURLY_ORDER_CAP`). A full hour sends
+    new orders to the next hour.
+  - **Menu** - rows of name · price · **Showing/Hidden** · ✕, saved as you type; Hidden
+    items don't appear to customers. "+ Add" adds an item. Your name on the front page.
+
+## Owner screen (/admin)
+**OWNER** - "Sold today" (or Whole weekend / one day): one white card per restaurant with
+what it sold and **Owed to vendor**, then **Total owed to vendors** (food sales only;
+delivery fees and tips not included; tip shares noted per restaurant). Pills below open
+the rest of the hub: Orders, Driver map, Drivers, Restaurants, Weekend setup, Customer QR,
+Tips, Texts, Settings.
 
 The AI menu assistant (paste a whole menu) is linked from the Menu tab.
 
 ## Owed to each restaurant (admin)
-The hub has an **Owed to restaurants** tile: per restaurant, orders, food sales, owed and
-the tip share (shown separately), for the whole weekend or one day. Restaurants get
+The Owner screen shows, per restaurant, orders, food sales, owed and the tip share (shown
+separately), for today, the whole weekend or one day. Restaurants get
 **100% of food sales**; the $10 delivery fees and tips are not included. An owner cut can
 be set with `OWNER_CUT_PERCENT` (default 0 - flagged on screen as an assumption to
 confirm). The admin orders list also shows each order's delivery code
@@ -220,9 +237,10 @@ confirm). The admin orders list also shows each order's delivery code
 Never commit `.env`. Keys only go in `.env` or your host's dashboard.
 
 **Theme:** every colour is a CSS variable at the top of `public/css/style.css`
-(`--bg #0b0b0b`, `--card #1a1a1a`, `--gold #d4af37`…). Clean mobile-first look: black
-background, gold type, bold "Skip the line" heading, flat "$10 delivery" badge, system
-sans-serif font. Kitchen screens (Orders / Totals / Sales) are plain black-on-white.
+(`--bg #0b0b0b`, `--card #1a1a1a`, `--gold #d4af37`…). The look copies the Claude demo: near-black
+background, gold blackletter headings (Pirata One, bundled in `public/fonts`, SIL Open Font
+License), clean sans body text, rounded pill tabs, gold gradient buttons, white data cards
+with plain tables (orders, totals, sales, owner, cart, receipt, order status).
 
 ## Files
 ```
@@ -346,3 +364,7 @@ the live app. The festival QR code can point at either the landing page or strai
 - Owner cut is 0% until you set `OWNER_CUT_PERCENT`.
 - Track-by-code looks at orders from the last 3 days.
 - Driver "Today's run" = "Any restaurant" unless the driver picks one.
+- Opening hours are per restaurant, in the server's local time; none set = open whenever
+  a window is open. Hours block new orders only; orders already in are still cooked and
+  delivered.
+- "Hidden" menu items are left off the customer menu (they used to show as "Sold out").

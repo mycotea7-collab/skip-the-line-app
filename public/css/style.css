@@ -1,9 +1,11 @@
 /* =====================================================================
    style.css - SKIP THE LINE. shared styles (plain CSS, no build step)
 
-   THEME: black & gold. v3 look (Michael liked the Claude demo): plain, bold,
-   mobile-first - black background, gold type, bold sans-serif headings, flat
-   gold buttons, a flat "$10 delivery" badge. Kitchen screens are black-on-white.
+   THEME: black & gold, v4 = a close copy of the Claude demo Michael liked:
+   near-black background, gold blackletter headings ('Pirata One', bundled in
+   /fonts - no Google request), clean sans body text, rounded pill tabs, gold
+   gradient buttons, white data cards with plain tables. The v4 block at the
+   END of this file overrides the older rules above it.
    >>> To change the look, edit ONLY the variables in :root below. <<<
    Body text uses Arial (clean & readable); headings use the hand-lettered
    'Rye' Google Font (loaded in each page's <head>) with serif fallbacks.
@@ -318,9 +320,133 @@ button.secondary, .btn.secondary { background: transparent; color: var(--gold); 
 .kitchen th { font-size: .78rem; hyphens: auto; overflow-wrap: anywhere; } .kitchen td, .kitchen th { padding: 5px 3px; }
 .kitchen th { overflow-wrap: normal; }
 .sms { background: #1f1f1f; border: 1px solid #333; border-radius: 14px; padding: 8px 10px; margin-top: 4px; color: #fff; line-height: 1.35; }
-#owed .kitchen { padding: 10px; } #owed .kitchen table { font-size: .8rem; }
 .sms { overflow-wrap: anywhere; }
 #texts-table td:first-child { width: 78px; }
-#owed .kitchen th, #owed .kitchen td { padding: 5px 3px; }
-#owed .kitchen th { font-size: .72rem; }
-#owed .kitchen { padding: 8px 4px; overflow-x: auto; }
+
+/* =====================================================================
+   v4 - CLAUDE DEMO LOOK (overrides everything above)
+   ===================================================================== */
+@font-face { font-family: 'Pirata One'; font-style: normal; font-weight: 400; font-display: swap;
+  src: url('/fonts/pirata-one-latin.woff2') format('woff2'); } /* SIL OFL, see /fonts/OFL-PirataOne.txt */
+:root {
+  --bg: #0b0b0b; --card: #151515; --card-2: #222; --gold: #e3b93f; --gold-light: #f7d980; --gold-dark: #b8862a;
+  --olive: #6e5c22;           /* thin olive-gold border on pills / dark buttons */
+  --ink: #f2f2f2; --muted: #9b9b9b; --line: rgba(227, 185, 63, .45);
+  --font-body: Roboto, system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+  --font-display: 'Pirata One', 'UnifrakturCook', 'Old English Text MT', serif;
+  --radius: 16px;
+}
+body { font-family: var(--font-body); background: var(--bg); color: var(--ink); }
+h1, h2, h3, .display { font-family: var(--font-display); color: var(--gold); font-weight: 400; letter-spacing: .02em; }
+h1 { font-size: 2.7rem; line-height: 1.05; margin: 22px 0 4px; }
+h1.caps { text-transform: uppercase; letter-spacing: .05em; }
+h2 { font-size: 1.9rem; margin: 18px 0 8px; } h3 { font-size: 1.5rem; }
+.sub { color: var(--muted); margin: 0 0 16px; font-size: 1rem; }
+.vname { color: #fff; font-family: var(--font-body); font-weight: 800; font-size: 1.35rem; margin: 22px 0 12px; }
+header.brand { padding: 20px 16px 4px; }
+header.brand .logo { font-family: var(--font-display); font-size: 3.1rem; line-height: 1; color: var(--gold); text-shadow: none; font-weight: 400; letter-spacing: .01em; }
+header.brand .tagline { color: var(--muted); font-size: .95rem; margin: 6px 0 10px; }
+.pill, header.brand .pill { background: var(--gold); color: #111; border: 0; border-radius: 999px; padding: 6px 16px; font-weight: 800; font-size: .85rem; letter-spacing: .02em; text-transform: none; }
+header.brand .back, a.backlink { position: static; display: block; text-align: left; color: var(--gold); text-decoration: none; font-weight: 700; font-size: 1rem; margin: 4px 0 6px; }
+
+/* Buttons: primary = gold gradient, black bold text; secondary = dark with a thin gold border */
+button, .btn { font-family: var(--font-body); font-weight: 800; font-size: 1.05rem; letter-spacing: 0; border-radius: 14px; padding: 15px 18px;
+  background: linear-gradient(180deg, var(--gold-light), #d9a52b); color: #111; border: 0; box-shadow: none; text-transform: none; }
+button.block, .btn.block { width: 100%; display: block; }
+button.secondary, .btn.secondary { background: var(--card-2); color: var(--gold); border: 1px solid var(--olive); }
+button.small, .btn.small { font-size: .9rem; padding: 8px 14px; border-radius: 12px; }
+button.black, .btn.black { background: #111; color: #fff; border: 0; width: 100%; display: block; }
+button:disabled { opacity: .45; }
+input, textarea, select { background: #111; color: var(--ink); border: 1px solid rgba(227, 185, 63, .4); border-radius: 12px; padding: 13px 14px; font-family: var(--font-body); }
+input:focus, textarea:focus, select:focus { outline: 2px solid var(--gold); border-color: var(--gold); }
+label { color: var(--ink); font-weight: 700; text-align: left; }
+a { color: var(--gold); }
+a.link { color: var(--gold); text-decoration: underline; font-weight: 600; display: block; text-align: center; margin: 18px 0; }
+
+/* Pill tabs (Orders | Sales | Menu & hours) and chips */
+.pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 10px 0; }
+.pills button, .pills a, .chip { flex: 0 0 auto; border-radius: 999px; background: var(--card-2); border: 1px solid var(--olive); color: var(--gold);
+  font-weight: 700; font-size: .98rem; padding: 10px 18px; text-decoration: none; width: auto; }
+.pills .on, .chip.on { background: var(--gold); color: #111; font-weight: 800; border-color: var(--gold); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 16px; }
+
+/* Dark cards */
+.card { background: var(--card); border: 1px solid #262626; border-radius: var(--radius); }
+/* White data cards (Owner, Sales, Orders, cart, receipt, status) */
+.paper { background: #fff; color: #111; border-radius: 16px; padding: 16px; margin: 14px 0; text-align: left; }
+.paper h2, .paper h3, .paper .ptitle { font-family: var(--font-body); color: #111; font-weight: 800; font-size: 1.15rem; margin: 0 0 10px; letter-spacing: 0; }
+.paper .muted, .paper .foot { color: #6b6b6b; }
+.paper a { color: #8a6a10; }
+.foot { font-size: .82rem; color: #6b6b6b; margin: 10px 0 0; line-height: 1.4; }
+table.plain { width: 100%; border-collapse: collapse; color: #111; }
+table.plain th { font-size: .78rem; font-weight: 800; text-align: left; border-bottom: 2px solid #111; padding: 6px 4px; }
+table.plain td { padding: 10px 4px; border-bottom: 1px solid #e6e6e6; vertical-align: middle; }
+table.plain .r { text-align: right; } table.plain .c { text-align: center; }
+table.plain td.n { font-weight: 800; font-size: 1.15rem; }
+table.plain td.t { color: #777; }
+table.plain tr.total td { font-weight: 800; border-bottom: 0; border-top: 2px solid #111; }
+table.plain tr.cancelled td { color: #aaa; text-decoration: line-through; }
+.smallcaps { font-size: .75rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #555; margin: 14px 0 4px; }
+.timenow { color: #fff; font-weight: 700; margin: 6px 0 4px; text-align: left; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 4px; }
+.seg button { border-radius: 10px; padding: 10px; font-size: .95rem; background: #fff; color: #111; border: 1.5px solid #111; }
+.seg button.on { background: #111; color: #fff; }
+.big-totals div { border-bottom: 1px solid #e6e6e6; font-size: 1.35rem; }
+.big-totals b { font-size: 2.4rem; }
+
+/* Menu & hours */
+.vsec { text-align: left; margin: 20px 0; }
+.vsec h2 { margin: 0 0 6px; }
+.stepnum { display: flex; align-items: center; gap: 10px; }
+.stepnum button { width: 50px; height: 50px; padding: 0; border-radius: 10px; background: var(--card-2); color: var(--gold); border: 1px solid var(--olive); font-size: 1.5rem; }
+.stepnum input { width: 80px; text-align: center; margin: 0; font-size: 1.2rem; font-weight: 800; }
+.mrow { display: grid; grid-template-columns: 1fr 74px auto 44px; gap: 6px; align-items: center; margin: 8px 0; }
+.mrow input { margin: 0; padding: 11px 10px; }
+.mrow button { padding: 11px 8px; font-size: .85rem; border-radius: 12px; }
+.mrow button.hid { color: var(--muted); border-color: #444; }
+.mrow.off input { color: var(--muted); }
+.mrow .x { width: 44px; padding: 11px 0; }
+
+/* Driver detail */
+.kvlist { text-align: left; margin: 14px 0; }
+.kvlist div { display: flex; justify-content: space-between; gap: 14px; padding: 13px 0; border-bottom: 1px solid #262626; }
+.kvlist span { color: var(--muted); }
+.kvlist b, .kvlist em { color: #fff; text-align: right; font-style: normal; font-weight: 500; }
+.kvlist b { font-weight: 800; }
+.stopcard { display: block; text-decoration: none; color: var(--ink); text-align: left; }
+.stopcard .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.stopcard .rn { font-family: var(--font-display); color: var(--gold); font-size: 1.6rem; }
+.stopcard .pay { color: #fff; font-weight: 800; font-size: 1.15rem; }
+.statusword { color: var(--muted); font-size: 1rem; margin: 0 0 6px; }
+.code-entry { font-size: 2rem; text-align: center; letter-spacing: .5em; padding: 16px; background: #111; font-weight: 800; }
+.earn div { background: var(--card); border: 1px solid #262626; }
+.earn b { color: var(--gold); }
+
+/* Customer pages */
+.store { border-radius: 16px; background: var(--card); border: 1px solid #262626; }
+.store .name { font-family: var(--font-display); color: var(--gold); font-size: 1.7rem; font-weight: 400; }
+.store .logo-dot { background: var(--gold); color: #111; }
+.cat { font-family: var(--font-display); color: var(--gold); font-size: 1.4rem; font-weight: 400; text-transform: none; letter-spacing: .02em; }
+.paper .item { border-bottom: 1px solid #e6e6e6; } .paper .item .pr { color: #111; }
+.paper .totals td { color: #111; } .paper .totals .grand td { color: #111; border-top: 2px solid #111; }
+.paper .steps li { background: #f4f4f4; border: 1px solid #e3e3e3; color: #777; }
+.paper .steps li.done { color: #111; border-color: #d9c27a; background: #fbf5e2; }
+.paper .steps li.now { background: #111; color: var(--gold); border-color: #111; }
+.paper .countdown, .paper .big { color: #111; }
+.cart-bar .go { border-radius: 14px; }
+.tips button { border-radius: 999px; background: var(--card-2); color: var(--gold); border: 1px solid var(--olive); }
+.tips button.on { background: var(--gold); color: #111; }
+.ts-box { background: var(--card); border: 1px solid #262626; } .ts-box.now { border-color: var(--olive); }
+.code-card { border: 1px solid var(--olive); }
+.code-big { color: var(--gold); }
+.paper.center { text-align: center; }
+.countdown, .paper .countdown { font-family: var(--font-body); font-weight: 800; letter-spacing: 0; }
+.kvlist b.error { color: var(--danger); }
+table.plain td.nm { white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+#k-orders table.plain th, #k-orders table.plain td { padding-left: 2px; padding-right: 2px; }
+#k-orders table.plain th { font-size: .72rem; }
+#k-orders { padding: 16px 12px; overflow-x: auto; }
+#k-orders table.plain th { font-size: .68rem; }
+#k-orders table.plain td { font-size: .95rem; }
+#k-orders table.plain td.n { font-size: 1.05rem; }
+#k-orders table.plain td.nm { max-width: 84px; }

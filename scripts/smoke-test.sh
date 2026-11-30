@@ -36,13 +36,16 @@ check "front page = simple storefront" "$(echo "$HOMEPAGE" | grep -oE 'id="list"
 check "front page has no role picker / staff links" "$(echo "$HOMEPAGE" | grep -cE 'href="/(admin|d|r|driver|restaurant)(\.html)?"|class="door')" "0"
 check "entry pages: /r and /d code login, /admin needs password" "$(for p in /r /d /admin; do curl -s -o /dev/null -w '%{http_code} ' $B$p; done)$(curl -s -o /dev/null -w '%{http_code}' $AUTH $B/admin)" "200 200 401 200"
 check "old /restaurants.html forwards to /" "$(curl -s $B/restaurants.html | grep -c "url=/")" "1"
-check "Skip the line branding + tagline + pill" "$(curl -s $B/js/common.js | grep -oE '>Skip the line<|Festival food delivered to your campsite|Flat \$10 delivery' | sort -u | tr '\n' ,)" ">Skip the line<,Festival food delivered to your campsite,Flat \$10 delivery,"
+check "Skip the Line branding + tagline + pill" "$(curl -s $B/js/common.js | grep -oE '>Skip the Line<|Festival food delivered to your campsite|Flat \$10 delivery' | sort -u | tr '\n' ,)" ">Skip the Line<,Festival food delivered to your campsite,Flat \$10 delivery,"
 check "no artsy display font left" "$(cat public/*.html | grep -c 'family=Rye')" "0"
 check "track-by-code form (4-digit code + phone)" "$(curl -s $B/order-lookup.html | grep -oE 'id="code"|id="phone"|Find my order|No order found with that code' | sort -u | tr '\n' ,)" "Find my order,No order found with that code,id=\"code\",id=\"phone\","
 check "track page shows code card + 5 stages" "$(curl -s $B/order.html | grep -oE 'code-card|Give this code to your driver|Order received|Preparing|Picked up|On the way|Delivered' | sort -u | wc -l | tr -d ' ')" "7"
 check "driver page: earnings, Navigate, Today's run, code step" "$(cat public/driver.html | grep -oE 'Earned today|Navigate in Google Maps|Today.s run|data-accept|data-way|data-done' | sort -u | wc -l | tr -d ' ')" "6"
-check "restaurant page: Orders/Totals/Sales tabs + kitchen sheet + cap" "$(cat public/restaurant.html | grep -oE 'id="tab-totals"|id="tab-sales"|id="k-orders"|big-totals|TOTAL TO MAKE|Orders per hour' | sort -u | wc -l | tr -d ' ')" "6"
-check "admin page: owed to each restaurant" "$(cat public/admin.html | grep -oE 'id="owed"|Owed to each restaurant|/api/admin/owed|Tip share<div>\(separate\)' | sort -u | wc -l | tr -d ' ')" "4"
+check "vendor portal: Orders | Sales | Menu & hours, kitchen card, Totals, hours, order limit, Showing/Hidden" "$(cat public/restaurant.html | grep -oE 'id="tab-orders"|id="tab-sales"|id="tab-menu"|Menu &amp; hours|id="k-orders"|Start cooking all|data-view="totals"|big-totals|Time now|id="h-open"|id="h-close"|Order limit|orders / hour|Showing|Hidden|Sold today|Sign out' | sort -u | wc -l | tr -d ' ')" "17"
+check "owner screen: per-restaurant cards, Owed to vendor, total owed" "$(cat public/admin.html | grep -oE 'Owner<|Sold today|Owed to vendor|Total owed to vendors|/api/admin/owed|Food sales only. Delivery fees and tips are not included.|Back to customer view' | sort -u | wc -l | tr -d ' ')" "7"
+check "v4 look: bundled blackletter font, pills, gold gradient, white cards" "$(curl -s $B/css/style.css | grep -oE "font-family: 'Pirata One'|\.pills \.on|linear-gradient\(180deg, var\(--gold-light\), #d9a52b\)|\.paper \{|table\.plain" | sort -u | wc -l | tr -d ' '),$(curl -s -o /dev/null -w '%{http_code}' $B/fonts/pirata-one-latin.woff2)" "5,200"
+check "vendor sign-in: VENDOR PORTAL, restaurant chips, password, no demo password" "$(curl -s $B/r | grep -oE 'Vendor portal|Sign in to manage your menu and orders|id="chips"|type="password"|Sign in<' | sort -u | wc -l | tr -d ' '),$(curl -s $B/r | grep -ciE 'demo|R4M9XT')" "5,0"
+check "driver detail: Accept order -> Picked up the food -> Start delivery -> code + Confirm delivery" "$(cat public/driver.html | grep -oE 'Accept order|Picked up the food|Start delivery|Ask the customer for their 4-digit code|Confirm delivery|‹ Orders|Your payout|Deliver to|Navigate in Google Maps' | sort -u | wc -l | tr -d ' ')" "9"
 check "black & gold theme variables" "$(curl -s $B/css/style.css | grep -oE -- '--bg: #0b0b0b|--card: #1a1a1a|--gold: #d4af37' | tr '\n' ,)" "--bg: #0b0b0b,--card: #1a1a1a,--gold: #d4af37,"
 check "first run: two starter restaurants to pick from" "$(curl -s $B/api/restaurants | j 'o.event.id+":"+o.restaurants.map(r=>r.name+"/"+r.listed).join()')" "this-weekend:Restaurant 1/false,Restaurant 2/false"
 
@@ -73,6 +76,7 @@ RCODE=$(echo "$SLOTS" | j 'o[0].code'); RCODE2=$(echo "$SLOTS" | j 'o[1].code')
 check "restaurant login codes (R + 5)" "$(echo "$SLOTS" | j 'o.every(s=>/^R[2-9A-HJKMNP-Z]{5}$/.test(s.code)) && o[0].login_url.includes("/r?token=")')" "true"
 check "restaurant code -> their page (menu editor first)" "$(post /api/login "{\"code\":\"${RCODE,,}\"}" | j 'o.type+" "+o.redirect.split("?")[0]')" "restaurant /restaurant.html"
 check "wrong code rejected" "$(curl -s -o /dev/null -w '%{http_code}' $JSON -d '{"code":"RZZZZZ"}' $B/api/login)" "401"
+check "vendor sign-in: code must match the restaurant chip" "$(curl -s -o /dev/null -w '%{http_code}' $JSON -d "{\"code\":\"$RCODE\",\"restaurant_id\":\"restaurant-2\"}" $B/api/login),$(post /api/login "{\"code\":\"$RCODE\",\"restaurant_id\":\"restaurant-1\"}" | j 'o.type')" "401,restaurant"
 check "restaurant QR link /r?token jumps straight in" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$B/r?token=$TOKEN" | sed 's#http://[^/]*##; s#?.*##')" "302 /restaurant.html"
 check "QR download header" "$(curl -s $AUTH -D - -o /dev/null "$B/api/admin/events/smoke-weekend/slots/restaurant-1/qr.png?download=1" | grep -ci 'attachment')" "1"
 
@@ -260,7 +264,7 @@ check "hub text log lists all texts" "$(curl -s $AUTH $B/api/admin/notifications
 check "checkout is Cart -> Tip -> Location -> Pay, share location + SMS opt-in" "$(curl -s $B/checkout.html | grep -oE '1 Cart|2 Tip|3 Location|4 Pay|Share my location|id="sms" checked' | tr '\n' ,)" "1 Cart,2 Tip,3 Location,4 Pay,Share my location,id=\"sms\" checked,"
 check "time strip (Now / Cooking starts / Driver pickup) on menu, checkout, tracking" "$(curl -s $B/js/common.js | grep -oE 'Cooking starts|Driver pickup|data-now' | sort -u | tr '\n' ,)$(for p in /menu.html /checkout.html /order.html; do curl -s $B$p | grep -c 'renderTimeStrip('; done | tr '\n' ,)" "Cooking starts,Driver pickup,data-now,1,1,1,"
 check "tracking page after paying" "$(curl -s $B/order.html | grep -c 'Track your order')" "3"
-check "restaurant page opens on the menu editor" "$(curl -s "$B/restaurant.html?r=restaurant-1&token=$TOKEN" | grep -oE 'id="pane-menu"|id="pane-orders"|\+ Add item' | tr '\n' ,)" "id=\"pane-menu\",+ Add item,id=\"pane-orders\","
+check "vendor portal has Orders, Sales and Menu & hours panes" "$(curl -s "$B/restaurant.html?r=restaurant-1&token=$TOKEN" | grep -oE 'id="pane-orders"|id="pane-sales"|id="pane-menu"|\+ Add<' | tr '\n' ,)" "id=\"pane-orders\",id=\"pane-sales\",id=\"pane-menu\",+ Add<,"
 echo "== Rename a restaurant (e.g. Restaurant 2 -> its real name)"
 check "restaurant renames itself" "$(curl -s -X PUT -H "X-Restaurant-Token: $TOKEN2" $JSON -d '{"name":"  TEST Renamed  ","tagline":"tacos"}' $B/api/restaurant/restaurant-2/profile | j 'o.name+","+o.tagline')" "TEST Renamed,tacos"
 check "front page shows the new name (menu coming soon)" "$(curl -s $B/api/restaurants | j 'const r=o.restaurants.find(x=>x.id==="restaurant-2"); r.name+","+r.listed')" "TEST Renamed,false"
@@ -289,6 +293,19 @@ FULL=$(post /api/orders "$TACO")
 check "3rd order rolls to the next window (opens when this one closes)" "$(echo "$FULL" | j "[o.window.batch_id!=$(echo "$OPENB" | j o.id),o.window.status,o.window.opens_at===$(echo "$OPENB" | j 'JSON.stringify(o.closes_at)')].join()")" "true,upcoming,true"
 check "dashboard shows the next slot" "$(curl -s -H "X-Restaurant-Token: $TOKEN2" $B/api/restaurant/restaurant-2/dashboard | j 'o.slots.map(s=>s.status+":"+s.orders.length).join()')" "upcoming:1,open:2"
 curl -s -X PUT -H "X-Restaurant-Token: $TOKEN2" $JSON -d '{"hourly_cap":20}' $B/api/restaurant/restaurant-2/profile >/dev/null
+echo "== Opening hours (Menu & hours): enforced for customers"
+HR=$(date +%H); HR=$((10#$HR))
+hh() { printf '%02d:00' $(( ( $1 % 24 + 24 ) % 24 )); }
+rhours() { curl -s -X PUT -H "X-Restaurant-Token: $TOKEN2" $JSON -d "$1" $B/api/restaurant/restaurant-2/profile; }
+check "hours saved" "$(rhours "{\"hours\":{\"opens\":\"$(hh $((HR+2)))\",\"closes\":\"$(hh $((HR+3)))\"}}" | j 'o.hours.opens')" "$(hh $((HR+2)))"
+check "outside hours: customers see Closed" "$(curl -s $B/api/restaurants | j 'const r=o.restaurants.find(x=>x.id==="restaurant-2"); r.closed_hours+","+r.open+","+(r.window===null)+","+/AM|PM/.test(r.hours.label)')" "true,false,true,true"
+check "outside hours: order refused" "$(post /api/orders "$TACO")" "is closed right now"
+check "menu page says closed" "$(grep -c 'Closed right now' public/menu.html),$(grep -c 'closed_hours' public/index.html)" "1,1"
+check "bad hours refused" "$(rhours '{"hours":{"opens":"25:00","closes":"14:00"}}')$(rhours '{"hours":{"opens":"09:00","closes":"09:00"}}')" "Pick an opening and a closing time"
+check "inside hours: open + order taken" "$(rhours "{\"hours\":{\"opens\":\"$(hh $((HR-1)))\",\"closes\":\"$(hh $((HR+1)))\"}}" >/dev/null; curl -s $B/api/restaurants | j 'const r=o.restaurants.find(x=>x.id==="restaurant-2"); r.closed_hours+","+r.open'),$(post /api/orders "$TACO" | j 'Boolean(o.order && o.order.id)')" "false,true,true"
+check "hours past midnight (closes before opens) work" "$(rhours "{\"hours\":{\"opens\":\"$(hh $((HR-1)))\",\"closes\":\"$(hh $((HR-2)))\"}}" >/dev/null; curl -s $B/api/restaurants | j 'o.restaurants.find(x=>x.id==="restaurant-2").closed_hours')" "false"
+check "dashboard shows hours" "$(curl -s -H "X-Restaurant-Token: $TOKEN2" $B/api/restaurant/restaurant-2/dashboard | j 'o.restaurant.hours.opens+","+o.restaurant.hours_open')" "$(hh $((HR-1))),true"
+check "hours cleared = open any time" "$(rhours '{"hours":null}' | j 'o.hours')" "null"
 
 echo "== Driver 'Today's run' (one restaurant per run)"
 check "driver picks today's restaurant" "$(dpost /api/drivers/1/run '{"restaurant_id":"restaurant-2"}' | j 'o.run_restaurant_id')$(curl -s $DH $B/api/drivers/1/deliveries | j '","+o.driver.run_restaurant_id+","+o.restaurants.length')" "restaurant-2,restaurant-2,2"
@@ -302,6 +319,7 @@ SALES=$(curl -s -H "X-Restaurant-Token: $TOKEN" $B/api/restaurant/restaurant-1/s
 check "sales: today with items sold + dollars" "$(echo "$SALES" | j 'const d=o.days[0]; (d.date.length===10)+","+(d.items.find(i=>i.name==="Burger").qty>0)+","+(d.food_cents===o.total.food_cents)')" "true,true,true"
 OWED=$(curl -s $AUTH $B/api/admin/owed)
 check "owed = 100% of food sales (fees + tips excluded), owner cut 0% flagged" "$(echo "$OWED" | j "const r=o.restaurants.find(x=>x.id==='restaurant-1'); [o.owner_cut_percent,r.food_sales_cents===$(echo "$SALES" | j o.total.food_cents),r.owed_cents===r.food_sales_cents,r.tip_share_cents===$(echo "$SALES" | j o.total.tip_cents),/Delivery fees and tips are not included/.test(o.assumption)].join()")" "0,true,true,true,true"
+check "owner screen: items sold per restaurant + today" "$(curl -s $AUTH "$B/api/admin/owed?date=today" | j "const r=o.restaurants.find(x=>x.id==='restaurant-1'); (o.date===o.today)+','+(r.items.length>0)+','+(r.items.reduce((n,i)=>n+i.cents,0)===r.food_sales_cents)+','+o.all_days.includes(o.today)")" "true,true,true,true"
 check "owed for one day" "$(curl -s $AUTH "$B/api/admin/owed?date=$(echo "$SALES" | j 'o.days[0].date')" | j "o.restaurants.find(x=>x.id==='restaurant-1').owed_cents===$(echo "$SALES" | j 'o.days[0].food_cents')")" "true"
 check "restaurant can't read another's sales" "$(curl -s -o /dev/null -w '%{http_code}' -H "X-Restaurant-Token: $TOKEN2" $B/api/restaurant/restaurant-1/sales)" "403"
 

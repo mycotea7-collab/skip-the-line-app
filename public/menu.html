@@ -8,7 +8,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Menu | SKIP THE LINE.</title>
+  <title>Menu | Skip the Line</title>
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -19,6 +19,7 @@
     <div class="time-strip" id="ts" hidden></div>
     <p id="window" class="muted"></p>
     <div class="card"><div class="items" id="menu"></div></div>
+    <a class="link" href="/order-lookup.html">Already ordered? Track your order</a>
   </main>
   <div class="cart-bar" id="cart-bar" hidden>
     <a class="btn go" id="checkout" href="#"><span class="count" id="cart-count">0</span><span>View cart</span><span id="cart-total">$0.00</span></a>
@@ -31,6 +32,7 @@
     function render() {
       // Group by category only when the restaurant uses more than one ("Menu", "Drinks"...).
       const cats = [];
+      restaurant.menu = restaurant.menu.filter((m) => m.available !== false); // "Hidden" items stay off the menu
       restaurant.menu.forEach((m) => { const c = m.category || 'Menu'; if (!cats.includes(c)) cats.push(c); });
       const row = (m) => {
         const q = cart.items[m.id] || 0;
@@ -64,13 +66,14 @@
 
     api(`/api/restaurants/${encodeURIComponent(rid)}`).then((r) => {
       restaurant = r;
-      document.title = `${r.name} | SKIP THE LINE.`;
+      document.title = `${r.name} | Skip the Line`;
       document.getElementById('name').textContent = r.name;
       document.getElementById('tagline').textContent = r.tagline || '';
       renderTimeStrip('ts', r.open ? r.window : null);
       document.getElementById('window').innerHTML = r.open
         ? esc(windowSentence(r.window))
         : r.paused ? '<span class="error">Sold out for now - not taking orders.</span>'
+        : r.closed_hours ? `<span class="error">Closed right now.</span> Open ${esc(r.hours.label)}.`
         : '<span class="error">Not taking orders yet.</span> Check back soon.';
       cart = Cart.load(rid, r.eventId);
       render();

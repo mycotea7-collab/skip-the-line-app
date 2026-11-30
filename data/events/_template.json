@@ -1,0 +1,19 @@
+{
+  "_readme": "TEMPLATE. Easiest: create the event on the Admin page, then add restaurant slots there and print each slot's QR code - restaurants fill in their own name and menu. Or copy this file to data/events/<event-id>.json. Restaurant names/menus start BLANK; blank slots are hidden from customers. 'location' (optional) = { \"lat\": .., \"lng\": .., \"radius_km\": .. } festival centre + delivery radius. 'window_starts' (optional) = scheduled 1-hour order windows, server local time.",
+  "id": "YYYY-MM-DD-event-name",
+  "name": "",
+  "dates": "",
+  "location": null,
+  "restaurants": [
+    {
+      "id": "restaurant-1",
+      "name": "",
+      "logo_text": "",
+      "tagline": "",
+      "lat": null,
+      "lng": null,
+      "window_starts": [],
+      "menu": []
+    }
+  ]
+}

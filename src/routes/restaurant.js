@@ -9,7 +9,7 @@
  *   POST /api/restaurant/:rid/orders/:oid/cancel cancel one order (before pickup)
  *   PUT  /api/restaurant/:rid/menu               { menu }   add / edit items + prices, sold-out per item
  *   POST /api/restaurant/:rid/sales              { paused } "Stop taking orders" (cap off sales) / resume
- *   PUT  /api/restaurant/:rid/profile            { name, tagline, hourly_cap }  rename / orders-per-hour limit
+ *   PUT  /api/restaurant/:rid/profile            { name, tagline, hourly_cap, hours }  rename / orders-per-hour limit / opening hours
  *   GET  /api/restaurant/:rid/sales              items sold + dollars per day (to square up with the owner)
  */
 const express = require('express');
@@ -80,7 +80,7 @@ router.get('/:rid/dashboard', (req, res) => {
     .get(s.eventId, s.rid);
   res.json({
     event_id: s.eventId,
-    restaurant: { id: s.r.id, name: s.r.name, tagline: s.r.tagline || '', hourly_cap: batches.hourlyCap(s.r), logo_text: s.r.logo_text || '', listed: events.isListed(s.r), paused: Boolean(s.r.paused), menu: s.r.menu },
+    restaurant: { id: s.r.id, name: s.r.name, tagline: s.r.tagline || '', hourly_cap: batches.hourlyCap(s.r), hours: s.r.hours || null, hours_open: events.hoursState(s.r).open, logo_text: s.r.logo_text || '', listed: events.isListed(s.r), paused: Boolean(s.r.paused), menu: s.r.menu },
     window_minutes: config.orderWindowMinutes,
     prep_minutes: config.prepMinutes,
     tip_restaurant_percent: 100 - config.tipDriverPercent,
@@ -195,10 +195,16 @@ router.put('/:rid/profile', (req, res) => {
     if (!(Number.isInteger(cap) && cap >= 1 && cap <= 500)) return res.status(400).json({ error: 'Orders per hour must be a whole number from 1 to 500.' });
     fields.hourly_cap = cap;
   }
+  if (req.body && req.body.hours !== undefined) {
+    const h = req.body.hours;
+    if (h === null) fields.hours = null;
+    else if (h && events.HHMM.test(h.opens || '') && events.HHMM.test(h.closes || '') && h.opens !== h.closes) fields.hours = { opens: h.opens, closes: h.closes };
+    else return res.status(400).json({ error: 'Pick an opening and a closing time (they must be different).' });
+  }
   if (!Object.keys(fields).length && (!req.body || req.body.tagline === undefined)) return res.status(400).json({ error: 'Type your restaurant name.' });
   if (req.body.tagline !== undefined) fields.tagline = String(req.body.tagline || '').trim().slice(0, 100);
   const saved = events.updateRestaurant(s.eventId, s.rid, fields);
-  res.json({ name: saved.name, tagline: saved.tagline || '', hourly_cap: batches.hourlyCap(saved), listed: events.isListed(saved) });
+  res.json({ name: saved.name, tagline: saved.tagline || '', hourly_cap: batches.hourlyCap(saved), hours: saved.hours || null, listed: events.isListed(saved) });
 });
 
 /**

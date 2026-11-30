@@ -1,7 +1,8 @@
 /**
  * routes/login.js - "Enter your code" for restaurants (/r) and drivers (/d).
  *
- *   POST /api/login  { code }  -> { type, name, redirect }
+ *   POST /api/login  { code, restaurant_id? }  -> { type, name, redirect }
+ *   (restaurant_id = the chip picked on the vendor sign-in page; the code must belong to it)
  *
  * Codes are short (e.g. R4M9XT / D7K2QP), so wrong guesses are rate-limited
  * per IP address (10 per 10 minutes) to stop people trying codes at random.
@@ -31,7 +32,10 @@ router.post('/', (req, res) => {
   if (f && Date.now() - f.since < WINDOW_MS && f.n >= MAX_FAILS) {
     return res.status(429).json({ error: 'Too many wrong codes. Wait 10 minutes and try again.' });
   }
-  const hit = tokens.loginWithCode(req.body && req.body.code);
+  let hit = tokens.loginWithCode(req.body && req.body.code);
+  // Vendor sign-in page: the restaurant chip picked must match the code typed.
+  const picked = req.body && req.body.restaurant_id ? String(req.body.restaurant_id) : null;
+  if (hit && picked && (hit.type !== 'restaurant' || hit.restaurant_id !== picked)) hit = null;
   if (!hit) {
     const cur = f && Date.now() - f.since < WINDOW_MS ? f : { n: 0, since: Date.now() };
     cur.n += 1;
