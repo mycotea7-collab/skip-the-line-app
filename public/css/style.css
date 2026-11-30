@@ -225,7 +225,7 @@ a.store:active { background: var(--card-2); }
 .step h2 { margin: 0 0 6px; }
 .shared-ok { background: rgba(111,191,115,.12); border: 1px solid var(--ok); border-radius: 12px; padding: 10px; }
 
-/* Restaurant menu editor (Square-style item library) */
+/* Restaurant menu editor (item list) */
 .tabs { display: flex; gap: 8px; margin: 8px 0 14px; }
 .tabs button { flex: 1; background: transparent; color: var(--gold); border: 1px solid var(--gold); }
 .tabs button.on { background: linear-gradient(180deg, var(--gold-light), var(--gold)); color: #111; }
@@ -456,3 +456,8 @@ table.plain td.nm { white-space: nowrap; max-width: 110px; overflow: hidden; tex
 .staff h2 { font-size: 1.5rem; margin: 0 0 12px; }
 .staff-btns { display: grid; gap: 10px; }
 .staff-btns .btn { padding: 16px; font-size: 1.1rem; min-height: 54px; }
+
+/* Plain "who this is for" line on staff sign-in pages, and the About footer on every page */
+.staff-note { color: #cfc7b0; font-size: .95rem; line-height: 1.45; margin: 6px 0 16px; }
+.site-foot { text-align: center; color: #8a8270; font-size: .85rem; padding: 26px 16px 34px; line-height: 1.5; }
+.site-foot a { color: #e3b93f; }

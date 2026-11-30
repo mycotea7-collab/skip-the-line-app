@@ -7,22 +7,26 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Owner sign-in | Skip the Line</title>
+  <title>Organizer sign-in | Skip the Line</title>
+  <meta name="description" content="Staff sign-in for the festival organizer on Skip the Line." />
+  <meta name="robots" content="noindex" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
   <header class="brand"></header>
   <main>
     <form class="card" id="f">
-      <h1 style="margin-top:0">Owner sign-in</h1>
-      <label>Password<input id="pw" type="password" autocomplete="current-password" required autofocus /></label>
-      <label class="check"><input type="checkbox" id="show" /> Show password</label>
+      <h1 style="margin-top:0">Organizer sign-in</h1>
+      <p class="staff-note">Skip the Line festival food delivery. Staff only: restaurants, drivers and the festival organizer sign in here with the code they were given.</p>
+      <label>Organizer code<input id="pw" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required autofocus /></label>
+      <label class="check"><input type="checkbox" id="show" /> Show code</label>
       <button class="block big-btn" type="submit">Sign in</button>
       <p class="error" id="err"></p>
-      <p class="muted">Your password is the <b>ADMIN_PASSWORD</b> you set in Render (Environment). Not set yet? Use the default from the README, then set your own.</p>
+      <p class="muted">Your organizer code is the one set for this site (ADMIN_PASSWORD in the hosting settings).</p>
     </form>
     <a class="link" href="/">‹ Home</a>
   </main>
+  <footer class="site-foot">Skip the Line · festival food delivery · Questions? Ask the festival organizer · <a href="/about.html">About</a></footer>
   <script src="/js/common.js"></script>
   <script>
     const next = (() => { const n = param('next') || '/admin'; return n.startsWith('/') && !n.startsWith('//') ? n : '/admin'; })();

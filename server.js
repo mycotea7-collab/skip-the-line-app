@@ -89,6 +89,8 @@ app.get('/driver.html', (req, res, next) => {
 app.get('/admin.html', requireAdmin, (req, res) => res.sendFile(page('admin.html')));
 
 // --- Public pages / assets ---
+// Home page is served through siteVerification so the Google Search Console tag can be added (src/siteVerification.js).
+app.get(['/', '/index.html'], require('./src/siteVerification').serveIndex);
 app.use(express.static(path.join(__dirname, 'public')));
 
 // --- Errors ---

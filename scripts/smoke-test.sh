@@ -40,12 +40,12 @@ check "Skip the Line branding + tagline + pill" "$(curl -s $B/js/common.js | gre
 check "no artsy display font left" "$(cat public/*.html | grep -c 'family=Rye')" "0"
 check "track-by-code form (4-digit code + phone)" "$(curl -s $B/order-lookup.html | grep -oE 'id="code"|id="phone"|Find my order|No order found with that code' | sort -u | tr '\n' ,)" "Find my order,No order found with that code,id=\"code\",id=\"phone\","
 check "track page shows code card + 5 stages" "$(curl -s $B/order.html | grep -oE 'code-card|Give this code to your driver|Order received|Preparing|Picked up|On the way|Delivered' | sort -u | wc -l | tr -d ' ')" "7"
-check "driver page: earnings, Navigate, Today's run, code step" "$(cat public/driver.html | grep -oE 'Earned today|Navigate in Google Maps|Today.s run|data-accept|data-way|data-done' | sort -u | wc -l | tr -d ' ')" "6"
+check "driver page: earnings, Navigate, Today's run, code step" "$(cat public/driver.html | grep -oE 'Earned today|Get directions|Today.s run|data-accept|data-way|data-done' | sort -u | wc -l | tr -d ' ')" "6"
 check "vendor portal: Orders | Sales | Menu & hours, kitchen card, Totals, hours, order limit, Showing/Hidden" "$(cat public/restaurant.html | grep -oE 'id="tab-orders"|id="tab-sales"|id="tab-menu"|Menu &amp; hours|id="k-orders"|Start cooking all|data-view="totals"|big-totals|Time now|id="h-open"|id="h-close"|Order limit|orders / hour|Showing|Hidden|Sold today|Sign out' | sort -u | wc -l | tr -d ' ')" "17"
 check "owner screen: per-restaurant cards, Owed to vendor, total owed" "$(cat public/admin.html | grep -oE 'Owner<|Sold today|Owed to vendor|Total owed to vendors|/api/admin/owed|Food sales only. Delivery fees and tips are not included.|Back to customer view' | sort -u | wc -l | tr -d ' ')" "7"
 check "v4 look: bundled blackletter font, pills, gold gradient, white cards" "$(curl -s $B/css/style.css | grep -oE "font-family: 'Pirata One'|\.pills \.on|linear-gradient\(180deg, var\(--gold-light\), #d9a52b\)|\.paper \{|table\.plain" | sort -u | wc -l | tr -d ' '),$(curl -s -o /dev/null -w '%{http_code}' $B/fonts/pirata-one-latin.woff2)" "5,200"
-check "vendor sign-in: VENDOR PORTAL, restaurant chips, password, no demo password" "$(curl -s $B/r | grep -oE 'Vendor portal|Sign in to manage your menu and orders|id="chips"|type="password"|Sign in<' | sort -u | wc -l | tr -d ' '),$(curl -s $B/r | grep -ciE 'demo|R4M9XT')" "5,0"
-check "driver detail: Accept order -> Picked up the food -> Start delivery -> code + Confirm delivery" "$(cat public/driver.html | grep -oE 'Accept order|Picked up the food|Start delivery|Ask the customer for their 4-digit code|Confirm delivery|‹ Orders|Your payout|Deliver to|Navigate in Google Maps' | sort -u | wc -l | tr -d ' ')" "9"
+check "vendor sign-in: VENDOR PORTAL, restaurant chips, password, no demo password" "$(curl -s $B/r | grep -oE 'Vendor portal|Sign in to manage your menu and orders|id="chips"|id="code" type="text" autocomplete="off"|Sign in<' | sort -u | wc -l | tr -d ' '),$(curl -s $B/r | grep -ciE 'demo|R4M9XT')" "5,0"
+check "driver detail: Accept order -> Picked up the food -> Start delivery -> code + Confirm delivery" "$(cat public/driver.html | grep -oE 'Accept order|Picked up the food|Start delivery|Ask the customer for their 4-digit code|Confirm delivery|‹ Orders|Your payout|Deliver to|Get directions' | sort -u | wc -l | tr -d ' ')" "9"
 check "black & gold theme variables" "$(curl -s $B/css/style.css | grep -oE -- '--bg: #0b0b0b|--card: #1a1a1a|--gold: #d4af37' | tr '\n' ,)" "--bg: #0b0b0b,--card: #1a1a1a,--gold: #d4af37,"
 check "first run: two starter restaurants to pick from" "$(curl -s $B/api/restaurants | j 'o.event.id+":"+o.restaurants.map(r=>r.name+"/"+r.listed).join()')" "this-weekend:Restaurant 1/false,Restaurant 2/false"
 
@@ -180,7 +180,7 @@ check "all 5 preparing, one driver (<=6 stops)" "$(echo "$ORDERS" | j "o.filter(
 DEL=$(curl -s $DH $B/api/drivers/1/deliveries)
 check "driver never sees delivery codes" "$(echo "$DEL" | grep -c delivery_code)" "0"
 check "driver payout = \$10 fee + 70% tip share (B: 10+3.50)" "$(echo "$DEL" | j "o.deliveries.find(x=>x.id==${ID[B]}).payout_cents")" "1350"
-check "Navigate in Google Maps link per stop" "$(echo "$DEL" | j "o.deliveries.find(x=>x.id==${ID[B]}).nav_url")" "https://www.google.com/maps/dir/?api=1&destination=40,-74.996"
+check "Get directions link per stop" "$(echo "$DEL" | j "o.deliveries.find(x=>x.id==${ID[B]}).nav_url")" "https://www.google.com/maps/dir/?api=1&destination=40,-74.996"
 check "step 1: Accept" "$(dpost /api/drivers/1/orders/${ID[B]}/accept | j 'Boolean(o.driver_accepted_at)')" "true"
 check "On the way needs pickup first" "$(dpost /api/drivers/1/orders/${ID[B]}/on-the-way)" "Pick up the food first"
 check "customer stage while cooking = preparing" "$(curl -s "$B/api/orders/${ID[B]}?token=${TOK[B]}" | j 'o.stage')" "preparing"
@@ -329,7 +329,7 @@ check "admin/driver pages need login" "$(for p in /admin.html /driver.html; do c
 
 echo "== Default password + BASE_URL fallback (second server, nothing set)"
 P2=$((PORT+1)); T2D=$(mktemp -d); mkdir -p "$T2D/events"
-( unset ADMIN_PASSWORD BASE_URL RENDER_EXTERNAL_URL SEED_DEMO; PORT=$P2 DB_PATH="$T2D/t.db" EVENTS_DIR="$T2D/events" exec node server.js > "$T2D/log" 2>&1 ) & PID2=$!
+( unset ADMIN_PASSWORD BASE_URL RENDER_EXTERNAL_URL SEED_DEMO; GOOGLE_SITE_VERIFICATION='<meta name="google-site-verification" content="smokeVerify_123" />' PORT=$P2 DB_PATH="$T2D/t.db" EVENTS_DIR="$T2D/events" exec node server.js > "$T2D/log" 2>&1 ) & PID2=$!
 for i in $(seq 1 50); do curl -s "http://localhost:$P2/api/config" >/dev/null && break; sleep 0.1; done
 check "default password change-me works until one is set" "$(curl -s -o /dev/null -w '%{http_code}' $JSON -d '{"password":"change-me"}' http://localhost:$P2/api/admin-login)" "200"
 check "QR address learned from the browser, not localhost" "$(curl -s -u admin:change-me -H 'Host: skip-test.example.com' http://localhost:$P2/api/admin/settings | j 'o.base_url+" | "+o.base_url_source')" "http://skip-test.example.com | from your browser address"
@@ -346,6 +346,14 @@ ev.updateRestaurant(e.id,'restaurant-1',{name:'My Real Grill',menu:[]});
 ev.updateRestaurant(e.id,'restaurant-2',{name:'Restaurant 2',menu:ev.normaliseMenu([{name:'Pie',price:3}])});
 console.log(JSON.stringify(s.run())+','+ev.getActiveEvent().restaurants.map(r=>r.name+':'+r.menu.length).join());
 process.env.SEED_DEMO='0';ev.updateRestaurant(e.id,'restaurant-1',{name:'Restaurant 1',menu:[]});console.log('off:'+JSON.stringify(s.run()));" 2>/dev/null | tr '\n' ' ')" "[],My Real Grill:0,Restaurant 2:1 off:[]"
+echo "== Less like a phishing page: plain staff note, code labels, footer, About, robots, verification tag"
+NOTE='Skip the Line festival food delivery. Staff only: restaurants, drivers and the festival organizer sign in here with the code they were given.'
+check "staff note on /r, /d, organizer sign-in" "$(for u in r d admin/login; do curl -s http://localhost:$P2/$u | grep -cF "$NOTE"; done | tr '\n' ,)" "1,1,1,"
+check "code labels, no credential-style inputs on /r and /d" "$(curl -s http://localhost:$P2/r | grep -c '>Restaurant code<'),$(curl -s http://localhost:$P2/d | grep -c '>Driver code<'),$(curl -s http://localhost:$P2/admin/login | grep -c '>Organizer code<'),$(cat public/r.html public/d.html | grep -ciE 'type="password"|current-password|>Password<')" "1,1,1,0"
+check "About footer + title + meta description on every page" "$(printf '[%s]' "$(for f in public/*.html; do [ "$f" = public/restaurants.html ] && continue; grep -q 'Skip the Line · festival food delivery · Questions? Ask the festival organizer' $f && grep -q 'href="/about.html"' $f && grep -q '<title>' $f && grep -q 'name="description"' $f || echo "$f"; done)")" "[]"
+check "about page + robots.txt" "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:$P2/about.html),$(curl -s http://localhost:$P2/robots.txt | grep -cE '^Disallow: /(admin|api|r|d)$')" "200,4"
+check "no other brand wording (Square / DoorDash / Google Maps)" "$(printf '[%s]' "$(grep -rliE 'square-style|square up|doordash|google maps' public src README.md || true)")" "[]"
+check "verification tag on the home page when set (pasted whole tag ok)" "$(curl -s http://localhost:$P2/ | grep -c '<meta name="google-site-verification" content="smokeVerify_123" />'),$(curl -s $B/ | grep -c 'google-site-verification')" "1,0"
 kill $PID2 2>/dev/null; wait $PID2 2>/dev/null || true; rm -rf "$T2D"; mkdir -p "$T2D/events"
 ( unset ADMIN_PASSWORD BASE_URL; PORT=$P2 DB_PATH="$T2D/t.db" EVENTS_DIR="$T2D/events" RENDER_EXTERNAL_URL=https://skip-render-test.onrender.com exec node server.js > /dev/null 2>&1 ) & PID2=$!
 for i in $(seq 1 50); do curl -s "http://localhost:$P2/api/config" >/dev/null && break; sleep 0.1; done

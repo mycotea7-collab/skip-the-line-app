@@ -1,33 +1,37 @@
 <!doctype html>
 <!--
   r.html - VENDOR SIGN-IN (/r). Same look as the Claude version Michael liked: "VENDOR PORTAL", pick your
-  restaurant (chips), type your password = the restaurant code from the organiser (starts
+  restaurant (chips), type the restaurant code from the organiser (starts
   with R), Sign in. Scanning the restaurant's QR code (/r?token=...) skips this page.
-  The code must belong to the chip picked. No sample passwords are shown on the page.
+  The code must belong to the chip picked. No sample codes are shown on the page.
   Customers never see this; they land on food ordering at /.
 -->
 <html lang="en">
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Vendor portal | Skip the Line</title>
+  <meta name="description" content="Staff sign-in for festival restaurants on Skip the Line." />
+  <meta name="robots" content="noindex" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
   <main>
     <h1 class="caps">Vendor portal</h1>
     <p class="sub">Sign in to manage your menu and orders</p>
+    <p class="staff-note">Skip the Line festival food delivery. Staff only: restaurants, drivers and the festival organizer sign in here with the code they were given.</p>
     <div id="again" hidden></div>
     <form id="form" style="text-align:left">
       <label>Restaurant</label>
       <div class="chips" id="chips"></div>
-      <label for="code">Password</label>
-      <input id="code" type="password" autocomplete="current-password" autocapitalize="characters" spellcheck="false" placeholder="Your restaurant code" maxlength="12" />
+      <label for="code">Restaurant code</label>
+      <input id="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Your restaurant code" maxlength="12" />
       <button class="block" type="submit">Sign in</button>
       <p class="error" id="err"></p>
     </form>
-    <p class="muted">Your password is the restaurant code on the card the organiser gave you. Lost it? Ask the organiser for a new one.</p>
+    <p class="muted">Your restaurant code is on the card the festival organizer gave you. Lost it? Ask the organizer for a new one.</p>
     <a class="link" href="/">‹ Back to customer view</a>
   </main>
+  <footer class="site-foot">Skip the Line · festival food delivery · Questions? Ask the festival organizer · <a href="/about.html">About</a></footer>
   <script src="/js/common.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
@@ -51,7 +55,7 @@
         const r = await api('/api/login', { method: 'POST', body: { code: $('code').value, restaurant_id: picked || undefined } });
         localStorage.setItem('restaurantLogin', JSON.stringify({ name: r.name, redirect: r.redirect }));
         location.href = r.redirect;
-      } catch (x) { $('err').textContent = x.message === "That code didn't work. Check it and try again." ? "That password didn't work for this restaurant. Check it and try again." : x.message; }
+      } catch (x) { $('err').textContent = x.message === "That code didn't work. Check it and try again." ? "That code didn't work for this restaurant. Check it and try again." : x.message; }
     };
   </script>
 </body>

@@ -3,8 +3,7 @@
 
 The customer QR code opens a **simple storefront**: pick one of two restaurants, tap
 items to add them to the cart, then checkout (tip → share location → pay) and a
-**Track your order** page with a live map and ETA. Each restaurant has a Square-style
-menu editor (type the item, type the price, tap Add). You run everything from `/admin`.
+**Track your order** page with a live map and ETA. Each restaurant has a simple menu editor (type the item, type the price, tap Add). You run everything from `/admin`.
 
 On first start the app creates one weekend with two placeholder restaurants,
 **"Restaurant 1"** and **"Restaurant 2"** (empty menus). Rename them from each
@@ -149,7 +148,7 @@ Customer QR → `/` (two big restaurant cards) → menu (tap **Add**, then − /
   restaurants are handed back.
 - Stops are listed closest-first (same route and ETAs as before). Tap one for its detail
   screen: restaurant, status (New / Accepted / Picked up / On the way), Customer, Deliver
-  to, Order, Your payout, **🗺️ Navigate in Google Maps** (google.com/maps/dir to the pin),
+  to, Order, Your payout, **🗺️ Get directions** (opens a maps app with directions to the pin),
   and one gold button: **Accept order → Picked up the food → Start delivery →** "Ask the
   customer for their 4-digit code" + **Confirm delivery**. Picked up unlocks when the
   kitchen taps Batch ready (or the pickup time has passed). A wrong code is refused.

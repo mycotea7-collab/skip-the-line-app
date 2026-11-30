@@ -10,7 +10,7 @@
  *   PUT  /api/restaurant/:rid/menu               { menu }   add / edit items + prices, sold-out per item
  *   POST /api/restaurant/:rid/sales              { paused } "Stop taking orders" (cap off sales) / resume
  *   PUT  /api/restaurant/:rid/profile            { name, tagline, hourly_cap, hours }  rename / orders-per-hour limit / opening hours
- *   GET  /api/restaurant/:rid/sales              items sold + dollars per day (to square up with the owner)
+ *   GET  /api/restaurant/:rid/sales              items sold + dollars per day (to settle up with the owner)
  */
 const express = require('express');
 const config = require('../config');
@@ -142,7 +142,7 @@ router.put('/:rid/menu', (req, res) => {
 });
 
 /**
- * SALES: a running count through the day so the restaurant can square up with the
+ * SALES: a running count through the day so the restaurant can settle up with the
  * owner. One row per day (server local date): orders, every item x qty sold, food
  * sales $, and the restaurant's tip share (shown separately). Cancelled and unpaid
  * card checkouts are left out.

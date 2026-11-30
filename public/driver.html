@@ -6,7 +6,7 @@
   in closest-first order (restaurant, stop # + site, status word, payout, ETA), then the
   MAP (you on live GPS + numbered pins + route line).
   Tap a stop -> DETAIL (#o=<id>): "‹ Orders", restaurant name, status word, Customer /
-  Deliver to / Order / Your payout, "Navigate in Google Maps", and ONE gold button:
+  Deliver to / Order / Your payout, "Get directions", and ONE gold button:
     New -> "Accept order"; Accepted -> "Picked up the food" (whole batch, once the kitchen
     is ready); Picked up -> "Start delivery"; On the way -> "Ask the customer for their
     4-digit code" + code box + "Confirm delivery". Refreshes every 10 s.
@@ -15,6 +15,8 @@
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Driver | Skip the Line</title>
+  <meta name="description" content="Driver staff page for Skip the Line festival food delivery." />
+  <meta name="robots" content="noindex" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -39,6 +41,7 @@
     <div id="detail-view" hidden></div>
     <a class="link" href="/">‹ Home</a>
   </main>
+  <footer class="site-foot">Skip the Line · festival food delivery · Questions? Ask the festival organizer · <a href="/about.html">About</a></footer>
   <script src="/js/common.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
@@ -129,7 +132,7 @@
           ${o.payment_status === 'due_on_delivery' ? `<div><span>Collect</span><b class="error">${money(o.total_cents)}</b></div>` : ''}
           <div><span>Your payout</span><b>${money(o.payout_cents)}</b></div>
         </div>
-        <a class="btn secondary block" target="_blank" rel="noopener" href="${esc(o.nav_url)}">🗺️ Navigate in Google Maps</a>
+        <a class="btn secondary block" target="_blank" rel="noopener" href="${esc(o.nav_url)}">🗺️ Get directions</a>
         <div style="margin-top:12px">${actionFor(o)}</div>`;
     }
     const openId = () => Number((location.hash.match(/o=(\d+)/) || [])[1]) || 0;
