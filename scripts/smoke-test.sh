@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 PORT=${SMOKE_PORT:-3999}
 TMP=$(mktemp -d)
 mkdir -p "$TMP/events" && cp data/events/_template.json "$TMP/events/"
-export PORT DB_PATH="$TMP/test.db" EVENTS_DIR="$TMP/events" ADMIN_PASSWORD=smoke-pass BASE_URL="http://localhost:$PORT" \
+export SEED_DEMO=0 PORT DB_PATH="$TMP/test.db" EVENTS_DIR="$TMP/events" ADMIN_PASSWORD=smoke-pass BASE_URL="http://localhost:$PORT" \
        STRIPE_SECRET_KEY= OPENAI_API_KEY= TWILIO_ACCOUNT_SID= TWILIO_AUTH_TOKEN= TWILIO_FROM= NOTIFY_DRY_RUN=1 \
        DELIVERY_FEE=10 TAX_RATE=0 ZONE_CHECK=off TIP_DRIVER_PERCENT=70 DRIVER_SPEED_KMH=15 STOP_MINUTES=3 \
        MAX_STOPS_PER_DRIVER=6 CLOSE_ALERT_METERS=400 CLOSE_ALERT_MINUTES=5 ETA_CHANGE_MINUTES=3
@@ -33,7 +33,7 @@ apost() { curl -s $AUTH $JSON -d "${2:-{\}}" "$B$1"; }
 echo "== Entry points (no role picker), branding, blank by default"
 HOMEPAGE=$(curl -s $B/)
 check "front page = simple storefront" "$(echo "$HOMEPAGE" | grep -oE 'id="list"|Pick a restaurant|Track your order' | sort -u | tr '\n' ,)" "Pick a restaurant,Track your order,id=\"list\","
-check "front page has no role picker / staff links" "$(echo "$HOMEPAGE" | grep -cE 'href="/(admin|d|r|driver|restaurant)(\.html)?"|class="door')" "0"
+check "front page: customer ordering first, staff links (owners, drivers, admin) at the bottom" "$(echo "$HOMEPAGE" | grep -cE 'class="door'),$(echo "$HOMEPAGE" | grep -oE 'id="list"|href="/r"|href="/d"|href="/admin"' | tr '\n' ,)" "0,id=\"list\",href=\"/r\",href=\"/d\",href=\"/admin\","
 check "entry pages: /r and /d code login, /admin needs password" "$(for p in /r /d /admin; do curl -s -o /dev/null -w '%{http_code} ' $B$p; done)$(curl -s -o /dev/null -w '%{http_code}' $AUTH $B/admin)" "200 200 401 200"
 check "old /restaurants.html forwards to /" "$(curl -s $B/restaurants.html | grep -c "url=/")" "1"
 check "Skip the Line branding + tagline + pill" "$(curl -s $B/js/common.js | grep -oE '>Skip the Line<|Festival food delivered to your campsite|Flat \$10 delivery' | sort -u | tr '\n' ,)" ">Skip the Line<,Festival food delivered to your campsite,Flat \$10 delivery,"
@@ -329,11 +329,23 @@ check "admin/driver pages need login" "$(for p in /admin.html /driver.html; do c
 
 echo "== Default password + BASE_URL fallback (second server, nothing set)"
 P2=$((PORT+1)); T2D=$(mktemp -d); mkdir -p "$T2D/events"
-( unset ADMIN_PASSWORD BASE_URL RENDER_EXTERNAL_URL; PORT=$P2 DB_PATH="$T2D/t.db" EVENTS_DIR="$T2D/events" exec node server.js > "$T2D/log" 2>&1 ) & PID2=$!
+( unset ADMIN_PASSWORD BASE_URL RENDER_EXTERNAL_URL SEED_DEMO; PORT=$P2 DB_PATH="$T2D/t.db" EVENTS_DIR="$T2D/events" exec node server.js > "$T2D/log" 2>&1 ) & PID2=$!
 for i in $(seq 1 50); do curl -s "http://localhost:$P2/api/config" >/dev/null && break; sleep 0.1; done
 check "default password change-me works until one is set" "$(curl -s -o /dev/null -w '%{http_code}' $JSON -d '{"password":"change-me"}' http://localhost:$P2/api/admin-login)" "200"
 check "QR address learned from the browser, not localhost" "$(curl -s -u admin:change-me -H 'Host: skip-test.example.com' http://localhost:$P2/api/admin/settings | j 'o.base_url+" | "+o.base_url_source')" "http://skip-test.example.com | from your browser address"
 check "restaurant QR links use it" "$(curl -s -u admin:change-me http://localhost:$P2/api/admin/events/this-weekend/slots | j 'o[0].login_url.split("/r?")[0]')" "http://skip-test.example.com"
+echo "== Demo seed (SEED_DEMO default on): empty starter slots get sample menus, open now"
+check "both demo restaurants listed with items + an open window" "$(curl -s http://localhost:$P2/api/restaurants | j 'o.restaurants.map(r=>r.name+":"+r.listed+":"+r.item_count+":"+r.open+":"+r.closed_hours).join()')" "Demo Grill:true:4:true:false,Demo Tacos:true:4:true:false"
+check "demo menu loads for the menu page" "$(curl -s http://localhost:$P2/api/restaurants/restaurant-1 | j 'o.menu.map(m=>m.name+" "+m.price).join("|")')" "Smash Burger 12|Chicken Sandwich 11|Fries 5|Lemonade 4"
+check "home page: Restaurant owners / Drivers / Admin buttons" "$(curl -s http://localhost:$P2/ | grep -oE 'href="/r">🍳 Restaurant owners|href="/d">🚚 Drivers|href="/admin">🔑 Admin' | wc -l | tr -d ' ')" "3"
+check "Home link on staff pages" "$(for f in d admin-login driver r restaurant admin; do grep -cE 'href="/">‹ (Home|Back to customer view)' public/$f.html; done | tr '\n' ,)" "1,1,1,1,1,1,"
+check "seed never overwrites a renamed restaurant or one with items" "$(node -e "
+process.env.SEED_DEMO='1';process.env.DB_PATH='$T2D/t.db';process.env.EVENTS_DIR='$T2D/events';
+const ev=require('./src/events');const s=require('./src/demoSeed');const e=ev.getActiveEvent();
+ev.updateRestaurant(e.id,'restaurant-1',{name:'My Real Grill',menu:[]});
+ev.updateRestaurant(e.id,'restaurant-2',{name:'Restaurant 2',menu:ev.normaliseMenu([{name:'Pie',price:3}])});
+console.log(JSON.stringify(s.run())+','+ev.getActiveEvent().restaurants.map(r=>r.name+':'+r.menu.length).join());
+process.env.SEED_DEMO='0';ev.updateRestaurant(e.id,'restaurant-1',{name:'Restaurant 1',menu:[]});console.log('off:'+JSON.stringify(s.run()));" 2>/dev/null | tr '\n' ' ')" "[],My Real Grill:0,Restaurant 2:1 off:[]"
 kill $PID2 2>/dev/null; wait $PID2 2>/dev/null || true; rm -rf "$T2D"; mkdir -p "$T2D/events"
 ( unset ADMIN_PASSWORD BASE_URL; PORT=$P2 DB_PATH="$T2D/t.db" EVENTS_DIR="$T2D/events" RENDER_EXTERNAL_URL=https://skip-render-test.onrender.com exec node server.js > /dev/null 2>&1 ) & PID2=$!
 for i in $(seq 1 50); do curl -s "http://localhost:$P2/api/config" >/dev/null && break; sleep 0.1; done

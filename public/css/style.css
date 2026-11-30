@@ -450,3 +450,9 @@ table.plain td.nm { white-space: nowrap; max-width: 110px; overflow: hidden; tex
 #k-orders table.plain td { font-size: .95rem; }
 #k-orders table.plain td.n { font-size: 1.05rem; }
 #k-orders table.plain td.nm { max-width: 84px; }
+
+/* Staff doors at the bottom of the home page */
+.staff { margin: 34px 0 10px; padding-top: 18px; border-top: 1px solid #262626; }
+.staff h2 { font-size: 1.5rem; margin: 0 0 12px; }
+.staff-btns { display: grid; gap: 10px; }
+.staff-btns .btn { padding: 16px; font-size: 1.1rem; min-height: 54px; }
