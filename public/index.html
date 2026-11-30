@@ -36,9 +36,8 @@
       const html = data.restaurants.map((r) => {
         const inner = `<div class="logo-dot">${esc(initials(r))}</div>
           <div class="info"><div class="name">${esc(r.name)}</div>${r.tagline ? `<div class="sub">${esc(r.tagline)}</div>` : ''}${status(r)}</div>`;
-        return r.listed
-          ? `<a class="store" href="/menu.html?r=${encodeURIComponent(r.id)}">${inner}<span class="chev">›</span></a>`
-          : `<div class="store off">${inner}</div>`;
+        // Every card is a link, even before the restaurant adds its menu (that page says "Menu coming soon").
+        return `<a class="store ${r.listed ? '' : 'soon'}" href="/menu.html?r=${encodeURIComponent(r.id)}">${inner}<span class="chev">›</span></a>`;
       }).join('');
       document.getElementById('list').innerHTML = html || '<div class="card center"><h3>Coming soon</h3><p class="muted">Restaurants haven\'t been added yet. Check back soon!</p></div>';
     }).catch((e) => { document.getElementById('list').innerHTML = `<p class="error">${esc(e.message)}</p>`; });

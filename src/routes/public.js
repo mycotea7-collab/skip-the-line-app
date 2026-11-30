@@ -85,7 +85,9 @@ router.get('/restaurants', (req, res) => {
 router.get('/restaurants/:id', (req, res) => {
   const ev = events.getActiveEvent();
   const r = ev && ev.restaurants.find((x) => x.id === req.params.id);
-  if (!r || !events.isListed(r)) return res.status(404).json({ error: "That restaurant is not part of this weekend's line-up." });
+  // Named restaurants open even before they add items (the page says "Menu coming soon"),
+  // so tapping a card on the front page always does something. Ordering still needs items.
+  if (!r || !(r.name && r.name.trim())) return res.status(404).json({ error: "That restaurant is not part of this weekend's line-up." });
   res.json({ eventId: ev.id, ...publicRestaurant(ev.id, r), menu: r.menu, event_location: ev.location || null });
 });
 

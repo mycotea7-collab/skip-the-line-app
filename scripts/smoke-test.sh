@@ -268,6 +268,7 @@ check "vendor portal has Orders, Sales and Menu & hours panes" "$(curl -s "$B/re
 echo "== Rename a restaurant (e.g. Restaurant 2 -> its real name)"
 check "restaurant renames itself" "$(curl -s -X PUT -H "X-Restaurant-Token: $TOKEN2" $JSON -d '{"name":"  TEST Renamed  ","tagline":"tacos"}' $B/api/restaurant/restaurant-2/profile | j 'o.name+","+o.tagline')" "TEST Renamed,tacos"
 check "front page shows the new name (menu coming soon)" "$(curl -s $B/api/restaurants | j 'const r=o.restaurants.find(x=>x.id==="restaurant-2"); r.name+","+r.listed')" "TEST Renamed,false"
+check "restaurant card opens before it has a menu (no dead buttons)" "$(curl -s -o /dev/null -w '%{http_code}' $B/api/restaurants/restaurant-2),$(curl -s $B/api/restaurants/restaurant-2 | j 'o.listed+","+o.menu.length+","+o.open'),$(grep -c 'class="store off"' public/index.html),$(grep -c 'Menu coming soon' public/menu.html)" "200,false,0,false,0,1"
 check "empty name refused" "$(curl -s -X PUT -H "X-Restaurant-Token: $TOKEN2" $JSON -d '{"name":" "}' $B/api/restaurant/restaurant-2/profile)" "Type your restaurant name"
 check "token can't rename another restaurant" "$(curl -s -o /dev/null -w '%{http_code}' -X PUT -H "X-Restaurant-Token: $TOKEN2" $JSON -d '{"name":"x"}' $B/api/restaurant/restaurant-1/profile)" "403"
 

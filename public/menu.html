@@ -45,7 +45,7 @@
           <div class="pr">${money(Math.round(m.price * 100))}</div>${ctl}</div>`;
       };
       document.getElementById('menu').innerHTML = cats.map((c) => (cats.length > 1 ? `<div class="cat">${esc(c)}</div>` : '')
-        + restaurant.menu.filter((m) => (m.category || 'Menu') === c).map(row).join('')).join('') || '<p class="muted">No items yet.</p>';
+        + restaurant.menu.filter((m) => (m.category || 'Menu') === c).map(row).join('')).join('') || '<p class="muted">No items yet. <a href="/">See the other restaurants</a></p>';
       const count = Object.values(cart.items).reduce((a, b) => a + b, 0);
       const sub = restaurant.menu.reduce((s, m) => s + Math.round(m.price * 100) * (cart.items[m.id] || 0), 0);
       document.getElementById('cart-bar').hidden = !(count && restaurant.open);
@@ -70,7 +70,9 @@
       document.getElementById('name').textContent = r.name;
       document.getElementById('tagline').textContent = r.tagline || '';
       renderTimeStrip('ts', r.open ? r.window : null);
-      document.getElementById('window').innerHTML = r.open
+      document.getElementById('window').innerHTML = !r.listed
+        ? '<span class="error">Menu coming soon.</span> This restaurant hasn\'t added its items yet - check back soon.'
+        : r.open
         ? esc(windowSentence(r.window))
         : r.paused ? '<span class="error">Sold out for now - not taking orders.</span>'
         : r.closed_hours ? `<span class="error">Closed right now.</span> Open ${esc(r.hours.label)}.`
