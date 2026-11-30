@@ -1,8 +1,15 @@
 # SKIP THE LINE.
 **Festival Food Delivered to Your Campsite · FLAT $10 DELIVERY**
 
-The customer QR code opens food ordering directly. Restaurants and drivers use their
-own QR code or login code. You run everything from `/admin`.
+The customer QR code opens a **simple storefront**: pick one of two restaurants, tap
+items to add them to the cart, then checkout (tip → share location → pay) and a
+**Track your order** page with a live map and ETA. Each restaurant has a Square-style
+menu editor (type the item, type the price, tap Add). You run everything from `/admin`.
+
+On first start the app creates one weekend with two placeholder restaurants,
+**"Restaurant 1"** and **"Restaurant 2"** (empty menus). Rename them from each
+restaurant's page (or the admin hub). Until a restaurant has at least one item its card
+says "Menu coming soon".
 
 A complete festival food-delivery web app: Node.js + Express + SQLite, with plain
 HTML/CSS/JS pages and no build step. Black & gold "Penthouse and Shanty" look.
@@ -12,20 +19,25 @@ Everyone goes straight to their own part of the site, by QR code or a short code
 
 | Who | Address | How they get in | Lands on |
 |---|---|---|---|
-| Customers | `/` | the **customer QR code** on festival signs | ordering: restaurants → menu → checkout → share location → live map |
-| Restaurants | `/r` | their own QR code (`/r?token=…`) **or** type their code (e.g. `R4M9XT`) | their dashboard (menu setup first while the menu is empty) |
+| Customers | `/` | the **customer QR code** on festival signs | storefront: 2 restaurants → menu → cart → tip → location → pay → track |
+| Restaurants | `/r` | their own QR code (`/r?token=…`) **or** type their code (e.g. `R4M9XT`) | their page, opening on the **menu editor** (Orders on the second tab) |
 | Drivers | `/d` | their own QR code (`/d?token=…`) **or** type their code (e.g. `D7K2QP`) | their map with their stops in delivery order |
-| You (admin) | `/admin` | `ADMIN_PASSWORD` (not linked anywhere public) | the hub with everything |
+| You (admin) | `/admin` | a normal sign-in page (`/admin/login`) with `ADMIN_PASSWORD` - default `change-me` until you set one | the hub with everything |
 
 The admin hub prints all the QR codes: the customer sign, one per restaurant and one per
 driver, each showing its login code. "New link" / "New code" turns an old one off.
 Wrong codes are rate-limited (10 tries per 10 minutes per phone).
 
 ### What each person sees
-- **Customer:** order → checkout → share location (GPS or pin) → live map with the
-  driver, their stop # and ETA.
-- **Restaurant dashboard:**
-  - add and edit items and prices;
+- **Customer:** pick a restaurant → tap "Add" on items → cart bar → checkout
+  (Cart → Tip → Location → Pay) → **Track your order** (live map with the driver,
+  stop # and ETA). Menu, checkout and tracking pages all show a big **time strip**:
+  **Now** (live clock) · **Cooking starts** (window close time) · **Driver pickup**,
+  each with a live countdown.
+- **Restaurant page:**
+  - **Menu tab (opens first):** "Add an item" (name + price + big Add button); each item
+    has a Sold out switch, Edit and Delete; every change saves right away; rename
+    yourself under "Your name on the front page";
   - mark single items **sold out**;
   - **"Stop taking orders"** to cap off all sales, which customers see as "Sold out for now";
   - every incoming order listed as its own ticket, **plus** a prep summary (item × total
@@ -97,34 +109,74 @@ You need Node 20 or newer.
 Event files live in `data/events/<id>.json` (`_template.json` is a blank example).
 
 ## Customer flow
-Customer QR → `/` (restaurants taking orders, each with the window an order would join) → menu → checkout:
-**Cart → Location → Tip & Pay → Confirm** → live status page.
-- **Location (step 2, required):** a big "Use my GPS location" button (shows accuracy),
+Customer QR → `/` (two big restaurant cards) → menu (tap **Add**, then − / +; sticky
+**View cart** bar with item count and total) → checkout:
+**1 Cart → 2 Tip → 3 Location → 4 Pay** → **Track your order**.
+- **Cart (step 1):** change amounts or remove items; subtotal + flat $10 delivery.
+- **Time strip** on the menu, every checkout step and the tracking page:
+  Now (live clock) · Cooking starts (when the window closes) · Driver pickup (about
+  30 min later), each counting down live.
+- **Location (step 3, required):** a big "Share my location" button (GPS, shows accuracy),
   or tap/drag a pin on the map, plus campsite/site number and an optional note. The
   order can't be placed without it, and the server re-checks it (valid lat/lng, not
   0,0, inside the event radius). A street address is optional; the ZIP check is off
   unless `ZONE_CHECK=on`.
-- **Tip (optional):** No tip (default) / $2 / $5 / $10 / custom. One tip, split
+- **Tip (step 2, optional):** No tip (default) / $2 / $5 / $10 / custom. One tip, split
   **70% driver / 30% restaurant** (`TIP_DRIVER_PERCENT`). The tip shows as its own
   line and is included in the Stripe total.
 - **Which window:** the cart step and the review both say which 1-hour window the
   order joins and when pickup is (the next one if the current window has closed).
-- **Texts:** opt-in checkbox, on by default.
-- **Status page:** live map (you, the restaurant, your driver once picked up), stop #
-  and ETA (the same numbers as the texts), and "Update my location" until pickup.
+- **Texts:** opt-in checkbox for ETA updates, on by default.
+- **Pay (step 4):** name, **phone (required)**, text updates, totals, Place order.
+- **4-digit delivery code:** every order gets one (unique among open orders). Right after
+  the order is placed the customer is texted: "Skip the Line: your order code is 1234.
+  Give it to your driver. Track: <link>". This text always goes out (it is the order
+  confirmation), even when ETA updates are unticked; dry-run without Twilio keys. The
+  code is also shown big on the tracking page.
+- **Track your order** (`order.html`, opens right after paying): time strip, ETA, the
+  delivery code, a status list (**Order received → Preparing → Picked up → On the way →
+  Delivered**), live map (you, the restaurant, your driver once picked up), stop # and
+  ETA (the same numbers as the texts), and "Update my location" until pickup.
+- **Already ordered? Track your order** (`/order-lookup.html`, linked from the front
+  page): type the 4-digit code + the phone number used. No match: "No order found with
+  that code." (Orders from the last 3 days; 15 wrong tries per 10 min per device/IP.)
 
-## Restaurant dashboard layout
-One card per 1-hour time slot, newest first. Each card shows:
-- the time range and status (Upcoming / Open / Cooking / Ready / Picked up / Delivered);
-- a live countdown: "window closes in…", then the 30-min "pickup in…" timer;
-- the order count, food revenue and kitchen tips;
-- an aggregated **prep list** (item × total quantity);
-- every order listed as its own ticket (with cancel);
-- the "Close window now" and "Batch ready" buttons.
+## Driver page
+- **Earned today** (and how many delivered) and **This run** at the top. Payout per order =
+  the full $10 delivery fee + the driver's 70% tip share, shown on each stop.
+- **Today's run:** pick one restaurant for the run (or "Any restaurant"). New batches from
+  other restaurants aren't given to you; stops you haven't picked up yet from other
+  restaurants are handed back.
+- Stops are listed closest-first (same route and ETAs as before), each with one big
+  button that steps through **Accept → Picked up → On the way → Delivered**. Picked up
+  unlocks when the kitchen taps Batch ready (or the pickup time has passed).
+  **Delivered** needs the customer's 4-digit code; a wrong code is refused.
+- **Navigate in Google Maps** on every stop (opens google.com/maps/dir to the pin).
+- The map with numbered pins and your live location is below the stops.
 
-At the top is **Stop taking orders / Resume** (cap off sales). At the bottom is **Menu &
-prices**: edit names, prices and categories, tick "Sold out" per item, add or delete
-items, then Save.
+## Restaurant page layout
+Four tabs: **Menu | Orders | Totals | Sales** (`?tab=orders|totals|sales` opens one directly).
+- **Menu** (opens first) is the Square-style editor described above.
+- **Orders** is a plain black-on-white sheet for one hour (chips switch hours): the
+  current time (live), the window, the batch **due (pickup) time** with a countdown, then
+  **one row per order** (order #, placed time, name, campsite) with **a column per item**,
+  and a **TOTAL TO MAKE** row. Below: Close window now / Batch ready, and Cancel order.
+  Under the sheet: **Stop taking orders / Resume**, **Open order window**, and
+  **Orders per hour (limit)** - default 20 (`HOURLY_ORDER_CAP`), editable per restaurant.
+  When an hour is full, new orders go into the next hour's window automatically.
+- **Totals** shows the same hour as big counts per item ("Smash Burger 14").
+- **Sales** shows items sold and dollars per day (food sales; delivery fees excluded;
+  the restaurant's tip share shown separately).
+
+The AI menu assistant (paste a whole menu) is linked from the Menu tab.
+
+## Owed to each restaurant (admin)
+The hub has an **Owed to restaurants** tile: per restaurant, orders, food sales, owed and
+the tip share (shown separately), for the whole weekend or one day. Restaurants get
+**100% of food sales**; the $10 delivery fees and tips are not included. An owner cut can
+be set with `OWNER_CUT_PERCENT` (default 0 - flagged on screen as an assumption to
+confirm). The admin orders list also shows each order's delivery code
+(for a customer who lost theirs).
 
 ## ETAs and text messages
 - **On pickup:** the route is re-planned from the restaurant (nearest-neighbour + 2-opt;
@@ -146,8 +198,8 @@ items, then Save.
 | Var | Default | Meaning |
 |---|---|---|
 | `PORT` | 3000 | web port |
-| `BASE_URL` | http://localhost:3000 | public address used in QR codes and texts |
-| `ADMIN_PASSWORD` | change-me | admin login at /admin (**change it**) |
+| `BASE_URL` | (auto) | public address used in QR codes and texts. If unset the app uses Render's own `RENDER_EXTERNAL_URL`, then the address you sign in to `/admin` with, then localhost |
+| `ADMIN_PASSWORD` | change-me | owner sign-in at /admin/login (**change it**). The key is matched ignoring upper/lower case and spaces are trimmed |
 | `DELIVERY_FEE` | 10.00 | flat fee per order |
 | `TAX_RATE` | 0 | on food only, e.g. 0.0825 |
 | `TIP_DRIVER_PERCENT` | 70 | driver share of the tip; the rest goes to the restaurant |
@@ -155,6 +207,8 @@ items, then Save.
 | `ZONE_CHECK` / `DELIVERY_ZIPS` | off / placeholders | optional ZIP check for street addresses |
 | `ORDER_WINDOW_MINUTES` / `PREP_MINUTES` | 60 / 30 | batch timing |
 | `MAX_STOPS_PER_DRIVER` | 6 | stops per driver per batch |
+| `HOURLY_ORDER_CAP` | 20 | default orders per hour per restaurant (each restaurant can change its own) |
+| `OWNER_CUT_PERCENT` | 0 | owner's cut of food sales in the "Owed to each restaurant" view |
 | `DRIVER_SPEED_KMH` / `STOP_MINUTES` | 15 / 3 | ETA assumptions |
 | `ETA_CHANGE_MINUTES` / `CLOSE_ALERT_METERS` / `CLOSE_ALERT_MINUTES` | 3 / 400 / 5 | text rules |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | empty | card payments; empty = pay on delivery |
@@ -166,7 +220,9 @@ items, then Save.
 Never commit `.env`. Keys only go in `.env` or your host's dashboard.
 
 **Theme:** every colour is a CSS variable at the top of `public/css/style.css`
-(`--bg #0b0b0b`, `--card #1a1a1a`, `--gold #d4af37`…). Headings use the Rye font.
+(`--bg #0b0b0b`, `--card #1a1a1a`, `--gold #d4af37`…). Clean mobile-first look: black
+background, gold type, bold "Skip the line" heading, flat "$10 delivery" badge, system
+sans-serif font. Kitchen screens (Orders / Totals / Sales) are plain black-on-white.
 
 ## Files
 ```
@@ -176,7 +232,7 @@ render.yaml            one-click Render deploy (with persistent disk)
 data/events/           one JSON file per weekend (_template.json = blank)
 src/config.js          settings from .env
 src/db.js              SQLite tables
-src/events.js          weekend line-ups (blank slots, validation)
+src/events.js          weekend line-ups (starter Restaurant 1 + 2, blank slots, validation)
 src/tokens.js          QR tokens + short login codes (restaurants R..., drivers D...)
 src/batches.js         1-hour windows (late orders -> next hour) -> cooking -> ready -> out -> done
 src/dispatch.js        split a batch across drivers, plan routes
@@ -190,11 +246,12 @@ src/geo.js             distance + location validation
 src/zones.js           optional ZIP check
 src/orders.js          order statuses + history
 src/payments.js        Stripe Checkout
-src/auth.js            admin password / restaurant token
+src/auth.js            admin sign-in page + cookie (Basic auth for scripts), restaurant/driver tokens
 src/routes/            public, setup, restaurant, driver, admin APIs
-public/                index (= customer ordering), menu, checkout, order, order-lookup,
-                       r (restaurant code), d (driver code), setup, restaurant, driver,
-                       admin (hub), restaurants (old link -> /), css/, js/common.js
+public/                index (= storefront), menu, checkout, order (= Track your order),
+                       order-lookup, r (restaurant code), d (driver code), setup,
+                       restaurant (menu editor + orders), driver, admin (hub),
+                       admin-login, restaurants (old link -> /), css/, js/common.js
 src/routes/login.js    short-code login for /r and /d (rate-limited)
 github-pages/index.html optional static landing page for GitHub Pages
 scripts/smoke-test.sh  end-to-end test
@@ -222,11 +279,11 @@ stores the code.
    install`, `npm start`, and a 1 GB **persistent disk** at `/var/data`.
 3. When asked, fill in:
    - `ADMIN_PASSWORD` (pick a strong one);
-   - `BASE_URL`, your Render address, e.g. `https://skip-the-line.onrender.com` (set it
-     after the first deploy if you don't know it yet, then redeploy);
+   - `BASE_URL` is optional on Render: the app picks up its `.onrender.com` address by
+     itself (set it only for a custom domain);
    - optionally the Stripe, Twilio and OpenAI keys.
 4. Tap **Apply**. In a few minutes the app is live at your `.onrender.com` address.
-5. Open `/admin`, log in (any username + your password), and set up the weekend. Print
+5. Open `/admin`, type your password on the sign-in page, and set up the weekend. Print
    the customer QR sign and the restaurant and driver QR cards from the hub.
 
 **Persistent disk note:** SQLite and the event files must live on the disk
@@ -258,7 +315,10 @@ the live app. The festival QR code can point at either the landing page or strai
 - Re-texts only when the ETA moves ≥ 3 min or the stop # changes. "Close" = 400 m, or
   next stop with ≤ 5 min left. Each sent once.
 - Menu add-ons ("add cheese +1") become separate items in an "Extras" category.
-- Admin uses one password. Restaurants and drivers each get their own QR code and
+- Admin uses one password, entered on a normal sign-in page; staying signed in lasts
+  30 days on that phone (a cookie), and changing `ADMIN_PASSWORD` signs everyone out.
+- First run creates two placeholder restaurants, "Restaurant 1" and "Restaurant 2".
+  More can still be added from the hub; nameless slots stay hidden. Restaurants and drivers each get their own QR code and
   6-character code; anyone holding a code gets in, so treat printed cards like keys.
 - The driver's delivery time window = ETA −5 to +10 minutes.
 - "Stop taking orders" blocks new orders only; orders already placed still get cooked
@@ -277,3 +337,12 @@ the live app. The festival QR code can point at either the landing page or strai
   scheduled `window_starts` time (no schedule = "not open yet"). Opening a window by
   hand brings the pre-orders into it.
 - Up to 6 stops per driver per batch. AI is optional everywhere.
+- Driver payout per order = the full $10 delivery fee + 70% of the tip.
+- The code text is sent even if the customer unticks ETA updates (it's the confirmation).
+- A driver can tap Picked up once the batch is marked ready **or** the pickup time has
+  passed, so nobody is stuck if the kitchen forgets the button.
+- The hourly cap counts every order that isn't cancelled, including card checkouts not
+  yet paid.
+- Owner cut is 0% until you set `OWNER_CUT_PERCENT`.
+- Track-by-code looks at orders from the last 3 days.
+- Driver "Today's run" = "Any restaurant" unless the driver picks one.

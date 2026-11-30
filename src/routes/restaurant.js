@@ -9,6 +9,8 @@
  *   POST /api/restaurant/:rid/orders/:oid/cancel cancel one order (before pickup)
  *   PUT  /api/restaurant/:rid/menu               { menu }   add / edit items + prices, sold-out per item
  *   POST /api/restaurant/:rid/sales              { paused } "Stop taking orders" (cap off sales) / resume
+ *   PUT  /api/restaurant/:rid/profile            { name, tagline, hourly_cap }  rename / orders-per-hour limit
+ *   GET  /api/restaurant/:rid/sales              items sold + dollars per day (to square up with the owner)
  */
 const express = require('express');
 const config = require('../config');
@@ -69,7 +71,7 @@ router.get('/:rid/dashboard', (req, res) => {
       orders: list.map((o) => ({
         id: o.id, status: o.status, items: o.items, notes: o.notes, customer_name: o.customer_name,
         campsite: o.campsite, subtotal_cents: o.subtotal_cents, tip_restaurant_cents: o.tip_restaurant_cents,
-        driver_name: o.driver_name, created_at: o.created_at,
+        driver_name: o.driver_name, created_at: o.created_at, stage: orders.stage(o),
       })),
     };
   });
@@ -78,7 +80,7 @@ router.get('/:rid/dashboard', (req, res) => {
     .get(s.eventId, s.rid);
   res.json({
     event_id: s.eventId,
-    restaurant: { id: s.r.id, name: s.r.name, logo_text: s.r.logo_text || '', listed: events.isListed(s.r), paused: Boolean(s.r.paused), menu: s.r.menu },
+    restaurant: { id: s.r.id, name: s.r.name, tagline: s.r.tagline || '', hourly_cap: batches.hourlyCap(s.r), logo_text: s.r.logo_text || '', listed: events.isListed(s.r), paused: Boolean(s.r.paused), menu: s.r.menu },
     window_minutes: config.orderWindowMinutes,
     prep_minutes: config.prepMinutes,
     tip_restaurant_percent: 100 - config.tipDriverPercent,
@@ -137,6 +139,66 @@ router.put('/:rid/menu', (req, res) => {
   } catch (e) {
     res.status(e.status || 400).json({ error: e.errors ? e.errors.join(' ') : e.message });
   }
+});
+
+/**
+ * SALES: a running count through the day so the restaurant can square up with the
+ * owner. One row per day (server local date): orders, every item x qty sold, food
+ * sales $, and the restaurant's tip share (shown separately). Cancelled and unpaid
+ * card checkouts are left out.
+ */
+router.get('/:rid/sales', (req, res) => {
+  const s = scope(req, res);
+  if (!s) return;
+  res.json(salesByDay(s.eventId, s.rid));
+});
+
+function salesByDay(eventId, rid) {
+  const rows = db
+    .prepare("SELECT items_json, subtotal_cents, tip_restaurant_cents, created_at FROM orders WHERE event_id = ? AND restaurant_id = ? AND status != 'cancelled' AND payment_status != 'awaiting_payment' ORDER BY id")
+    .all(eventId, rid);
+  const days = {};
+  for (const o of rows) {
+    const d = new Date(String(o.created_at).replace(' ', 'T') + 'Z');
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const day = (days[key] = days[key] || { date: key, orders: 0, food_cents: 0, tip_cents: 0, items: {} });
+    day.orders += 1;
+    day.food_cents += o.subtotal_cents;
+    day.tip_cents += o.tip_restaurant_cents;
+    for (const i of JSON.parse(o.items_json)) {
+      const it = (day.items[i.name] = day.items[i.name] || { name: i.name, qty: 0, cents: 0 });
+      it.qty += i.qty;
+      it.cents += i.line_total_cents;
+    }
+  }
+  const list = Object.values(days).sort((a, b) => (a.date < b.date ? 1 : -1))
+    .map((d) => ({ ...d, items: Object.values(d.items).sort((a, b) => b.qty - a.qty) }));
+  return {
+    days: list,
+    total: { orders: list.reduce((n, d) => n + d.orders, 0), food_cents: list.reduce((n, d) => n + d.food_cents, 0), tip_cents: list.reduce((n, d) => n + d.tip_cents, 0) },
+  };
+}
+router.salesByDay = salesByDay;
+
+/** Rename the restaurant / change its one-line description. */
+router.put('/:rid/profile', (req, res) => {
+  const s = scope(req, res);
+  if (!s) return;
+  const fields = {};
+  if (req.body && req.body.name !== undefined) {
+    const name = String(req.body.name || '').trim().slice(0, 60);
+    if (!name) return res.status(400).json({ error: 'Type your restaurant name.' });
+    fields.name = name;
+  }
+  if (req.body && req.body.hourly_cap !== undefined) {
+    const cap = Number(req.body.hourly_cap);
+    if (!(Number.isInteger(cap) && cap >= 1 && cap <= 500)) return res.status(400).json({ error: 'Orders per hour must be a whole number from 1 to 500.' });
+    fields.hourly_cap = cap;
+  }
+  if (!Object.keys(fields).length && (!req.body || req.body.tagline === undefined)) return res.status(400).json({ error: 'Type your restaurant name.' });
+  if (req.body.tagline !== undefined) fields.tagline = String(req.body.tagline || '').trim().slice(0, 100);
+  const saved = events.updateRestaurant(s.eventId, s.rid, fields);
+  res.json({ name: saved.name, tagline: saved.tagline || '', hourly_cap: batches.hourlyCap(saved), listed: events.isListed(saved) });
 });
 
 /**

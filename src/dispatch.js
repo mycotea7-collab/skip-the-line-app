@@ -22,8 +22,11 @@ const routing = require('./routing');
 
 const ACTIVE = "('accepted','preparing','out_for_delivery')";
 
-/** On-shift drivers with spare capacity, least busy first. */
-function availableDrivers() {
+/**
+ * On-shift drivers with spare capacity, least busy first. With a restaurant id,
+ * only drivers whose "Today's run" is that restaurant (or not set) qualify.
+ */
+function availableDrivers(restaurantId = null) {
   return db
     .prepare(
       `SELECT d.*, (SELECT COUNT(*) FROM orders o WHERE o.driver_id = d.id AND o.status IN ${ACTIVE}) AS active_count
@@ -31,7 +34,8 @@ function availableDrivers() {
        ORDER BY active_count ASC, CASE WHEN d.last_assigned_at IS NULL THEN 0 ELSE 1 END, d.last_assigned_at ASC, d.id ASC`
     )
     .all()
-    .filter((d) => d.active_count < config.maxStopsPerDriver);
+    .filter((d) => d.active_count < config.maxStopsPerDriver)
+    .filter((d) => !restaurantId || !d.run_restaurant_id || d.run_restaurant_id === restaurantId);
 }
 
 /** Pickup point for a batch: restaurant pin if set, else the driver's GPS (when
@@ -68,7 +72,7 @@ async function dispatchBatch(batchId) {
   const waiting = db.prepare("SELECT * FROM orders WHERE batch_id = ? AND driver_id IS NULL AND status IN ('accepted','preparing')").all(batchId);
   if (!waiting.length) return 0;
 
-  const drivers = availableDrivers();
+  const drivers = availableDrivers(batch.restaurant_id);
   if (!drivers.length) return 0;
   const k = Math.min(drivers.length, Math.ceil(waiting.length / config.maxStopsPerDriver));
   const start = startPoint(batch, waiting);

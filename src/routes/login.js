@@ -20,8 +20,9 @@ const MAX_FAILS = 10;
 function restaurantLanding(eventId, restaurantId, token) {
   const r = events.getRestaurant(eventId, restaurantId);
   const t = encodeURIComponent(token);
-  if (r && events.isListed(r)) return { name: r.name, redirect: `/restaurant.html?r=${encodeURIComponent(restaurantId)}&token=${t}` };
-  return { name: (r && r.name) || '', redirect: `/setup.html?token=${t}` };
+  // Everyone lands on their dashboard, which opens on the simple menu editor
+  // (type item + price, tap Add). The AI setup page is linked from there.
+  return { name: (r && r.name) || '', redirect: `/restaurant.html?r=${encodeURIComponent(restaurantId)}&token=${t}` };
 }
 
 router.post('/', (req, res) => {

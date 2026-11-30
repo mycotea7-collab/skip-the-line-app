@@ -1,46 +1,57 @@
 <!doctype html>
 <!--
-  checkout.html?r=<restaurant-id> - Customers: 4-step checkout
-    1. Cart      - items + flat $10 delivery
-    2. Location  - REQUIRED: "Use my GPS location" (shows accuracy) or drop/drag a pin,
-                   plus campsite / site number and an optional note. Can't continue without it.
-    3. Tip & Pay - optional tip (No tip / $2 / $5 / $10 / custom; split 70% driver / 30% restaurant),
-                   name, phone, text-me-updates opt-in (default on), payment method
-    4. Confirm   - review everything, then Place order
+  checkout.html?r=<restaurant-id> - Customers: 4 big, simple steps
+    1. Cart      - change amounts / remove, subtotal + flat $10 delivery
+    2. Tip       - OPTIONAL: No tip (default) / $2 / $5 / $10 / Custom.
+                   Split 70% to the driver, 30% to the kitchen (TIP_DRIVER_PERCENT).
+    3. Location  - REQUIRED: "Share my location" (GPS, shows accuracy) or tap/drag a pin,
+                   plus campsite / site number and an optional note.
+    4. Pay       - name, phone, text updates (on by default), totals, Place order
+  Then -> "Track your order" (order.html: live map + ETA + time strip).
+  Time strip on every step: Now · Cooking starts · Driver pickup (live countdowns).
   All totals come from the server (/api/quote); the server re-validates the location.
 -->
 <html lang="en">
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Checkout | SKIP THE LINE.</title>
-  <!-- Heading font: 'Rye' (hand-lettered, rustic). Falls back to Georgia/serif if offline. -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
   <header class="brand" id="brand" data-back="/" data-back-label="Menu"></header>
   <main>
-    <h1>Checkout</h1>
-    <div class="stepper" id="stepper"><span>1 Cart</span><span>2 Location</span><span>3 Tip &amp; Pay</span><span>4 Confirm</span></div>
+    <div class="stepper" id="stepper"><span>1 Cart</span><span>2 Tip</span><span>3 Location</span><span>4 Pay</span></div>
+    <div class="time-strip" id="ts" hidden></div>
     <p class="error" id="cancelled" hidden>Payment was cancelled. Your cart is still here.</p>
 
     <!-- STEP 1: CART -->
     <section class="card step" data-step="1">
-      <h3 id="rname" style="margin-top:0"></h3>
-      <div id="lines"></div>
+      <h2>Your cart</h2>
+      <div class="muted" id="rname"></div>
+      <div class="items" id="lines"></div>
       <table class="totals"><tr><td>Subtotal</td><td id="c-sub"></td></tr><tr><td>Delivery (flat)</td><td id="c-fee"></td></tr></table>
       <p class="muted" id="window-note"></p>
-      <button class="block" data-next>Next: share your location</button>
+      <button class="block big-btn" data-next>Next: tip</button>
+      <a class="btn secondary block" id="more" href="#">Add more items</a>
     </section>
 
-    <!-- STEP 2: LOCATION (required) -->
+    <!-- STEP 2: TIP (optional) -->
     <section class="card step" data-step="2" hidden>
-      <h3 style="margin-top:0">Where should we bring it?</h3>
-      <p class="muted">Campsites don't have street addresses, so your driver navigates to your pin. Required.</p>
-      <button class="block gps-btn" id="gps" type="button">📍 Use my GPS location</button>
+      <h2>Add a tip?</h2>
+      <p class="muted">Optional - and all of it goes to your driver and the kitchen.</p>
+      <div class="tips" id="tips"></div>
+      <div id="custom-wrap" hidden><label>Custom tip ($)<input id="custom-tip" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" /></label></div>
+      <p class="center" id="tip-note"></p>
+      <div class="row"><button class="secondary" data-back>Back</button><button data-next class="big-btn">Next: location</button></div>
+    </section>
+
+    <!-- STEP 3: LOCATION (required) -->
+    <section class="card step" data-step="3" hidden>
+      <h2>Share your location</h2>
+      <p class="muted">Campsites don't have street addresses, so your driver comes to your pin.</p>
+      <button class="block gps-btn" id="gps" type="button">📍 Share my location</button>
       <p id="gps-status" class="muted center"></p>
-      <p class="muted center">...or tap the map to drop a pin, and drag it to your exact spot.</p>
+      <p class="muted center">...or tap the map to drop a pin, then drag it to your exact spot.</p>
       <div class="map" id="map"></div>
       <label>Campsite / site number<input id="campsite" placeholder="e.g. B-42" autocomplete="off" /></label>
       <label>Location note (optional)<input id="location_note" placeholder="e.g. Blue tent by the water station" /></label>
@@ -49,30 +60,18 @@
         <div class="row"><label>City<input id="city" autocomplete="address-level2" /></label><label>ZIP<input id="zip" inputmode="numeric" autocomplete="postal-code" /></label></div>
       </details>
       <p class="error" id="loc-err"></p>
-      <div class="row"><button class="secondary" data-back>Back</button><button id="loc-next" data-next disabled>Next: tip &amp; pay</button></div>
+      <div class="row"><button class="secondary" data-back>Back</button><button id="loc-next" data-next class="big-btn" disabled>Next: pay</button></div>
     </section>
 
-    <!-- STEP 3: TIP & PAY -->
-    <section class="card step" data-step="3" hidden>
-      <h3 style="margin-top:0">Add a tip? (optional)</h3>
-      <div class="tips" id="tips"></div>
-      <div id="custom-wrap" hidden><label>Custom tip ($)<input id="custom-tip" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" /></label></div>
-      <p class="muted" id="tip-note"></p>
-      <h3>Your details</h3>
-      <label>Name<input id="name" autocomplete="name" /></label>
-      <label>Phone<input id="phone" type="tel" autocomplete="tel" placeholder="(555) 555-5555" /></label>
-      <label style="display:flex;gap:10px;align-items:center;font-weight:normal"><input type="checkbox" id="sms" checked style="width:auto;margin:0" />
-        Text me when my order is on the way, ETA updates and when the driver is close. Reply STOP anytime.</label>
-      <label>Notes for the kitchen / driver (optional)<textarea id="notes" rows="2"></textarea></label>
-      <p class="muted" id="paymode"></p>
-      <p class="error" id="pay-err"></p>
-      <div class="row"><button class="secondary" data-back>Back</button><button data-next id="pay-next">Next: review</button></div>
-    </section>
-
-    <!-- STEP 4: CONFIRM -->
+    <!-- STEP 4: PAY -->
     <section class="card step" data-step="4" hidden>
-      <h3 style="margin-top:0">Review your order</h3>
-      <div id="review"></div>
+      <h2>Pay &amp; place order</h2>
+      <label>Your name<input id="name" autocomplete="name" /></label>
+      <label>Phone (required)<input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(555) 555-5555" required /></label>
+      <p class="muted" style="margin-top:-8px">We text your <b>4-digit delivery code</b> to this number. Give it to your driver.</p>
+      <label class="check"><input type="checkbox" id="sms" checked /> Also text me when it's on the way, ETA updates and when the driver is close. Reply STOP anytime.</label>
+      <label style="margin-top:12px">Notes for the kitchen / driver (optional)<textarea id="notes" rows="2"></textarea></label>
+      <div id="review" class="muted"></div>
       <table class="totals">
         <tr><td>Subtotal</td><td id="t-sub"></td></tr>
         <tr><td>Delivery (flat)</td><td id="t-fee"></td></tr>
@@ -81,28 +80,31 @@
         <tr class="split"><td colspan="2" id="t-split"></td></tr>
         <tr class="grand"><td>Total</td><td id="t-total"></td></tr>
       </table>
+      <p class="muted" id="paymode"></p>
       <p class="error" id="place-err"></p>
-      <div class="row"><button class="secondary" data-back>Back</button><button id="place">Place order</button></div>
+      <div class="row"><button class="secondary" data-back>Back</button><button id="place" class="big-btn">Place order</button></div>
     </section>
   </main>
   <script src="/js/common.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const rid = param('r') || '';
-    let cfg, restaurant, cart, quote, step = 1, tipCents = 0, loc = null, map, marker;
-    $('brand').dataset.back = `/menu.html?r=${encodeURIComponent(rid)}`;
+    let cfg, restaurant, cart, quote, step = 1, tipCents = 0, custom = false, loc = null, map, marker;
+    const menuUrl = `/menu.html?r=${encodeURIComponent(rid)}`;
+    $('brand').dataset.back = menuUrl; $('more').href = menuUrl;
     if (param('cancelled')) $('cancelled').hidden = false;
 
     function show(n) {
       step = n;
       document.querySelectorAll('.step').forEach((s) => { s.hidden = Number(s.dataset.step) !== n; });
       [...$('stepper').children].forEach((s, i) => { s.className = i + 1 === n ? 'on' : i + 1 < n ? 'done' : ''; });
-      if (n === 2) initMap();
+      if (n === 3) initMap();
       if (n === 4) renderReview();
       window.scrollTo(0, 0);
     }
 
     async function requote() {
+      if (!Cart.lines(cart).length) { location.href = menuUrl; return; }
       quote = await api('/api/quote', { method: 'POST', body: { restaurant_id: rid, items: Cart.lines(cart), tip_cents: tipCents } });
       $('c-sub').textContent = $('t-sub').textContent = money(quote.subtotal_cents);
       $('c-fee').textContent = $('t-fee').textContent = money(quote.delivery_fee_cents);
@@ -110,17 +112,46 @@
       $('t-tip').textContent = quote.tip_cents ? money(quote.tip_cents) : 'No tip';
       $('t-split').textContent = quote.tip_cents ? `${money(quote.tip_driver_cents)} to your driver · ${money(quote.tip_restaurant_cents)} to the kitchen` : '';
       $('t-total').textContent = money(quote.total_cents);
-      $('lines').innerHTML = quote.items.map((i) => `<div class="menu-item"><div>${i.qty} × ${esc(i.name)}</div><div class="price">${money(i.line_total_cents)}</div></div>`).join('');
+      $('tip-note').innerHTML = quote.tip_cents
+        ? `<strong>${money(quote.tip_driver_cents)}</strong> to your driver · <strong>${money(quote.tip_restaurant_cents)}</strong> to the kitchen`
+        : `<span class="muted">Tips are split ${cfg.tip_driver_percent}% driver / ${100 - cfg.tip_driver_percent}% kitchen.</span>`;
+      // Cart lines with - / + so the amount can be changed right here.
+      $('lines').innerHTML = quote.items.map((i) => `<div class="item"><div class="nm">${esc(i.name)}<small>${money(i.line_total_cents)}</small></div>
+        <div class="stepper-qty"><button class="secondary" data-q="${esc(i.id)}" data-d="-1" aria-label="One less">−</button><span>${i.qty}</span>
+        <button data-q="${esc(i.id)}" data-d="1" aria-label="One more">+</button></div></div>`).join('');
     }
+    $('lines').onclick = (e) => {
+      const b = e.target.closest('[data-q]');
+      if (!b) return;
+      const id = b.dataset.q;
+      cart.items[id] = Math.max(0, Math.min(99, (cart.items[id] || 0) + Number(b.dataset.d)));
+      if (!cart.items[id]) delete cart.items[id];
+      Cart.save(cart); requote();
+    };
 
-    // ---- Step 2: location ----
+    // ---- Step 2: tip ----
+    function renderTips() {
+      $('tips').innerHTML = cfg.tip_presets_cents.map((c) => `<button type="button" class="${!custom && tipCents === c ? 'on' : ''}" data-tip="${c}">${c ? money(c).replace('.00', '') : 'No tip'}</button>`).join('') +
+        `<button type="button" class="${custom ? 'on' : ''}" data-tip="custom">Custom</button>`;
+      $('custom-wrap').hidden = !custom;
+    }
+    $('tips').onclick = (e) => {
+      const b = e.target.closest('[data-tip]');
+      if (!b) return;
+      custom = b.dataset.tip === 'custom';
+      tipCents = custom ? Math.round((parseFloat($('custom-tip').value) || 0) * 100) : Number(b.dataset.tip);
+      renderTips(); requote();
+    };
+    $('custom-tip').oninput = () => { tipCents = Math.max(0, Math.round((parseFloat($('custom-tip').value) || 0) * 100)); requote(); };
+
+    // ---- Step 3: location ----
     function setLoc(lat, lng, accuracy, source) {
       loc = { lat: +lat.toFixed(6), lng: +lng.toFixed(6), accuracy_m: accuracy ?? null, source };
       $('loc-next').disabled = false;
       $('loc-err').textContent = '';
-      $('gps-status').innerHTML = source === 'gps'
-        ? `<span class="ok-text">✓ Got you (±${accuracy} m).</span> Drag the pin if it's off.`
-        : '<span class="ok-text">✓ Pin dropped.</span> Drag it to fine-tune.';
+      $('gps-status').innerHTML = `<div class="shared-ok">${source === 'gps'
+        ? `<span class="ok-text">✓ Location shared (±${accuracy} m).</span> Drag the pin if it's off.`
+        : '<span class="ok-text">✓ Pin dropped.</span> Drag it to fine-tune.'}</div>`;
       if (map) {
         if (!marker) {
           marker = L.marker([loc.lat, loc.lng], { draggable: true, icon: pinIcon('📍', 'me') }).addTo(map);
@@ -137,7 +168,7 @@
         if (area && area.radius_km) L.circle([area.lat, area.lng], { radius: area.radius_km * 1000, color: '#d4af37', weight: 1, fillOpacity: 0.03 }).addTo(map);
         map.on('click', (e) => setLoc(e.latlng.lat, e.latlng.lng, null, 'pin'));
         if (loc) setLoc(loc.lat, loc.lng, loc.accuracy_m, loc.source);
-      } catch (e) { $('map').innerHTML = `<p class="muted center">${esc(e.message)} Use the GPS button.</p>`; }
+      } catch (e) { $('map').innerHTML = `<p class="muted center">${esc(e.message)} Use the location button.</p>`; }
     }
     $('gps').onclick = async () => {
       $('gps-status').textContent = 'Finding you...';
@@ -145,49 +176,29 @@
       catch (e) { $('gps-status').innerHTML = `<span class="error">${esc(e.message)}</span>`; }
     };
 
-    // ---- Step 3: tips ----
-    function renderTips() {
-      const presets = cfg.tip_presets_cents;
-      $('tips').innerHTML = presets.map((c) => `<button type="button" class="${!custom && tipCents === c ? 'on' : ''}" data-tip="${c}">${c ? money(c).replace('.00', '') : 'No tip'}</button>`).join('') +
-        `<button type="button" class="${custom ? 'on' : ''}" data-tip="custom">Custom</button>`;
-      $('custom-wrap').hidden = !custom;
-      $('tip-note').textContent = `Tips are split ${cfg.tip_driver_percent}% to your driver and ${100 - cfg.tip_driver_percent}% to the kitchen.`;
-    }
-    let custom = false;
-    $('tips').onclick = (e) => {
-      const b = e.target.closest('[data-tip]');
-      if (!b) return;
-      custom = b.dataset.tip === 'custom';
-      tipCents = custom ? Math.round((parseFloat($('custom-tip').value) || 0) * 100) : Number(b.dataset.tip);
-      renderTips(); requote();
-    };
-    $('custom-tip').oninput = () => { tipCents = Math.max(0, Math.round((parseFloat($('custom-tip').value) || 0) * 100)); requote(); };
-
+    // ---- Step 4: pay ----
     function renderReview() {
-      $('review').innerHTML = `<p><strong>${esc(restaurant.name)}</strong></p>${$('lines').innerHTML}
-        <p>📍 ${esc($('campsite').value || 'Pin on map')} ${$('location_note').value ? '· ' + esc($('location_note').value) : ''}<br />
-        <span class="muted">${loc ? `${loc.lat}, ${loc.lng} (${loc.source === 'gps' ? 'GPS ±' + loc.accuracy_m + ' m' : 'map pin'})` : ''}</span></p>
-        <p>${esc($('name').value)} · ${esc($('phone').value)} · texts ${$('sms').checked ? 'on' : 'off'}</p>
-        <p class="muted">${cfg.payment_mode === 'stripe' ? 'You will pay by card on the next screen.' : 'Pay your driver on delivery.'}
-        ${esc(windowSentence(restaurant.window))}</p>`;
+      $('review').innerHTML = `<p><strong style="color:var(--ink)">${esc(restaurant.name)}</strong> · ${quote.items.map((i) => `${i.qty} × ${esc(i.name)}`).join(', ')}<br />
+        📍 ${esc($('campsite').value || 'Pin on map')}${$('location_note').value ? ' · ' + esc($('location_note').value) : ''}
+        ${loc ? `(${loc.source === 'gps' ? 'GPS ±' + loc.accuracy_m + ' m' : 'map pin'})` : ''}</p>
+        <p>${esc(windowSentence(restaurant.window))}</p>`;
     }
 
     // ---- Navigation ----
     document.addEventListener('click', (e) => {
       if (e.target.closest('[data-back]')) show(step - 1);
       if (!e.target.closest('[data-next]')) return;
-      if (step === 2 && !loc) { $('loc-err').textContent = 'Please share your location or drop a pin first.'; return; }
-      if (step === 3) {
-        const digits = $('phone').value.replace(/\D/g, '');
-        if ($('name').value.trim().length < 2) { $('pay-err').textContent = 'Please enter your name.'; return; }
-        if (!(digits.length === 10 || (digits.length === 11 && digits[0] === '1'))) { $('pay-err').textContent = 'Please enter a 10-digit phone number.'; return; }
-        $('pay-err').textContent = '';
-      }
+      if (step === 3 && !loc) { $('loc-err').textContent = 'Please share your location or drop a pin first.'; return; }
       show(step + 1);
     });
 
     $('place').onclick = async () => {
       const btn = $('place');
+      const digits = $('phone').value.replace(/\D/g, '');
+      if ($('name').value.trim().length < 2) { $('place-err').textContent = 'Please enter your name.'; return; }
+      if (!(digits.length === 10 || (digits.length === 11 && digits[0] === '1'))) { $('place-err').textContent = 'Please enter a 10-digit phone number.'; return; }
+      if (!loc) { show(3); $('loc-err').textContent = 'Please share your location or drop a pin first.'; return; }
+      $('place-err').textContent = '';
       try { restaurant = await api(`/api/restaurants/${encodeURIComponent(rid)}`); } catch {}
       btn.disabled = true; btn.textContent = 'Placing...';
       try {
@@ -200,7 +211,7 @@
         } });
         Cart.clear(rid);
         localStorage.setItem('lastOrder', res.status_url);
-        location.href = res.checkout_url || res.status_url;
+        location.href = res.checkout_url || res.status_url; // -> Track your order
       } catch (e) {
         $('place-err').textContent = e.message;
         btn.disabled = false; btn.textContent = 'Place order';
@@ -211,10 +222,11 @@
       try {
         [cfg, restaurant] = await Promise.all([api('/api/config'), api(`/api/restaurants/${encodeURIComponent(rid)}`)]);
         cart = Cart.load(rid, restaurant.eventId);
-        if (!Cart.lines(cart).length) { location.href = `/menu.html?r=${encodeURIComponent(rid)}`; return; }
+        if (!Cart.lines(cart).length) { location.href = menuUrl; return; }
         $('rname').textContent = restaurant.name;
-        $('window-note').innerHTML = restaurant.open ? `<strong class="ok-text">${esc(windowSentence(restaurant.window))}</strong>` : 'This restaurant is not taking orders right now.';
-        $('paymode').textContent = cfg.payment_mode === 'stripe' ? 'Card payment (secure Stripe checkout).' : 'Payment: pay your driver on delivery.';
+        renderTimeStrip('ts', restaurant.open ? restaurant.window : null);
+        $('window-note').innerHTML = restaurant.open ? esc(windowSentence(restaurant.window)) : '<span class="error">This restaurant is not taking orders right now.</span>';
+        $('paymode').textContent = cfg.payment_mode === 'stripe' ? 'You pay by card on the next screen (secure Stripe checkout).' : 'Payment: pay your driver on delivery.';
         renderTips();
         await requote();
         const start = Number(param('step'));

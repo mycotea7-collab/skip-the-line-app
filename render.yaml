@@ -32,7 +32,7 @@ services:
         value: "30"
       - key: ADMIN_PASSWORD      # you type this in the dashboard
         sync: false
-      - key: BASE_URL            # e.g. https://skip-the-line.onrender.com (used in QR codes + texts)
+      - key: BASE_URL            # optional: leave blank, Render's own address is used automatically
         sync: false
       - key: STRIPE_SECRET_KEY
         sync: false

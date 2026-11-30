@@ -45,21 +45,37 @@ function addOrderEvent(orderId, status, note) {
   db.prepare('INSERT INTO order_events (order_id, status, note) VALUES (?, ?, ?)').run(orderId, status, note || null);
 }
 
+/**
+ * A 4-digit handoff code ("1234") the customer gives the driver at the door.
+ * Unique among OPEN orders (not delivered / cancelled), so a code + phone always
+ * finds exactly one live order.
+ */
+function newDeliveryCode() {
+  const taken = new Set(db.prepare("SELECT delivery_code FROM orders WHERE delivery_code IS NOT NULL AND status NOT IN ('delivered','cancelled')").all().map((r) => r.delivery_code));
+  for (let i = 0; i < 200; i++) {
+    const c = String(crypto.randomInt(1000, 10000));
+    if (!taken.has(c)) return c;
+  }
+  for (let n = 1000; n < 10000; n++) if (!taken.has(String(n))) return String(n);
+  throw new Error('No free delivery codes (9,000 open orders).');
+}
+
 /** Insert a new order. `o` has already been validated & priced. Returns the new row. */
 function createOrder(o) {
   const token = crypto.randomBytes(16).toString('hex');
+  const deliveryCode = newDeliveryCode();
   const info = db
     .prepare(
       `INSERT INTO orders (public_token, event_id, restaurant_id, restaurant_name, items_json,
          subtotal_cents, delivery_fee_cents, tax_cents, tip_cents, tip_driver_cents, tip_restaurant_cents, total_cents,
          customer_name, customer_phone, lat, lng, location_accuracy_m, location_source, location_updated_at, batch_id, sms_opt_in, campsite, location_note, address_line1, city, zip, notes,
-         payment_method, payment_status)
+         payment_method, payment_status, delivery_code)
        VALUES (@token, @event_id, @restaurant_id, @restaurant_name, @items_json,
          @subtotal_cents, @delivery_fee_cents, @tax_cents, @tip_cents, @tip_driver_cents, @tip_restaurant_cents, @total_cents,
          @customer_name, @customer_phone, @lat, @lng, @location_accuracy_m, @location_source, @location_updated_at, @batch_id, @sms_opt_in, @campsite, @location_note, @address_line1, @city, @zip, @notes,
-         @payment_method, @payment_status)`
+         @payment_method, @payment_status, @delivery_code)`
     )
-    .run({ ...o, token, items_json: JSON.stringify(o.items) });
+    .run({ ...o, token, delivery_code: deliveryCode, items_json: JSON.stringify(o.items) });
   addOrderEvent(info.lastInsertRowid, 'placed', `Payment: ${o.payment_method}`);
   return getOrder(info.lastInsertRowid);
 }
@@ -81,9 +97,30 @@ function getHistory(id) {
 function setStatus(id, status, note) {
   if (!STATUSES.includes(status)) throw new Error(`Unknown status ${status}`);
   db.prepare("UPDATE orders SET status = ?, updated_at = datetime('now') WHERE id = ?").run(status, id);
+  if (status === 'delivered') db.prepare('UPDATE orders SET delivered_at = ? WHERE id = ?').run(new Date().toISOString(), id);
   addOrderEvent(id, status, note);
   return getOrder(id);
 }
+
+/**
+ * The 5 steps the customer sees: received -> preparing -> picked up -> on the way -> delivered.
+ *   received   placed / accepted (the order window is still collecting orders)
+ *   preparing  the kitchen is cooking the batch
+ *   picked_up  the driver has the food
+ *   on_the_way the driver tapped "On the way" to this customer
+ *   delivered  handed over (driver typed the customer's code)
+ */
+const STAGES = ['received', 'preparing', 'picked_up', 'on_the_way', 'delivered'];
+function stage(order) {
+  if (order.status === 'cancelled') return 'cancelled';
+  if (order.status === 'delivered') return 'delivered';
+  if (order.status === 'out_for_delivery') return order.on_the_way_at ? 'on_the_way' : 'picked_up';
+  if (order.status === 'preparing') return 'preparing';
+  return 'received';
+}
+
+/** Driver payout for one order: the flat delivery fee + the driver's tip share. (ASSUMPTION, README) */
+const driverPayoutCents = (o) => (o.delivery_fee_cents || 0) + (o.tip_driver_cents || 0);
 
 /** What the customer is allowed to see (no internal ids/tokens of others). */
 function publicView(order) {
@@ -95,6 +132,10 @@ function publicView(order) {
   return {
     id: order.id,
     status: order.status,
+    stage: stage(order),
+    delivery_code: order.delivery_code, // shown ONLY to the customer (never in driver views)
+    on_the_way_at: order.on_the_way_at,
+    delivered_at: order.delivered_at,
     ready_for_pickup: order.ready_for_pickup,
     restaurant_id: order.restaurant_id,
     restaurant_name: order.restaurant_name,
@@ -126,6 +167,10 @@ function publicView(order) {
 }
 
 module.exports = {
+  STAGES,
+  stage,
+  driverPayoutCents,
+  newDeliveryCode,
   STATUSES,
   canTransition,
   addOrderEvent,

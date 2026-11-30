@@ -1,54 +1,45 @@
 <!doctype html>
 <!--
-  index.html - FRONT PAGE = CUSTOMER FOOD ORDERING. The festival QR code points here.
-  (There is no "pick your role" page: restaurants use /r, drivers /d, the owner /admin.)
-  Shows this weekend's restaurants that have an OPEN 1-hour order window
-  (from /api/restaurants = the ACTIVE EVENT's file; any number of restaurants,
-  none hardcoded). Empty until the admin loads a weekend.
+  index.html - FRONT PAGE = THE STOREFRONT. The customer QR code points here.
+  Dead simple: SKIP THE LINE header, then one big card per restaurant (two to
+  start: "Restaurant 1" and "Restaurant 2" until they type their real names).
+  Tap a card -> its menu -> add items -> cart bar -> checkout.
+  Restaurants, drivers and the owner have their own addresses (/r, /d, /admin)
+  that are never linked from here.
 -->
 <html lang="en">
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>SKIP THE LINE. | Festival Food Delivered to Your Campsite</title>
-  <!-- Heading font: 'Rye' (hand-lettered, rustic). Falls back to Georgia/serif if offline. -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
   <header class="brand"></header>
   <main>
-    <h1 id="title">Order food</h1>
-    <p class="muted" id="subtitle"></p>
-    <div id="list"></div>
-    <p class="muted"><a href="/order-lookup.html">Already ordered? Track it here.</a></p>
+    <h1 id="title">Pick a restaurant</h1>
+    <p class="lead" id="subtitle">Order food, we bring it to your campsite.</p>
+    <div class="stores" id="list"></div>
+    <p class="muted" style="margin-top:22px"><a href="/order-lookup.html">Already ordered? Track your order</a></p>
   </main>
   <script src="/js/common.js"></script>
   <script>
-    // Only restaurants with an OPEN 1-hour order window can be ordered from.
-    // Others show when their next window opens (if scheduled).
+    const initials = (r) => (r.logo_text || r.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2)).toUpperCase();
+    function status(r) {
+      if (!r.listed) return '<div class="status wait">Menu coming soon</div>';
+      if (r.paused) return '<div class="status wait">Sold out for now</div>';
+      if (!r.open) return `<div class="status wait">${r.next_window ? 'Opens ' + clock(r.next_window) : 'Not taking orders yet'}</div>`;
+      return `<div class="status ok">${r.window.status === 'upcoming' ? 'Pre-order' : 'Ordering now'} · driver pickup ~${clock(r.window.pickup_at)}</div>`;
+    }
     api('/api/restaurants').then((data) => {
-      if (data.event) {
-        document.getElementById('title').textContent = data.event.name ? `Order food · ${data.event.name}` : 'Order food';
-        document.getElementById('subtitle').textContent = data.event.dates || '';
-      }
-      const open = data.restaurants.filter((r) => r.open);
-      const later = data.restaurants.filter((r) => !r.open);
-      const card = (r) => `<a class="card rcard" href="/menu.html?r=${encodeURIComponent(r.id)}">
-          ${r.image ? `<img src="${esc(r.image)}" alt="" />` : ''}
-          <strong>${esc(r.logo_text ? r.logo_text + ' · ' : '')}${esc(r.name)}</strong>
-          <span class="muted">${esc(r.tagline)}</span>
-          <div class="ok-text">${r.window.status === 'upcoming' ? 'Pre-order' : 'Ordering now'}: ${clock(r.window.opens_at)}-${clock(r.window.closes_at)} window · pickup ~${clock(r.window.pickup_at)}</div></a>`;
-      let html = open.map(card).join('');
-      if (!open.length) {
-        html = `<div class="card center"><h3>${data.restaurants.length ? 'No kitchens taking orders right now' : 'Coming soon'}</h3>
-          <p class="muted">${data.restaurants.length ? "Restaurants haven't started taking orders yet. Check back soon!" : "This weekend's restaurants haven't been announced yet. Check back soon!"}</p></div>`;
-      }
-      if (later.length) {
-        html += '<h3>Opening later</h3>' + later.map((r) => `<div class="card rcard closed"><strong>${esc(r.name)}</strong>
-          <span class="muted">${r.paused ? 'Sold out for now' : r.next_window ? 'Next order window: ' + clock(r.next_window) : 'Order window not open yet'}</span></div>`).join('');
-      }
-      document.getElementById('list').innerHTML = html;
+      if (data.event && data.event.name) document.getElementById('subtitle').textContent = `${data.event.name}${data.event.dates ? ' · ' + data.event.dates : ''}`;
+      const html = data.restaurants.map((r) => {
+        const inner = `<div class="logo-dot">${esc(initials(r))}</div>
+          <div class="info"><div class="name">${esc(r.name)}</div>${r.tagline ? `<div class="sub">${esc(r.tagline)}</div>` : ''}${status(r)}</div>`;
+        return r.listed
+          ? `<a class="store" href="/menu.html?r=${encodeURIComponent(r.id)}">${inner}<span class="chev">›</span></a>`
+          : `<div class="store off">${inner}</div>`;
+      }).join('');
+      document.getElementById('list').innerHTML = html || '<div class="card center"><h3>Coming soon</h3><p class="muted">Restaurants haven\'t been added yet. Check back soon!</p></div>';
     }).catch((e) => { document.getElementById('list').innerHTML = `<p class="error">${esc(e.message)}</p>`; });
   </script>
 </body>

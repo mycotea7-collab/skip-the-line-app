@@ -17,7 +17,8 @@ const path = require('path');
 const express = require('express');
 const config = require('./src/config');
 require('./src/db'); // create tables on start
-const { requireAdmin, requireRestaurantOrAdmin, requireDriverOrAdmin } = require('./src/auth');
+const auth = require('./src/auth');
+const { requireAdmin, requireRestaurantOrAdmin, requireDriverOrAdmin } = auth;
 const login = require('./src/routes/login');
 const payments = require('./src/payments');
 const dispatch = require('./src/dispatch');
@@ -25,8 +26,11 @@ const batches = require('./src/batches');
 const tokens = require('./src/tokens');
 const { router: publicRouter, markPaid } = require('./src/routes/public');
 
+require('./src/events').ensureStarterEvent(); // first run: one weekend with "Restaurant 1" + "Restaurant 2"
+
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1); // Render / Railway sit behind one proxy: real https + client IP
 
 // Stripe webhook needs the RAW body to verify its signature, so it is
 // registered BEFORE express.json().
@@ -46,6 +50,8 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), (req,
 app.use(express.json({ limit: '1mb' }));
 
 // --- API ---
+app.post('/api/admin-login', auth.login); // admin sign-in page (sets a cookie)
+app.post('/api/admin-logout', auth.logout);
 app.use('/api/setup', require('./src/routes/setup')); // token in the QR link, no password
 app.use('/api/restaurant', requireRestaurantOrAdmin, require('./src/routes/restaurant'));
 app.use('/api/login', login.router); // restaurant / driver short codes
@@ -66,6 +72,7 @@ app.get(['/d', '/driver'], (req, res) => {
   if (req.query.token && tokens.lookupDriver(String(req.query.token))) return res.redirect(`/driver.html?token=${encodeURIComponent(String(req.query.token))}`);
   res.sendFile(page('d.html'));
 });
+app.get('/admin/login', (req, res) => res.sendFile(page('admin-login.html')));
 app.get('/admin', requireAdmin, (req, res) => res.sendFile(page('admin.html')));
 
 // --- Protected pages (before express.static) ---

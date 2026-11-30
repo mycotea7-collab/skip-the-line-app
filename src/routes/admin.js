@@ -252,6 +252,41 @@ router.post('/dispatch', wrap(async (req, res) => res.json({ assigned: await dis
  *   restaurants: restaurant's share on delivered orders.
  * Cancelled orders are excluded. Optional ?event_id= limits it to one weekend.
  */
+/**
+ * OWED TO EACH RESTAURANT (owner screen). ASSUMPTION, flagged on screen:
+ * restaurants get 100% of their food sales; delivery fees stay with the business
+ * and tips are not part of it (the restaurant's tip share is listed separately).
+ * OWNER_CUT_PERCENT (default 0) takes a share of food sales for the owner.
+ * ?date=YYYY-MM-DD for one day (server local date); default = the whole weekend.
+ */
+router.get('/owed', (req, res) => {
+  const ev = events.getActiveEvent();
+  if (!ev) return res.json({ event_id: null, restaurants: [], owner_cut_percent: config.ownerCutPercent });
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? String(req.query.date) : null;
+  const { salesByDay } = require('./restaurant');
+  const cut = config.ownerCutPercent;
+  const list = ev.restaurants.filter((r) => r.name).map((r) => {
+    const s = salesByDay(ev.id, r.id);
+    const days = date ? s.days.filter((d) => d.date === date) : s.days;
+    const food = days.reduce((n, d) => n + d.food_cents, 0);
+    const ownerCut = Math.round((food * cut) / 100);
+    return {
+      id: r.id, name: r.name,
+      orders: days.reduce((n, d) => n + d.orders, 0),
+      food_sales_cents: food,
+      owner_cut_cents: ownerCut,
+      owed_cents: food - ownerCut,
+      tip_share_cents: days.reduce((n, d) => n + d.tip_cents, 0),
+      days: days.map((d) => ({ date: d.date, orders: d.orders, food_cents: d.food_cents })),
+    };
+  });
+  res.json({
+    event_id: ev.id, date, owner_cut_percent: cut, restaurants: list,
+    total_owed_cents: list.reduce((n, r) => n + r.owed_cents, 0),
+    assumption: `Restaurants get ${100 - cut}% of food sales${cut ? ` (owner keeps ${cut}%)` : ''}. Delivery fees and tips are not included; each restaurant's tip share is shown separately. Change OWNER_CUT_PERCENT to set an owner cut.`,
+  });
+});
+
 router.get('/tips', (req, res) => {
   const eventId = req.query.event_id ? String(req.query.event_id) : null;
   const drivers = db
@@ -316,6 +351,7 @@ router.get('/settings', (req, res) => {
     zone_check: config.zoneCheck,
     delivery_zips: config.deliveryZips,
     base_url: config.baseUrl,
+    base_url_source: config.baseUrlSource(),
     keys: {
       stripe: { set: set(config.stripeSecretKey), webhook_set: set(config.stripeWebhookSecret), effect: config.stripeEnabled ? 'Card payments via Stripe Checkout' : 'Pay on delivery (no STRIPE_SECRET_KEY)' },
       twilio: { set: set(config.twilioSid) && set(config.twilioToken) && set(config.twilioFrom), dry_run: !notifications.isLive(), effect: notifications.isLive() ? 'Real texts via Twilio' : 'Dry-run: texts are logged, not sent' },

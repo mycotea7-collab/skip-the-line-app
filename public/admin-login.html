@@ -1,0 +1,40 @@
+<!doctype html>
+<!--
+  admin-login.html - Owner sign-in as a normal page (no browser pop-up).
+  Password = ADMIN_PASSWORD (Render > Environment). Until you set one it is "change-me".
+  On success the server sets a sign-in cookie and we go to the hub (or ?next=).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Owner sign-in | SKIP THE LINE.</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="brand"></header>
+  <main>
+    <form class="card" id="f">
+      <h1 style="margin-top:0">Owner sign-in</h1>
+      <label>Password<input id="pw" type="password" autocomplete="current-password" required autofocus /></label>
+      <label class="check"><input type="checkbox" id="show" /> Show password</label>
+      <button class="block big-btn" type="submit">Sign in</button>
+      <p class="error" id="err"></p>
+      <p class="muted">Your password is the <b>ADMIN_PASSWORD</b> you set in Render (Environment). Not set yet? Use the default from the README, then set your own.</p>
+    </form>
+  </main>
+  <script src="/js/common.js"></script>
+  <script>
+    const next = (() => { const n = param('next') || '/admin'; return n.startsWith('/') && !n.startsWith('//') ? n : '/admin'; })();
+    document.getElementById('show').onchange = (e) => { document.getElementById('pw').type = e.target.checked ? 'text' : 'password'; };
+    document.getElementById('f').onsubmit = async (e) => {
+      e.preventDefault();
+      const err = document.getElementById('err');
+      err.textContent = '';
+      try {
+        await api('/api/admin-login', { method: 'POST', body: { password: document.getElementById('pw').value } });
+        location.href = next;
+      } catch (x) { err.textContent = x.message; }
+    };
+  </script>
+</body>
+</html>

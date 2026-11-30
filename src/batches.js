@@ -20,6 +20,9 @@
  * which starts where the last one ended. Customers are told which window
  * they're in before checkout. Before the first window of the day, orders
  * join the next scheduled window (status "upcoming" = pre-orders).
+ * HOURLY CAP: each restaurant takes at most `hourly_cap` orders per window
+ * (default HOURLY_ORDER_CAP = 20, editable on its page). A full window sends
+ * new orders to the next one, which starts when the full one closes.
  * "Stop taking orders" on the dashboard ends service: no new orders at all.
  * tick() runs every 15 seconds to close windows and update batch status.
  */
@@ -74,24 +77,46 @@ function targetWindow(eventId, restaurantId, { create = false } = {}) {
   closeDueWindows();
   const r = events.getRestaurant(eventId, restaurantId);
   if (!r || !events.isListed(r) || r.paused) return null;
-  const open = getOpenBatch(eventId, restaurantId);
-  if (open) return open;
   const W = config.orderWindowMinutes * MIN;
   const plan = (opens, status) => {
     if (create) return insertBatch(eventId, r, opens, status);
     return { opens_at: iso(opens), closes_at: iso(opens + W), pickup_at: iso(opens + W + config.prepMinutes * MIN), status, planned: true };
   };
-  const last = db.prepare("SELECT * FROM batches WHERE event_id = ? AND restaurant_id = ? AND status != 'upcoming' ORDER BY closes_at DESC LIMIT 1").get(eventId, restaurantId);
-  if (last) {
-    const now = Date.now();
-    let opens = Date.parse(last.closes_at);
-    if (now >= opens + W) opens += Math.floor((now - opens) / W) * W; // skip whole empty hours
-    return plan(opens, opens > now ? 'upcoming' : 'open');
+  let w = getOpenBatch(eventId, restaurantId) || getUpcomingBatch(eventId, restaurantId);
+  if (!w) {
+    const last = db.prepare("SELECT * FROM batches WHERE event_id = ? AND restaurant_id = ? AND status != 'upcoming' ORDER BY closes_at DESC LIMIT 1").get(eventId, restaurantId);
+    if (last) {
+      const now = Date.now();
+      let opens = Date.parse(last.closes_at);
+      if (now >= opens + W) opens += Math.floor((now - opens) / W) * W; // skip whole empty hours
+      w = plan(opens, opens > now ? 'upcoming' : 'open');
+    } else {
+      const next = nextScheduled(r);
+      w = next ? plan(Date.parse(next), 'upcoming') : null;
+    }
   }
-  const upcoming = getUpcomingBatch(eventId, restaurantId);
-  if (upcoming) return upcoming;
-  const next = nextScheduled(r);
-  return next ? plan(Date.parse(next), 'upcoming') : null;
+  // Hourly cap: a full window sends the order to the next one (up to a day ahead).
+  const cap = hourlyCap(r);
+  let full = false;
+  for (let i = 0; w && w.id && i < 24 && liveCount(w.id) >= cap; i++) {
+    full = true;
+    const nextOpens = Date.parse(w.closes_at);
+    w = db.prepare("SELECT * FROM batches WHERE event_id = ? AND restaurant_id = ? AND status IN ('upcoming','open') AND opens_at = ?").get(eventId, restaurantId, iso(nextOpens))
+      || plan(nextOpens, 'upcoming');
+  }
+  if (w && full) w = { ...w, reason: 'full' };
+  return w;
+}
+
+/** This restaurant's orders-per-window limit (its own setting, else HOURLY_ORDER_CAP). */
+function hourlyCap(r) {
+  const n = Number(r && r.hourly_cap);
+  return Number.isInteger(n) && n > 0 ? n : config.hourlyOrderCap;
+}
+
+/** Orders counted against a window's cap (everything except cancelled). */
+function liveCount(batchId) {
+  return db.prepare("SELECT COUNT(*) AS n FROM orders WHERE batch_id = ? AND status != 'cancelled'").get(batchId).n;
 }
 
 /** Open a window now (or at `start`). Returns the open batch (existing one if already open). */
@@ -234,4 +259,4 @@ function listForRestaurant(eventId, restaurantId) {
     .all(eventId, restaurantId);
 }
 
-module.exports = { getBatch, getOpenBatch, getUpcomingBatch, targetWindow, closeDueWindows, openWindow, closeWindow, markReady, refreshStatus, tick, nextScheduled, listForRestaurant };
+module.exports = { hourlyCap, liveCount, getBatch, getOpenBatch, getUpcomingBatch, targetWindow, closeDueWindows, openWindow, closeWindow, markReady, refreshStatus, tick, nextScheduled, listForRestaurant };

@@ -1,6 +1,7 @@
 <!doctype html>
 <!--
-  order.html?id=N&token=T - Customers: live order status.
+  order.html?id=N&token=T - "TRACK YOUR ORDER" (customers land here after paying).
+  Time strip: Now · Cooking starts · Driver pickup (live countdowns).
   Shows the batch timeline (window closes -> cooking -> pickup), a live map
   (your pin, the restaurant, your driver once picked up), your stop # and ETA
   (the same numbers your texts use), and "Update my location" until pickup.
@@ -9,35 +10,41 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Your order | SKIP THE LINE.</title>
-  <!-- Heading font: 'Rye' (hand-lettered, rustic). Falls back to Georgia/serif if offline. -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap" />
+  <title>Track your order | SKIP THE LINE.</title>
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
   <header class="brand" data-back="/" data-back-label="Restaurants"></header>
   <main>
-    <h1 id="title">Your order</h1>
+    <h1 id="title">Track your order</h1>
+    <div class="time-strip" id="ts" hidden></div>
     <div class="card center">
       <div class="muted" id="eta-label">Estimated arrival</div>
       <div class="countdown" id="eta">--</div>
       <div id="detail" class="big"></div>
     </div>
+    <!-- 4-digit handoff code: the driver types it to mark the order delivered. Also texted to the customer. -->
+    <div class="card code-card" id="code-card" hidden>
+      <div class="muted">Your delivery code</div>
+      <div class="code-big" id="code"></div>
+      <div>Give this code to your driver when your food arrives.</div>
+      <div class="muted" id="code-sent"></div>
+    </div>
+    <div class="card"><ul class="steps" id="steps"></ul></div>
     <div class="map" id="map"></div>
     <div class="card" id="loc-card" hidden>
       <strong>Moved?</strong> <span class="muted">You can update your spot until the driver picks up.</span>
       <div class="row" style="margin-top:8px"><button class="small" id="loc-gps">📍 Use my GPS</button><button class="small secondary" id="loc-pin">Drag my pin</button></div>
       <p class="muted" id="loc-msg"></p>
     </div>
-    <div class="card"><ul class="steps" id="steps"></ul></div>
     <div class="card" id="summary"></div>
     <p class="muted">This page updates by itself. Bookmark it to check back.</p>
   </main>
   <script src="/js/common.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
-    const FLOW = ['placed', 'accepted', 'preparing', 'out_for_delivery', 'delivered'];
+    // The 5 steps the customer sees (server field o.stage).
+    const STAGES = [['received', 'Order received'], ['preparing', 'Preparing'], ['picked_up', 'Picked up'], ['on_the_way', 'On the way'], ['delivered', 'Delivered']];
     const id = param('id');
     const qs = new URLSearchParams({ token: param('token') || '' });
     if (param('session_id')) qs.set('session_id', param('session_id')); // returning from Stripe
@@ -63,16 +70,20 @@
     async function load() {
       try {
         const o = await api(`/api/orders/${encodeURIComponent(id)}?${qs}`);
-        $('title').textContent = `Order #${o.id} · ${o.restaurant_name}`;
-        const idx = FLOW.indexOf(o.status);
-        $('steps').innerHTML = o.status === 'cancelled' ? '<li class="cancelled">Cancelled</li>'
-          : FLOW.map((s, i) => `<li class="${i <= idx ? 'done' : ''}">${STATUS_LABELS[s]}</li>`).join('');
+        $('title').textContent = `Track your order #${o.id}`;
+        const idx = STAGES.findIndex(([k]) => k === o.stage);
+        $('steps').innerHTML = o.stage === 'cancelled' ? '<li class="cancelled">Cancelled</li>'
+          : STAGES.map(([, label], i) => `<li class="${i < idx ? 'done' : i === idx ? 'done now' : ''}">${label}</li>`).join('');
+        $('code-card').hidden = !o.delivery_code || o.stage === 'cancelled';
+        $('code').textContent = o.delivery_code || '';
+        $('code-sent').textContent = o.stage === 'delivered' ? 'Delivered - thanks!' : 'We also texted it to your phone.';
         const b = o.batch || {};
+        renderTimeStrip('ts', b.closes_at && !['delivered', 'cancelled', 'out_for_delivery'].includes(o.status) ? b : null);
         let detail = '';
         if (o.payment_status === 'awaiting_payment') detail = 'Waiting for payment confirmation...';
         else if (o.status === 'placed' || o.status === 'accepted') detail = `Order window closes ${clock(b.closes_at)} - then the kitchen cooks every order together.`;
         else if (o.status === 'preparing') detail = o.ready_for_pickup || b.status === 'ready' ? 'Ready! Waiting for your driver.' : `Cooking now. Drivers pick up about ${clock(b.pickup_at)}.`;
-        else if (o.status === 'out_for_delivery') detail = `${o.driver ? o.driver.first_name : 'Your driver'} is on the way.` + (o.eta && o.eta.stop ? ` You're stop #${o.eta.stop}${o.eta.stops_before ? ` (${o.eta.stops_before} before you)` : ' - next!'}.` : '');
+        else if (o.status === 'out_for_delivery') detail = `${o.driver ? o.driver.first_name : 'Your driver'} ${o.stage === 'on_the_way' ? 'is on the way to you' : 'has picked up your food'}.` + (o.eta && o.eta.stop ? ` You're stop #${o.eta.stop}${o.eta.stops_before ? ` (${o.eta.stops_before} before you)` : ' - you\'re next'}.` : '');
         else if (o.status === 'delivered') detail = 'Delivered. Enjoy!';
         else if (o.status === 'cancelled') detail = 'This order was cancelled. Contact the restaurant if you have questions.';
         $('detail').textContent = detail;

@@ -1,7 +1,9 @@
 /* =====================================================================
    style.css - SKIP THE LINE. shared styles (plain CSS, no build step)
 
-   THEME: black & gold, "Penthouse and Shanty" = luxe meets rustic.
+   THEME: black & gold. v3 look (Michael liked the Claude demo): plain, bold,
+   mobile-first - black background, gold type, bold sans-serif headings, flat
+   gold buttons, a flat "$10 delivery" badge. Kitchen screens are black-on-white.
    >>> To change the look, edit ONLY the variables in :root below. <<<
    Body text uses Arial (clean & readable); headings use the hand-lettered
    'Rye' Google Font (loaded in each page's <head>) with serif fallbacks.
@@ -24,7 +26,7 @@
 
   /* Type & shape */
   --font-body: Arial, Helvetica, sans-serif;
-  --font-display: 'Rye', 'Georgia', 'Times New Roman', serif;
+  --font-display: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   --radius: 18px;
   --max: 520px;
 }
@@ -157,3 +159,168 @@ table.edit input { padding: 8px; margin: 0; min-width: 90px; }
 /* ---- Driver view: the map is the main element ---- */
 .map.driver-map { height: 58vh; min-height: 340px; }
 .pin-inline { display: inline-block; background: var(--gold); color: #0b0b0b; border-radius: 50%; width: 18px; height: 18px; line-height: 18px; font-size: 11px; font-weight: bold; text-align: center; }
+
+/* =====================================================================
+   SIMPLE STOREFRONT (phone-first). Cleaner, calmer version of the theme:
+   front page = 2 big restaurant cards -> menu list -> cart bar -> checkout.
+   ===================================================================== */
+header.brand { padding: 16px 16px 6px; }
+header.brand .logo { font-size: 2rem; text-shadow: none; }
+header.brand .tagline { font-size: .9rem; color: var(--muted); margin: 2px 0 8px; }
+header.brand .pill { font-size: .72rem; padding: 5px 14px; }
+main { padding-bottom: 120px; }
+.lead { color: var(--muted); margin: 4px 0 14px; }
+
+/* Two big restaurant cards */
+.stores { display: grid; gap: 14px; margin-top: 10px; }
+.store { display: flex; align-items: center; gap: 16px; min-height: 112px; padding: 18px; text-align: left; text-decoration: none; color: var(--ink);
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+a.store:active { background: var(--card-2); }
+.store .logo-dot { flex: 0 0 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(180deg, var(--gold-light), var(--gold)); color: #111; font-weight: 800; font-size: 1.3rem; }
+.store .info { flex: 1; min-width: 0; }
+.store .name { font-family: var(--font-display); color: var(--gold); font-size: 1.45rem; line-height: 1.15; }
+.store .sub { color: var(--muted); font-size: .92rem; margin-top: 2px; }
+.store .status { font-size: .9rem; margin-top: 6px; font-weight: 700; }
+.store .chev { font-size: 1.8rem; color: var(--gold); }
+.store.off { opacity: .6; }
+.status.ok { color: var(--ok); } .status.wait { color: var(--warn); }
+
+/* Menu: one big tappable row per item */
+.items { margin: 6px 0 0; }
+.item { display: flex; align-items: center; gap: 12px; padding: 14px 4px; border-bottom: 1px solid rgba(212,175,55,.18); text-align: left; min-height: 64px; }
+.item .nm { flex: 1; font-size: 1.08rem; font-weight: 700; }
+.item .nm small { display: block; font-weight: 400; color: var(--muted); font-size: .85rem; }
+.item .pr { color: var(--gold); font-weight: 800; font-size: 1.08rem; }
+.item .add { padding: 11px 18px; font-size: 1rem; min-width: 84px; }
+.item.soldout { opacity: .45; }
+.stepper-qty { display: flex; align-items: center; gap: 6px; }
+.stepper-qty button { width: 44px; height: 44px; padding: 0; font-size: 1.3rem; }
+.stepper-qty span { min-width: 22px; text-align: center; font-weight: 800; font-size: 1.1rem; }
+.cat { font-family: var(--font-display); color: var(--gold); font-size: 1.1rem; margin: 18px 0 2px; text-align: left; }
+
+/* Sticky cart bar: one big button */
+.cart-bar { padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
+.cart-bar .go { display: flex; justify-content: space-between; align-items: center; width: 100%; max-width: var(--max); margin: 0 auto;
+  font-size: 1.1rem; padding: 16px 20px; border-radius: 16px; }
+.cart-bar .go .count { background: #111; color: var(--gold); border-radius: 999px; padding: 2px 10px; font-size: .95rem; }
+
+/* Time strip: Now · Cooking starts · Driver pickup (live countdowns) */
+.time-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 14px; }
+.ts-box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 6px; text-align: center; }
+.ts-box.now { border-color: var(--gold); }
+.ts-label { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; }
+.ts-time { font-size: 1.15rem; font-weight: 800; color: var(--ink); margin: 3px 0 1px; white-space: nowrap; }
+.ts-count { font-size: 1.05rem; font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; }
+
+/* Checkout steps: bigger, clearer */
+.stepper span { font-size: 13px; padding: 10px 2px; }
+.big-btn { font-size: 1.15rem; padding: 17px 22px; }
+.tips { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.tips button { padding: 16px 4px; font-size: 1.1rem; }
+.check { display: flex; gap: 10px; align-items: center; font-weight: normal; }
+.check input { width: auto; margin: 0; transform: scale(1.3); }
+.step h2 { margin: 0 0 6px; }
+.shared-ok { background: rgba(111,191,115,.12); border: 1px solid var(--ok); border-radius: 12px; padding: 10px; }
+
+/* Restaurant menu editor (Square-style item library) */
+.tabs { display: flex; gap: 8px; margin: 8px 0 14px; }
+.tabs button { flex: 1; background: transparent; color: var(--gold); border: 1px solid var(--gold); }
+.tabs button.on { background: linear-gradient(180deg, var(--gold-light), var(--gold)); color: #111; }
+.sq-add { display: grid; grid-template-columns: 1fr 110px; gap: 10px; }
+.sq-add input { margin: 0; font-size: 1.1rem; padding: 15px; }
+.sq-add button { grid-column: 1 / -1; }
+.sq-list { margin-top: 10px; }
+.sq-row { display: flex; align-items: center; gap: 10px; padding: 12px 2px; border-bottom: 1px solid rgba(212,175,55,.18); min-height: 64px; text-align: left; }
+.sq-row .nm { flex: 1; font-weight: 700; font-size: 1.05rem; }
+.sq-row .pr { color: var(--gold); font-weight: 800; }
+.sq-row.off .nm, .sq-row.off .pr { opacity: .45; text-decoration: line-through; }
+.sq-row button { padding: 10px 12px; font-size: .9rem; }
+.sq-row.editing { flex-wrap: wrap; }
+.sq-row.editing input { margin: 0; flex: 1 1 140px; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--muted); font-weight: 700; }
+.toggle input { width: 22px; height: 22px; margin: 0; }
+@media (min-width: 760px) { body.wide .editor-wrap { max-width: 620px; margin: 0 auto; } }
+header.brand .back { position: static; display: block; text-align: left; margin: -4px 0 6px; font-size: 1rem; }
+.ts-label { min-height: 2.2em; display: flex; align-items: center; justify-content: center; }
+.sq-row { flex-wrap: wrap; }
+.sq-row .nm { flex: 1 1 55%; font-size: 1.12rem; }
+.sq-row .pr { font-size: 1.12rem; }
+.sq-row .acts { display: flex; align-items: center; gap: 8px; width: 100%; justify-content: flex-end; }
+.sq-row .acts .toggle { margin-right: auto; font-size: .95rem; }
+.row > button.secondary:first-child { flex: 0 0 32%; }
+
+/* =====================================================================
+   v3 DESIGN (like the Claude demo): clean, bold, flat. Overrides the above.
+   ===================================================================== */
+body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; }
+h1, h2, h3, .display { font-weight: 800; letter-spacing: -.01em; }
+h1 { font-size: 1.8rem; }
+header.brand .logo { font-size: 2.3rem; font-weight: 900; letter-spacing: -.02em; text-shadow: none; }
+header.brand .tagline { color: var(--muted); }
+.pill { background: var(--gold); border: 0; border-radius: 8px; color: #0b0b0b; font-size: .85rem; letter-spacing: .02em; padding: 6px 12px; font-weight: 800; }
+button, .btn { background: var(--gold); border: 1px solid var(--gold); border-radius: 12px; color: #0b0b0b; }
+button.secondary, .btn.secondary { background: transparent; color: var(--gold); }
+.card { background: #141414; border: 1px solid #2a2a2a; border-radius: 16px; }
+.store { background: #141414; border: 1px solid #2a2a2a; }
+.store .name { font-weight: 800; font-size: 1.4rem; }
+.store .logo-dot { background: var(--gold); }
+.cat { font-weight: 800; }
+.tabs button.on, .tips button.on { background: var(--gold); }
+.countdown { font-weight: 800; }
+.stepper span.on { background: var(--gold); }
+.steps li.now { background: rgba(212,175,55,.15); color: var(--gold); font-weight: 800; }
+
+/* Delivery code card (track page) + code inputs */
+.code-card { text-align: center; border-color: var(--gold); }
+.code-big { font-size: 3.4rem; font-weight: 900; letter-spacing: .25em; color: var(--gold); margin: 4px 0 6px; padding-left: .25em; font-variant-numeric: tabular-nums; }
+.code-input { font-family: inherit; font-weight: 800; letter-spacing: .4em; }
+
+/* Driver */
+.earn { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0; }
+.earn div { background: #141414; border: 1px solid #2a2a2a; border-radius: 14px; padding: 12px; text-align: center; }
+.earn b { display: block; font-size: 1.6rem; color: var(--gold); }
+.stop { text-align: left; }
+.stop .head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.stop .num { font-size: 1.3rem; font-weight: 900; color: var(--gold); }
+.stop .pay { font-size: 1.3rem; font-weight: 900; color: var(--ok); }
+.stop .btns { display: grid; gap: 8px; margin-top: 10px; }
+.stop .btns .btn, .stop .btns button { width: 100%; text-align: center; font-size: 1.05rem; padding: 14px; }
+.stop .code-row { display: grid; grid-template-columns: 1fr 1.2fr; gap: 8px; }
+.stop .code-row input { margin: 0; font-size: 1.4rem; text-align: center; letter-spacing: .3em; }
+
+/* KITCHEN SCREENS (restaurant Orders / Totals / Sales): plain black on white */
+.kitchen { background: #fff; color: #000; border-radius: 12px; padding: 12px; text-align: left; margin: 10px 0; }
+.kitchen h2, .kitchen h3 { color: #000; margin: 4px 0 8px; }
+.kitchen .muted { color: #444; }
+.kitchen .clockbar { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 1rem; font-weight: 700; margin-bottom: 8px; }
+.kitchen .clockbar b { font-size: 1.25rem; }
+.kitchen table { width: 100%; border-collapse: collapse; font-size: 1rem; }
+.kitchen th, .kitchen td { border: 1px solid #000; padding: 6px 6px; text-align: center; color: #000; }
+.kitchen th { background: #eee; font-weight: 800; }
+.kitchen td.l, .kitchen th.l { text-align: left; }
+.kitchen tr.tot td { font-weight: 900; background: #f3f3f3; font-size: 1.1rem; }
+.kitchen tr.cancelled td { color: #999; text-decoration: line-through; }
+.kitchen .scroll { overflow-x: auto; }
+.kitchen button { background: #000; color: #fff; border-color: #000; }
+.kitchen button.secondary { background: #fff; color: #000; border: 1px solid #000; }
+.slot-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.slot-chips button { flex: 0 0 auto; padding: 8px 12px; font-size: .9rem; }
+.big-totals { display: grid; gap: 8px; }
+.big-totals div { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #000; padding: 8px 2px; font-size: 1.5rem; font-weight: 800; }
+.big-totals b { font-size: 2.6rem; font-weight: 900; }
+.tabs { gap: 6px; } .tabs button { padding: 12px 4px; font-size: .95rem; }
+.kitchen table { font-size: .9rem; }
+.kitchen th, .kitchen td { padding: 5px 4px; }
+.kitchen .clockbar b { font-size: 1.1rem; }
+.kitchen .clockbar span { white-space: nowrap; }
+.kitchen table { font-size: .85rem; } .kitchen button.x { padding: 0 6px; min-height: 0; font-size: .8rem; float: right; }
+.kitchen th { font-size: .78rem; hyphens: auto; overflow-wrap: anywhere; } .kitchen td, .kitchen th { padding: 5px 3px; }
+.kitchen th { overflow-wrap: normal; }
+.sms { background: #1f1f1f; border: 1px solid #333; border-radius: 14px; padding: 8px 10px; margin-top: 4px; color: #fff; line-height: 1.35; }
+#owed .kitchen { padding: 10px; } #owed .kitchen table { font-size: .8rem; }
+.sms { overflow-wrap: anywhere; }
+#texts-table td:first-child { width: 78px; }
+#owed .kitchen th, #owed .kitchen td { padding: 5px 3px; }
+#owed .kitchen th { font-size: .72rem; }
+#owed .kitchen { padding: 8px 4px; overflow-x: auto; }

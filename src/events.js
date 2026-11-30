@@ -16,6 +16,7 @@
  *     menu: [{ id, name, description, price, category, available }] }
  *
  *   paused: true   // optional: "Stop taking orders" from the restaurant dashboard
+ *   hourly_cap: 20 // optional: max orders per 1-hour window (default HOURLY_ORDER_CAP)
  *
  * Restaurants are an open list per weekend (never hardcoded in code).
  */
@@ -70,6 +71,9 @@ function validateEvent(ev) {
       if (!Array.isArray(r.window_starts) || r.window_starts.some((t) => Number.isNaN(Date.parse(t)))) {
         errors.push(`${where}.window_starts must be a list of date-times like "2026-12-05T17:00".`);
       }
+    }
+    if (r.hourly_cap !== undefined && r.hourly_cap !== null && !(Number.isInteger(r.hourly_cap) && r.hourly_cap >= 1 && r.hourly_cap <= 500)) {
+      errors.push(`${where}.hourly_cap must be a whole number from 1 to 500.`);
     }
     const menu = r.menu === undefined ? [] : r.menu;
     if (!Array.isArray(menu)) return errors.push(`${where}.menu must be an array.`);
@@ -197,7 +201,25 @@ function getActiveRestaurant(restaurantId) {
   return id ? getRestaurant(id, restaurantId) : null;
 }
 
+/**
+ * First run only: if there are no events at all, create "this-weekend" with TWO
+ * placeholder restaurants, "Restaurant 1" and "Restaurant 2" (empty menus), and
+ * make it active, so the front page shows two restaurants to pick from right away.
+ * The admin or each restaurant renames them and types in their own menu.
+ * (Placeholder names only - no real restaurant names are hardcoded.)
+ */
+function ensureStarterEvent() {
+  if (getActiveEvent() || listEvents().length) return null;
+  const ev = saveEvent({
+    id: 'this-weekend', name: '', dates: '',
+    restaurants: [1, 2].map((n) => ({ id: `restaurant-${n}`, name: `Restaurant ${n}`, logo_text: '', tagline: '', menu: [] })),
+  });
+  setActiveEventId(ev.id);
+  return ev;
+}
+
 module.exports = {
+  ensureStarterEvent,
   normaliseMenu,
   validateEvent,
   isListed,

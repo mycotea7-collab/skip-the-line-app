@@ -9,6 +9,7 @@
  *   POST /api/orders                    place an order (location REQUIRED)
  *   GET  /api/orders/:id?token=         live status, stop #, ETA, driver position (polled)
  *   POST /api/orders/:id/location       customer re-shares location before pickup
+ *   POST /api/orders/find               { code, phone } -> the order's tracking link ("Track your order")
  *
  * Customers can only order from a restaurant whose ONE-HOUR ORDER WINDOW is
  * open (see batches.js). Each order joins that window's batch.
@@ -49,6 +50,8 @@ function publicRestaurant(eventId, r) {
   return {
     id: r.id,
     name: r.name,
+    listed: events.isListed(r), // has a name + at least one item (otherwise "Menu coming soon")
+    item_count: (r.menu || []).filter((m) => m.available !== false).length,
     logo_text: r.logo_text || '',
     tagline: r.tagline || '',
     image: r.image || '',
@@ -57,20 +60,22 @@ function publicRestaurant(eventId, r) {
     window: w ? {
       opens_at: w.opens_at, closes_at: w.closes_at, pickup_at: w.pickup_at,
       status: w.status,                // open | upcoming
-      next_slot: !current,             // true = the last window closed / not open yet; this order goes in the next one
+      next_slot: !current || w.reason === 'full', // this order goes in a later window than the one running now
+      reason: w.reason || null,        // 'full' = this hour hit the restaurant's order cap
     } : null,
     next_window: batches.nextScheduled(r),
   };
 }
 
 // Restaurants are loaded per weekend from the active event file (none are hardcoded).
-// Blank slots (no name / no menu yet) are never shown.
+// Slots with a name are shown (e.g. the starter "Restaurant 1" / "Restaurant 2");
+// until one has menu items its card says "Menu coming soon". Nameless slots stay hidden.
 router.get('/restaurants', (req, res) => {
   const ev = events.getActiveEvent();
   if (!ev) return res.json({ event: null, restaurants: [] });
   res.json({
     event: { id: ev.id, name: ev.name || '', dates: ev.dates || '', location: ev.location || null },
-    restaurants: ev.restaurants.filter(events.isListed).map((r) => publicRestaurant(ev.id, r)),
+    restaurants: ev.restaurants.filter((r) => r.name && r.name.trim()).map((r) => publicRestaurant(ev.id, r)),
   });
 });
 
@@ -178,10 +183,34 @@ router.post('/orders', async (req, res, next) => {
       db.prepare('UPDATE orders SET stripe_session_id = ? WHERE id = ?').run(session.id, order.id);
       return res.status(201).json({ order_id: order.id, token: order.public_token, checkout_url: session.url, status_url: statusUrl, window: windowInfo(batch) });
     }
+    // Text the 4-digit handoff code to the phone they typed (dry-run without Twilio keys).
+    await require('../deliveryAlerts').sendOrderCode(order).catch((e) => console.error('[sms code]', e));
     res.status(201).json({ order_id: order.id, token: order.public_token, status_url: statusUrl, window: windowInfo(batch), order: orders.publicView(order) });
   } catch (e) {
     next(e);
   }
+});
+
+/**
+ * "Already ordered? Track your order": the 4-digit code + the phone number used at
+ * checkout -> that order's tracking link. Codes are unique among open orders; the
+ * phone makes a guessed code useless. Wrong tries are rate-limited per IP.
+ */
+const findFails = new Map(); // ip -> { n, since }
+router.post('/orders/find', (req, res) => {
+  const f = findFails.get(req.ip);
+  if (f && Date.now() - f.since < 10 * 60e3 && f.n >= 15) return res.status(429).json({ error: 'Too many tries. Wait 10 minutes.' });
+  const code = String((req.body && req.body.code) || '').replace(/\D/g, '');
+  const phone = String((req.body && req.body.phone) || '').replace(/\D/g, '').slice(-10);
+  const hit = code.length === 4 && phone.length === 10 && db
+    .prepare("SELECT id, public_token FROM orders WHERE delivery_code = ? AND customer_phone = ? AND status != 'cancelled' AND created_at > datetime('now','-3 days') ORDER BY id DESC LIMIT 1")
+    .get(code, phone);
+  if (!hit) {
+    const cur = f && Date.now() - f.since < 10 * 60e3 ? f : { n: 0, since: Date.now() };
+    cur.n += 1; findFails.set(req.ip, cur);
+    return res.status(404).json({ error: 'No order found with that code.' });
+  }
+  res.json({ status_url: `/order.html?id=${hit.id}&token=${hit.public_token}` });
 });
 
 /** Look up an order by id + secret token (from the status link). */
@@ -243,7 +272,10 @@ router.post('/orders/:id/location', async (req, res, next) => {
 /** Mark an order paid (shared by redirect check and webhook). */
 function markPaid(orderId) {
   const r = db.prepare("UPDATE orders SET payment_status = 'paid' WHERE id = ? AND payment_status = 'awaiting_payment'").run(orderId);
-  if (r.changes) orders.addOrderEvent(orderId, 'placed', 'Paid via Stripe');
+  if (r.changes) {
+    orders.addOrderEvent(orderId, 'placed', 'Paid via Stripe');
+    require('../deliveryAlerts').sendOrderCode(orders.getOrder(orderId)).catch((e) => console.error('[sms code]', e));
+  }
 }
 
 module.exports = { router, markPaid };

@@ -21,7 +21,18 @@ function clampPercent(value, fallback) {
 
 const config = {
   port: Number(process.env.PORT) || 3000,
-  baseUrl: (process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/$/, ''),
+  // Public web address used in QR codes and text links. Order of preference:
+  //   1. BASE_URL (set it in .env / Render)   2. RENDER_EXTERNAL_URL (Render sets this itself)
+  //   3. the address the admin is using (learned on admin sign-in)   4. localhost (dev)
+  // so QR codes never point at "localhost" on a real host.
+  get baseUrl() {
+    const u = process.env.BASE_URL || process.env.RENDER_EXTERNAL_URL || this.learnedBaseUrl || `http://localhost:${process.env.PORT || 3000}`;
+    return u.replace(/\/$/, '');
+  },
+  learnedBaseUrl: '',
+  baseUrlSource() {
+    return process.env.BASE_URL ? 'BASE_URL' : process.env.RENDER_EXTERNAL_URL ? 'RENDER_EXTERNAL_URL' : this.learnedBaseUrl ? 'from your browser address' : 'localhost (not set)';
+  },
 
   // Flat delivery fee. Michael's rate is $10 per order.
   deliveryFeeCents: dollarsToCents(process.env.DELIVERY_FEE, 1000),
@@ -49,7 +60,22 @@ const config = {
     .filter(Boolean),
 
   // MINIMAL auth: one shared password for all dashboards.
-  adminPassword: process.env.ADMIN_PASSWORD || 'change-me',
+  // Forgiving about how the key was typed in Render ("Admin_Password", stray spaces):
+  // any env key that spells ADMIN_PASSWORD ignoring case works. Default 'change-me'.
+  adminPassword: (() => {
+    const key = Object.keys(process.env).find((k) => /^\s*admin[_ ]?password\s*$/i.test(k));
+    return (key && String(process.env[key]).trim()) || 'change-me';
+  })(),
+
+  // ASSUMPTION: each restaurant takes at most 20 orders per 1-hour window unless it
+  // changes its own limit on its page. When a window is full, new orders roll into
+  // the next window (they are not refused).
+  hourlyOrderCap: Math.max(1, Number.parseInt(process.env.HOURLY_ORDER_CAP, 10) || 20),
+
+  // ASSUMPTION (flagged in the owner screen + README): restaurants are owed 100% of
+  // their food sales; the owner keeps the delivery fees. OWNER_CUT_PERCENT takes a
+  // share of food sales for the owner - default 0 until Michael decides.
+  ownerCutPercent: clampPercent(process.env.OWNER_CUT_PERCENT, 0),
 
   // Stripe is only switched on when a secret key is present.
   stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',

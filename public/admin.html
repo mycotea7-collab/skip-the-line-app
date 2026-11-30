@@ -18,9 +18,6 @@
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Admin hub | SKIP THE LINE.</title>
-  <!-- Heading font: 'Rye' (hand-lettered, rustic). Falls back to Georgia/serif if offline. -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rye&display=swap" />
   <link rel="stylesheet" href="/css/style.css" />
   <style>
     .hub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 20px; }
@@ -46,6 +43,7 @@
   <header class="brand"></header>
   <main>
     <h1>Administrator hub</h1>
+    <p><button class="small secondary" type="button" onclick="api('/api/admin-logout',{method:'POST'}).then(()=>location.href='/admin/login')">Sign out</button></p>
     <p class="muted" id="hub-sub">Loading...</p>
 
     <!-- One-click hub: every tile jumps to its section, with a live one-line summary. -->
@@ -56,6 +54,7 @@
       <a class="tile" href="#map"><span class="ico">🗺️</span><span class="t">Driver map</span><span class="s" id="s-map"></span></a>
       <a class="tile" href="#drivers"><span class="ico">🚚</span><span class="t">Drivers</span><span class="s" id="s-drivers"></span></a>
       <a class="tile" href="#storefront"><span class="ico">🍴</span><span class="t">Customer QR</span><span class="s" id="s-store"></span></a>
+      <a class="tile" href="#owed"><span class="ico">🧮</span><span class="t">Owed to restaurants</span><span class="s" id="s-owed"></span></a>
       <a class="tile" href="#tips"><span class="ico">💰</span><span class="t">Tips 70/30</span><span class="s" id="s-tips"></span></a>
       <a class="tile" href="#texts"><span class="ico">💬</span><span class="t">Text log</span><span class="s" id="s-texts"></span></a>
       <a class="tile" href="#settings"><span class="ico">⚙️</span><span class="t">Settings</span><span class="s" id="s-settings"></span></a>
@@ -141,6 +140,13 @@
     <section class="card" id="tips">
       <h2>Tips report <a class="top" href="#hub">↑ hub</a></h2>
       <div id="tips-body"></div>
+    </section>
+
+    <!-- OWED TO EACH RESTAURANT -->
+    <section class="card" id="owed">
+      <h2>Owed to each restaurant <a class="top" href="#hub">↑ hub</a></h2>
+      <label>Day<select id="owed-day"><option value="">Whole weekend</option></select></label>
+      <div id="owed-body"></div>
     </section>
 
     <!-- TEXT LOG -->
@@ -268,7 +274,7 @@
           <div class="actions">${b.status === 'open' ? `<button class="small" data-close="${b.id}">Close window now</button>` : ''}
             ${b.status === 'cooking' ? `<button class="small" data-ready="${b.id}">Mark batch ready</button>` : ''}</div>
           ${mine.length ? `<table class="list"><tr><th>#</th><th>Customer</th><th>Site</th><th>Status</th><th>Driver / stop</th><th>Total</th><th>Tip</th><th>Texts</th></tr>${mine.map((o) => `
-            <tr><td>${o.id}</td><td>${esc(o.customer_name)}</td><td>${esc(o.campsite || '')}</td><td><span class="badge ${esc(o.status)}">${esc(STATUS_LABELS[o.status] || o.status)}</span></td>
+            <tr><td>${o.id}<div class="muted">code ${esc(o.delivery_code || '-')}</div></td><td>${esc(o.customer_name)}</td><td>${esc(o.campsite || '')}</td><td><span class="badge ${esc(o.status)}">${esc(STATUS_LABELS[o.status] || o.status)}</span></td>
               <td>${esc(o.driver_name || '-')}${o.route_seq ? ' · #' + o.route_seq : ''}</td><td>${money(o.total_cents)}</td><td>${o.tip_cents ? money(o.tip_cents) : '-'}</td>
               <td>${o.text_count ? `<a href="#texts" data-texts="${o.id}">${o.text_count}</a>` : '0'}</td></tr>`).join('')}</table>` : ''}
         </div>`;
@@ -348,6 +354,21 @@
     };
 
     // ---------- Tips ----------
+    // Owner screen: what each restaurant is owed (food sales; fees + tips excluded).
+    async function loadOwed() {
+      const day = $('owed-day').value;
+      const o = await api(`/api/admin/owed${day ? '?date=' + day : ''}`);
+      const days = [...new Set(o.restaurants.flatMap((r) => r.days.map((d) => d.date)))].sort().reverse();
+      if (!day) $('owed-day').innerHTML = '<option value="">Whole weekend</option>' + days.map((d) => `<option value="${d}">${esc(new Date(d + 'T12:00').toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }))}</option>`).join('');
+      $('owed-body').innerHTML = `<div class="kitchen"><table>
+          <tr><th class="l">Restaurant</th><th>Orders</th><th>Food sales</th>${o.owner_cut_percent ? `<th>Owner ${o.owner_cut_percent}%</th>` : ''}<th>Owed</th><th>Tip share<div>(separate)</div></th></tr>
+          ${o.restaurants.map((r) => `<tr><td class="l">${esc(r.name)}</td><td>${r.orders}</td><td>${money(r.food_sales_cents)}</td>${o.owner_cut_percent ? `<td>${money(r.owner_cut_cents)}</td>` : ''}<td><b>${money(r.owed_cents)}</b></td><td>${money(r.tip_share_cents)}</td></tr>`).join('')}
+          <tr class="tot"><td class="l">Total</td><td></td><td></td>${o.owner_cut_percent ? '<td></td>' : ''}<td>${money(o.total_owed_cents)}</td><td></td></tr></table></div>
+        <p class="error">⚑ Assumption to confirm: ${esc(o.assumption)}</p>`;
+      $('s-owed').textContent = `${money(o.total_owed_cents)} owed`;
+    }
+    $('owed-day').onchange = () => loadOwed().catch((e) => alert(e.message));
+
     async function loadTips() {
       const id = state.events && state.events.active_event_id;
       const t = await api('/api/admin/tips' + (id ? `?event_id=${encodeURIComponent(id)}` : ''));
@@ -363,11 +384,12 @@
     async function loadTexts() {
       const list = await api('/api/admin/notifications');
       const shown = textFilter ? list.filter((n) => n.order_id === textFilter) : list;
-      const kinds = { pickup: 'On the way', eta_update: 'ETA update', close: 'Driver is close' };
+      const kinds = { pickup: 'On the way', eta_update: 'ETA update', close: 'Driver is close', code: 'Order code' };
+      // Phone-friendly: one row per text, the message itself shown in full as a text bubble.
       $('texts-table').innerHTML = (textFilter ? `<caption>Order #${textFilter} only · <a href="#texts" id="all-texts">show all</a></caption>` : '') +
-        '<tr><th>Time</th><th>Order</th><th>To</th><th>Type</th><th>Message</th><th>Status</th></tr>' + (shown.map((n) => `
-        <tr><td>${clock(n.created_at.includes('T') ? n.created_at : n.created_at.replace(' ', 'T') + 'Z')}</td><td><a href="#texts" data-o="${n.order_id}">#${n.order_id}</a> ${esc(n.customer_name || '')}</td><td>${esc(n.to_phone)}</td>
-          <td>${esc(kinds[n.kind] || n.kind)}</td><td>${esc(n.body)}</td><td>${n.status === 'dry_run' ? 'Dry-run (logged)' : esc(n.status)}${n.error ? ' · ' + esc(n.error) : ''}</td></tr>`).join('') || '<tr><td class="muted" colspan="6">No texts yet.</td></tr>');
+        '<tr><th>When / order</th><th>Text</th></tr>' + (shown.map((n) => `
+        <tr><td>${clock(n.created_at.includes('T') ? n.created_at : n.created_at.replace(' ', 'T') + 'Z')}<div><a href="#texts" data-o="${n.order_id}">#${n.order_id}</a> ${esc(n.customer_name || '')}</div></td>
+          <td><div class="muted">${esc(kinds[n.kind] || n.kind)} → ${esc(n.to_phone)} · ${n.status === 'dry_run' ? 'Dry-run (logged, not sent)' : esc(n.status)}${n.error ? ' · ' + esc(n.error) : ''}</div><div class="sms">${esc(n.body)}</div></td></tr>`).join('') || '<tr><td class="muted" colspan="2">No texts yet.</td></tr>');
       $('s-texts').textContent = `${list.length} text(s)`;
     }
     $('texts-table').onclick = (e) => {
@@ -396,7 +418,7 @@
         <dt>ETA assumptions</dt><dd>${s.driver_speed_kmh} km/h straight-line (DRIVER_SPEED_KMH) + ${s.stop_minutes} min per handoff (STOP_MINUTES)</dd>
         <dt>Text rules</dt><dd>re-text when ETA moves ≥ ${s.eta_change_minutes} min or stop # changes · "driver is close" within ${s.close_alert_meters} m or next stop ≤ ${s.close_alert_minutes} min, once per order</dd>
         <dt>ZIP check</dt><dd>${s.zone_check ? 'ON: ' + esc(s.delivery_zips.join(', ')) : 'Off (campsite + map pin delivery)'} (ZONE_CHECK)</dd>
-        <dt>Site address</dt><dd>${esc(s.base_url)} (BASE_URL - used in QR codes and texts)</dd>
+        <dt>Site address</dt><dd>${esc(s.base_url)} (${esc(s.base_url_source)} - used in QR codes and texts)</dd>
         <dt>Stripe</dt><dd>${yes(k.stripe.set)} · webhook ${yes(k.stripe.webhook_set)} · ${esc(k.stripe.effect)}</dd>
         <dt>Twilio SMS</dt><dd>${yes(k.twilio.set)} · ${esc(k.twilio.effect)}</dd>
         <dt>OpenAI</dt><dd>${yes(k.openai.set)} · ${esc(k.openai.effect)}</dd>
@@ -406,7 +428,7 @@
 
     async function refresh() {
       await loadEvents();
-      await Promise.all([loadSlots(), loadBatches(), loadMap(), loadDrivers(), loadTips(), loadTexts(), loadSettings()].map((p) => p.catch((e) => console.error(e))));
+      await Promise.all([loadSlots(), loadBatches(), loadMap(), loadDrivers(), loadTips(), loadOwed(), loadTexts(), loadSettings()].map((p) => p.catch((e) => console.error(e))));
     }
     refresh();
     setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 15000);

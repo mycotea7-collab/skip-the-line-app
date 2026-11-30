@@ -143,6 +143,13 @@ function addColumn(table, column, type) {
 addColumn('drivers', 'token', 'TEXT');
 addColumn('drivers', 'code', 'TEXT');
 addColumn('restaurant_tokens', 'code', 'TEXT');
+// v3: 4-digit handoff code, driver step times, driver "Today's run" restaurant.
+addColumn('orders', 'delivery_code', 'TEXT');        // 4 digits, unique among open orders; customer gives it to the driver
+addColumn('orders', 'driver_accepted_at', 'TEXT');   // driver tapped "Accept"
+addColumn('orders', 'on_the_way_at', 'TEXT');        // driver tapped "On the way" (heading to this stop)
+addColumn('orders', 'delivered_at', 'TEXT');         // handoff confirmed with the code
+addColumn('drivers', 'run_restaurant_id', 'TEXT');   // "Today's run": the one restaurant this driver works (NULL = any)
+db.exec('CREATE INDEX IF NOT EXISTS idx_orders_code ON orders(delivery_code)');
 
 /** Read a setting (returns null if missing). */
 function getSetting(key) {

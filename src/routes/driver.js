@@ -6,7 +6,16 @@
  *   POST /api/drivers/:id/availability                 { available }  on / off shift
  *   POST /api/drivers/:id/location                     { lat, lng }   phone GPS (driver map + ETAs + "close" texts)
  *   POST /api/drivers/:id/batches/:batchId/pickup      "Picked up batch": re-plan route, texts each customer
- *   POST /api/drivers/:id/orders/:orderId/status       { status: 'delivered' }  -> ETA updates for the rest
+ *   POST /api/drivers/:id/run                          { restaurant_id | null }  "Today's run": one restaurant per run
+ *   POST /api/drivers/:id/orders/:orderId/accept       step 1 "Accept"
+ *   (step 2 "Picked up" = the batch pickup above: one pickup for the whole run)
+ *   POST /api/drivers/:id/orders/:orderId/on-the-way   step 3 "On the way" (customer sees it)
+ *   POST /api/drivers/:id/orders/:orderId/status       { status: 'delivered', code: '1234' }  step 4 - the
+ *                                                      customer's 4-digit code is REQUIRED -> ETA updates for the rest
+ *
+ * PAY: each order pays the driver the flat delivery fee + the driver's tip share
+ * (payout_cents). "Earned today" adds up today's delivered orders. (ASSUMPTION, README)
+ * The delivery code is never sent to the driver - they get it from the customer.
  *
  * TIPS: the driver who delivers an order earns its tip_driver_cents share
  * (TIP_DRIVER_PERCENT of the tip, default 70%).
@@ -40,8 +49,8 @@ router.param('id', (req, res, next, id) => {
 
 router.get('/', (req, res) => {
   const list = req.driverScope
-    ? db.prepare('SELECT id, name, phone, is_available, lat, lng, location_at FROM drivers WHERE id = ?').all(req.driverScope.id)
-    : db.prepare('SELECT id, name, phone, is_available, lat, lng, location_at FROM drivers ORDER BY name').all();
+    ? db.prepare('SELECT id, name, phone, is_available, lat, lng, location_at, run_restaurant_id FROM drivers WHERE id = ?').all(req.driverScope.id)
+    : db.prepare('SELECT id, name, phone, is_available, lat, lng, location_at, run_restaurant_id FROM drivers ORDER BY name').all();
   res.json(list.map((d) => ({ ...d, is_available: Boolean(d.is_available), active_orders: activeCount(d.id) })));
 });
 
@@ -55,7 +64,18 @@ router.get('/:id/deliveries', (req, res) => {
        ORDER BY CASE WHEN o.status IN ('delivered','cancelled') THEN 1 ELSE 0 END, o.batch_id, o.route_seq, o.id`
     )
     .all(driver.id)
-    .map((o) => ({ ...orders.hydrate(o), eta: computeEta(o) }));
+    .map((o) => {
+      const { delivery_code, public_token, ...safe } = orders.hydrate(o); // never show the driver the code
+      return {
+        ...safe, eta: computeEta(o), stage: orders.stage(o), payout_cents: orders.driverPayoutCents(o),
+        nav_url: `https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}&travelmode=driving`,
+      };
+    });
+  // "Earned today" = fee + tip share of every order delivered since local midnight.
+  const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+  const today = db
+    .prepare("SELECT COUNT(*) AS n, COALESCE(SUM(delivery_fee_cents + tip_driver_cents), 0) AS cents FROM orders WHERE driver_id = ? AND status = 'delivered' AND delivered_at >= ?")
+    .get(driver.id, midnight.toISOString());
   const tips = db
     .prepare(
       `SELECT COALESCE(SUM(CASE WHEN updated_at > datetime('now','-12 hours') THEN tip_driver_cents END), 0) AS recent_cents,
@@ -76,8 +96,10 @@ router.get('/:id/deliveries', (req, res) => {
   });
   const ev = events.getActiveEvent();
   res.json({
-    driver: { id: driver.id, name: driver.name, is_available: Boolean(driver.is_available), lat: driver.lat, lng: driver.lng },
+    driver: { id: driver.id, name: driver.name, is_available: Boolean(driver.is_available), lat: driver.lat, lng: driver.lng, run_restaurant_id: driver.run_restaurant_id || null },
     deliveries: rows, pickups, event_center: ev && ev.location ? ev.location : null, tips,
+    earned_today_cents: today.cents, delivered_today: today.n,
+    restaurants: ev ? ev.restaurants.filter(events.isListed).map((r) => ({ id: r.id, name: r.name })) : [],
   });
 });
 
@@ -93,6 +115,59 @@ router.post('/:id/availability', async (req, res) => {
   }
   await dispatch.dispatchPending();
   res.json({ id, is_available: available });
+});
+
+/**
+ * "Today's run": the driver works ONE restaurant per run (null = any). Orders from
+ * other restaurants that aren't picked up yet are handed back for re-dispatch.
+ */
+router.post('/:id/run', async (req, res) => {
+  const driver = getDriver(req.params.id);
+  if (!driver) return res.status(404).json({ error: 'Driver not found.' });
+  const rid = req.body && req.body.restaurant_id ? String(req.body.restaurant_id) : null;
+  const ev = require('../events').getActiveEvent();
+  if (rid && !(ev && ev.restaurants.some((r) => r.id === rid))) return res.status(400).json({ error: 'Pick one of this weekend\'s restaurants.' });
+  db.prepare('UPDATE drivers SET run_restaurant_id = ? WHERE id = ?').run(rid, driver.id);
+  if (rid) {
+    db.prepare("SELECT id FROM orders WHERE driver_id = ? AND restaurant_id != ? AND status IN ('accepted','preparing')").all(driver.id, rid)
+      .forEach((o) => dispatch.unassignDriver(o.id, "driver switched today's run to another restaurant"));
+  }
+  await dispatch.dispatchPending();
+  res.json({ id: driver.id, run_restaurant_id: rid });
+});
+
+/** Load one of this driver's orders, or send 404. */
+function ownOrder(req, res) {
+  const order = orders.getOrder(Number(req.params.orderId));
+  if (!order || order.driver_id !== Number(req.params.id)) {
+    res.status(404).json({ error: 'Delivery not assigned to this driver.' });
+    return null;
+  }
+  return order;
+}
+
+/** Step 1 "Accept": the driver has seen the job. */
+router.post('/:id/orders/:orderId/accept', (req, res) => {
+  const o = ownOrder(req, res);
+  if (!o) return;
+  if (['delivered', 'cancelled'].includes(o.status)) return res.status(409).json({ error: `This order is ${o.status}.` });
+  if (!o.driver_accepted_at) {
+    db.prepare('UPDATE orders SET driver_accepted_at = ? WHERE id = ?').run(new Date().toISOString(), o.id);
+    orders.addOrderEvent(o.id, o.status, `Driver #${o.driver_id} accepted`);
+  }
+  res.json({ id: o.id, driver_accepted_at: orders.getOrder(o.id).driver_accepted_at });
+});
+
+/** Step 3 "On the way": heading to this customer now (after the pickup). */
+router.post('/:id/orders/:orderId/on-the-way', (req, res) => {
+  const o = ownOrder(req, res);
+  if (!o) return;
+  if (o.status !== 'out_for_delivery') return res.status(409).json({ error: 'Pick up the food first.' });
+  if (!o.on_the_way_at) {
+    db.prepare("UPDATE orders SET on_the_way_at = ?, updated_at = datetime('now') WHERE id = ?").run(new Date().toISOString(), o.id);
+    orders.addOrderEvent(o.id, o.status, 'Driver on the way');
+  }
+  res.json({ id: o.id, stage: 'on_the_way' });
 });
 
 router.post('/:id/location', async (req, res) => {
@@ -116,7 +191,10 @@ router.post('/:id/batches/:batchId/pickup', async (req, res) => {
   if (!driver || !batch) return res.status(404).json({ error: 'Driver or batch not found.' });
   const mine = db.prepare("SELECT * FROM orders WHERE batch_id = ? AND driver_id = ? AND status = 'preparing'").all(batch.id, driver.id);
   if (!mine.length) return res.status(409).json({ error: 'No orders waiting for you in this batch.' });
-  if (batch.status !== 'ready' && mine.some((o) => !o.ready_for_pickup)) {
+  // Ready when the kitchen pressed "Batch ready" - or once the pickup time has
+  // passed, so a driver is never stuck if the kitchen forgets to press it.
+  const pickupTimeReached = Date.now() >= Date.parse(batch.pickup_at);
+  if (batch.status !== 'ready' && !pickupTimeReached && mine.some((o) => !o.ready_for_pickup)) {
     return res.status(409).json({ error: 'The restaurant has not marked this batch ready yet.' });
   }
   await dispatch.rerouteDriver(batch.id, driver.id); // closest-first from the pickup point
@@ -135,7 +213,12 @@ router.post('/:id/orders/:orderId/status', async (req, res) => {
   if (!order || order.driver_id !== driverId) return res.status(404).json({ error: 'Delivery not assigned to this driver.' });
   const to = req.body && req.body.status;
   if (to !== 'delivered' || !orders.canTransition('driver', order.status, to)) {
-    return res.status(409).json({ error: order.status === 'preparing' ? 'Use "Picked up batch" first.' : `Cannot change from ${order.status} to ${to}.` });
+    return res.status(409).json({ error: order.status === 'preparing' ? 'Use "Picked up" first.' : `Cannot change from ${order.status} to ${to}.` });
+  }
+  // Handoff check: the customer reads their 4-digit code to the driver.
+  const code = String((req.body && req.body.code) || '').replace(/\D/g, '');
+  if (order.delivery_code && code !== order.delivery_code) {
+    return res.status(400).json({ error: code ? 'That code is wrong. Ask the customer for the 4-digit code on their phone.' : 'Type the customer\'s 4-digit code to mark it delivered.' });
   }
   let updated = orders.setStatus(order.id, 'delivered', `by driver #${driverId}`);
   if (order.payment_status === 'due_on_delivery') {

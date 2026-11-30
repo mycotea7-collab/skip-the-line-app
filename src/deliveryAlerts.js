@@ -21,6 +21,20 @@ const { sendText, clock } = require('./notifications');
 const { etasAlong, remainingStops, driverPosition, pickupPoint } = require('./eta');
 const { distanceM } = require('./geo');
 
+/**
+ * (d) ORDER CODE: right after an order is placed (or paid, with Stripe) the customer
+ *     gets their 4-digit handoff code by text:
+ *       "Skip the Line: your order code is 1234. Give it to your driver. Track: <link>"
+ *     Sent even if "text me updates" was unticked - it's the order confirmation.
+ *     Dry-run (logged, not sent) until Twilio keys are set.
+ */
+async function sendOrderCode(order) {
+  if (!order || !order.delivery_code) return null;
+  const already = db.prepare("SELECT 1 FROM notifications WHERE order_id = ? AND kind = 'code'").get(order.id);
+  if (already) return null;
+  return sendText({ ...order, sms_opt_in: 1 }, 'code', `Skip the Line: your order code is ${order.delivery_code}. Give it to your driver. Track: ${trackUrl(order)}`);
+}
+
 const trackUrl = (o) => `${config.baseUrl}/order.html?id=${o.id}&token=${o.public_token}`;
 
 function saveEta(orderId, etaMs, stop) {
@@ -87,4 +101,5 @@ async function onDriverLocation(driverId) {
   return checkClose(driverId, driverPosition(driverId));
 }
 
-module.exports = { onPickup, onDelivered, onDriverLocation, checkClose };
+module.exports = {
+  sendOrderCode, onPickup, onDelivered, onDriverLocation, checkClose };

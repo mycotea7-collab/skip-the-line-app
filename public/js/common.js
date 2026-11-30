@@ -21,6 +21,10 @@ async function api(url, options = {}) {
     body: options.body && typeof options.body !== 'string' ? JSON.stringify(options.body) : options.body,
   });
   const data = await res.json().catch(() => ({}));
+  // Admin sign-in expired / missing -> go to the sign-in page (not a browser pop-up).
+  if (res.status === 401 && String(url).startsWith('/api/admin/') && !location.pathname.startsWith('/admin/login')) {
+    location.href = `/admin/login?next=${encodeURIComponent(location.pathname + location.search)}`;
+  }
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
 }
@@ -55,21 +59,21 @@ const STATUS_LABELS = {
 /**
  * Brand header shared by every page. Put this in the page:
  *   <header class="brand" data-back="/" data-back-label="Restaurants"></header>
- * and it is filled with SKIP THE LINE. + tagline + the FLAT $10 DELIVERY pill
+ * and it is filled with "Skip the line" + tagline + the "Flat $10 delivery" pill
  * (the amount comes from the server's DELIVERY_FEE setting).
  */
 async function renderBrand() {
   const h = document.querySelector('header.brand');
   if (!h) return;
   const back = h.dataset.back ? `<a class="back" href="${esc(h.dataset.back)}">&larr; ${esc(h.dataset.backLabel || 'Back')}</a>` : '';
-  h.innerHTML = `${back}<a class="logo" href="/">SKIP THE LINE.</a>
-    <div class="tagline">Festival Food Delivered to Your Campsite</div>
-    <span class="pill" id="fee-pill">FLAT $10 DELIVERY</span>`;
-  h.insertAdjacentHTML('afterend', '<div class="wood" aria-hidden="true"></div>');
+  h.innerHTML = `${back}<a class="logo" href="/">Skip the line</a>
+    <div class="tagline">Festival food delivered to your campsite</div>
+    <span class="pill" id="fee-pill">Flat $10 delivery</span>`;
+  // (The old wood-plank divider was dropped for a cleaner look.)
   try {
     const cfg = await api('/api/config');
     const fee = cfg.delivery_fee_cents % 100 ? money(cfg.delivery_fee_cents) : '$' + cfg.delivery_fee_cents / 100;
-    document.getElementById('fee-pill').textContent = `FLAT ${fee} DELIVERY`;
+    document.getElementById('fee-pill').textContent = `Flat ${fee} delivery`;
   } catch {}
 }
 document.addEventListener('DOMContentLoaded', renderBrand);
@@ -143,8 +147,52 @@ function getGps() {
  */
 function windowSentence(w) {
   if (!w) return '';
-  const lead = w.status === 'upcoming' ? 'Ordering ahead: this order joins'
+  const lead = w.reason === 'full' ? 'This hour is full, so this order joins the next window -'
+    : w.status === 'upcoming' ? 'Ordering ahead: this order joins'
     : w.next_slot ? 'The last window closed, so this order joins the next one -'
     : 'This order joins';
   return `${lead} the ${clock(w.opens_at)}-${clock(w.closes_at)} window, with pickup about ${clock(w.pickup_at)} and delivery after that.`;
+}
+
+/* ---------- Time strip: Now · Cooking starts · Driver pickup ----------
+ * A big, phone-friendly row of three boxes with live countdowns:
+ *   Now            - the current time (ticks every second)
+ *   Cooking starts - when the order window closes and the kitchen cooks every order
+ *   Driver pickup  - when the driver picks the batch up (about 30 min later)
+ * Usage: <div class="time-strip" id="ts"></div>  then  renderTimeStrip('ts', window)
+ * where window = { closes_at, pickup_at } (ISO). Pass null to hide it.
+ */
+function renderTimeStrip(id, w, opts = {}) {
+  const el = typeof id === 'string' ? document.getElementById(id) : id;
+  if (!el) return;
+  el.hidden = !w;
+  if (!w) return;
+  const box = (label, iso, done) => `<div class="ts-box">
+      <div class="ts-label">${label}</div>
+      <div class="ts-time">${clock(iso)}</div>
+      <div class="ts-count" data-until="${esc(iso)}" data-done="${esc(done)}">${timeLeft(iso, done)}</div></div>`;
+  el.innerHTML = `<div class="ts-box now"><div class="ts-label">Now</div><div class="ts-time" data-now>${nowClock()}</div>
+      <div class="ts-count">${opts.nowNote || 'live'}</div></div>`
+    + box('Cooking starts', w.closes_at, 'cooking now')
+    + box('Driver pickup', w.pickup_at, 'picked up');
+}
+
+/** "in 12:34" / "in 1:05:09" until iso, or the `done` text once it has passed. */
+function timeLeft(iso, done = 'now') {
+  const ms = Date.parse(iso) - Date.now();
+  if (!(ms > 0)) return done;
+  const t = Math.floor(ms / 1000), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return 'in ' + (h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`);
+}
+
+// One ticker for every time strip on the page.
+setInterval(() => {
+  document.querySelectorAll('[data-now]').forEach((el) => { el.textContent = nowClock(); });
+  document.querySelectorAll('.ts-count[data-until]').forEach((el) => { el.textContent = timeLeft(el.dataset.until, el.dataset.done); });
+}, 1000);
+
+/** Current time with seconds, e.g. "5:42:07 PM". */
+function nowClock() {
+  return new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
 }
