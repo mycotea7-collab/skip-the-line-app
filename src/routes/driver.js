@@ -6,7 +6,7 @@
  *   POST /api/drivers/:id/availability                 { available }  on / off shift
  *   POST /api/drivers/:id/location                     { lat, lng }   phone GPS (driver map + ETAs + "close" texts)
  *   POST /api/drivers/:id/batches/:batchId/pickup      "Picked up batch": re-plan route, texts each customer
- *   POST /api/drivers/:id/run                          { restaurant_id | null }  "Today's run": one restaurant per run
+ *   POST /api/drivers/:id/run                          { restaurant_id | null }  the driver's team: one restaurant (null = any)
  *   POST /api/drivers/:id/orders/:orderId/accept       step 1 "Accept"
  *   (step 2 "Picked up" = the batch pickup above: one pickup for the whole run)
  *   POST /api/drivers/:id/orders/:orderId/on-the-way   step 3 "On the way" (customer sees it)
@@ -122,6 +122,8 @@ router.post('/:id/availability', async (req, res) => {
       .forEach((o) => dispatch.unassignDriver(o.id, 'driver went off shift'));
   }
   await dispatch.dispatchPending();
+  const mine = getDriver(id);
+  if (mine && mine.run_restaurant_id) await dispatch.rebalanceRestaurant(mine.run_restaurant_id); // team re-splits when a teammate comes on/off shift
   res.json({ id, is_available: available });
 });
 
@@ -133,15 +135,11 @@ router.post('/:id/run', async (req, res) => {
   const driver = getDriver(req.params.id);
   if (!driver) return res.status(404).json({ error: 'Driver not found.' });
   const rid = req.body && req.body.restaurant_id ? String(req.body.restaurant_id) : null;
-  const ev = require('../events').getActiveEvent();
-  if (rid && !(ev && ev.restaurants.some((r) => r.id === rid))) return res.status(400).json({ error: 'Pick one of this weekend\'s restaurants.' });
-  db.prepare('UPDATE drivers SET run_restaurant_id = ? WHERE id = ?').run(rid, driver.id);
-  if (rid) {
-    db.prepare("SELECT id FROM orders WHERE driver_id = ? AND restaurant_id != ? AND status IN ('accepted','preparing')").all(driver.id, rid)
-      .forEach((o) => dispatch.unassignDriver(o.id, "driver switched today's run to another restaurant"));
+  try {
+    res.json(await dispatch.assignTeam(driver.id, rid)); // team = the restaurant this driver works (smart split)
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
   }
-  await dispatch.dispatchPending();
-  res.json({ id: driver.id, run_restaurant_id: rid });
 });
 
 /** Load one of this driver's orders, or send 404. */

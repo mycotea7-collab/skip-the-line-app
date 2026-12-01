@@ -1,0 +1,93 @@
+{
+  "id": "this-weekend",
+  "name": "",
+  "dates": "",
+  "restaurants": [
+    {
+      "id": "restaurant-1",
+      "name": "Demo Grill",
+      "logo_text": "DG",
+      "tagline": "Sample menu - rename me at /r",
+      "menu": [
+        {
+          "id": "smash-burger",
+          "name": "Smash Burger",
+          "description": "",
+          "price": 12,
+          "category": "Mains",
+          "available": true
+        },
+        {
+          "id": "chicken-sandwich",
+          "name": "Chicken Sandwich",
+          "description": "",
+          "price": 11,
+          "category": "Mains",
+          "available": true
+        },
+        {
+          "id": "fries",
+          "name": "Fries",
+          "description": "",
+          "price": 5,
+          "category": "Sides",
+          "available": true
+        },
+        {
+          "id": "lemonade",
+          "name": "Lemonade",
+          "description": "",
+          "price": 4,
+          "category": "Drinks",
+          "available": true
+        }
+      ],
+      "window_offset": 30,
+      "hours": null,
+      "paused": false
+    },
+    {
+      "id": "restaurant-2",
+      "name": "Demo Tacos",
+      "logo_text": "DT",
+      "tagline": "Sample menu - rename me at /r",
+      "menu": [
+        {
+          "id": "taco-trio",
+          "name": "Taco Trio",
+          "description": "",
+          "price": 11,
+          "category": "Mains",
+          "available": true
+        },
+        {
+          "id": "burrito",
+          "name": "Burrito",
+          "description": "",
+          "price": 12,
+          "category": "Mains",
+          "available": true
+        },
+        {
+          "id": "chips-salsa",
+          "name": "Chips & Salsa",
+          "description": "",
+          "price": 4,
+          "category": "Sides",
+          "available": true
+        },
+        {
+          "id": "horchata",
+          "name": "Horchata",
+          "description": "",
+          "price": 4,
+          "category": "Drinks",
+          "available": true
+        }
+      ],
+      "window_offset": 30,
+      "hours": null,
+      "paused": false
+    }
+  ]
+}

@@ -389,3 +389,14 @@ Every window still ends with 30 minutes of cooking and then one driver pickup (7
 - Missed a window? The order goes into that restaurant's next slot, still on its own boundary.
 - **Only the organizer can change it:** Admin → Restaurants → "Windows close at" (:00 / :30) for each restaurant. Restaurant owners can't (the restaurant API refuses `window_offset` with 403). In an event file it's `window_offset` (minutes past the hour, 0-59).
 - Boundaries use the server clock, so set `TZ=America/New_York` on Render.
+
+## Driver teams and smart routing
+
+With four drivers you can run two teams of two: two drivers handle one restaurant's deliveries, two handle the other's.
+
+- **Assign teams:** Admin -> Drivers -> the **Team** column (or the Team box when adding a driver). New drivers are placed automatically on the restaurant with the fewest drivers, so adding four in a row gives 2 + 2. Choose "Any restaurant" for a driver who should help wherever needed.
+- **Smart split:** when a restaurant's window closes, its orders are divided evenly among its on-shift team drivers by area (each driver gets one cluster of campsites), then each driver's stops are ordered nearest-first with a 2-opt tidy-up (`src/teamSplit.js`, `src/routing.js`). No paid AI is used. The team ignores the per-driver stop cap.
+- **Drivers** see only their own stops, in order, with Get directions links. **Admin** sees everyone's split under Drivers -> "Smart split" and can press **Re-split** while a batch is cooking/ready.
+- Going on/off shift or changing a driver's team re-deals orders the driver has not accepted yet. A restaurant with no team driver on shift falls back to drivers with no team.
+- Pay is unchanged: $6 of each $10 delivery fee to the driver, $4 to the platform.
+- Test: `node scripts/team-split-test.js` (also part of `npm run smoke`).

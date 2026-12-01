@@ -186,13 +186,68 @@ router.get('/map', (req, res) => {
 
 /** Drivers with their login code + QR link (admin only). */
 router.get('/drivers', (req, res) => {
-  const list = db.prepare('SELECT id, name, phone, is_available, lat, lng, location_at FROM drivers ORDER BY name').all();
+  const list = db.prepare('SELECT id, name, phone, is_available, lat, lng, location_at, run_restaurant_id FROM drivers ORDER BY name').all();
   res.json(list.map((d) => {
     const c = tokens.driverCredentials(d.id);
     const active = db.prepare("SELECT COUNT(*) AS n FROM orders WHERE driver_id = ? AND status IN ('accepted','preparing','out_for_delivery')").get(d.id).n;
-    return { ...d, is_available: Boolean(d.is_available), active_orders: active, code: c.code, login_url: driverLoginUrl(c.token) };
+    return { ...d, team_restaurant_id: d.run_restaurant_id || null, is_available: Boolean(d.is_available), active_orders: active, code: c.code, login_url: driverLoginUrl(c.token) };
   }));
 });
+
+/** Organizer only: put a driver on a restaurant's team ({restaurant_id} or null = any restaurant). */
+router.put('/drivers/:id/team', wrap(async (req, res) => {
+  const rid = req.body && req.body.restaurant_id ? String(req.body.restaurant_id) : null;
+  try {
+    res.json(await dispatch.assignTeam(Number(req.params.id), rid));
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
+  }
+}));
+
+/**
+ * TEAMS + SPLIT view: per restaurant, its team drivers, and for each batch still being cooked /
+ * delivered, which driver has which stops (in route order) plus any orders still waiting.
+ */
+router.get('/teams', (req, res) => {
+  batches.tick();
+  const ev = events.getActiveEvent();
+  if (!ev) return res.json({ restaurants: [] });
+  const drivers = db.prepare('SELECT id, name, is_available, run_restaurant_id FROM drivers ORDER BY name').all();
+  res.json({
+    restaurants: ev.restaurants.filter((r) => r.name).map((r) => {
+      const team = drivers.filter((d) => d.run_restaurant_id === r.id);
+      const bl = db.prepare("SELECT * FROM batches WHERE event_id = ? AND restaurant_id = ? AND status IN ('cooking','ready','out') ORDER BY id DESC LIMIT 4").all(ev.id, r.id);
+      return {
+        id: r.id, name: r.name,
+        drivers: team.map((d) => ({ id: d.id, name: d.name, is_available: Boolean(d.is_available) })),
+        on_shift: team.filter((d) => d.is_available).length,
+        batches: bl.map((b) => {
+          const os = db.prepare("SELECT id, status, driver_id, route_seq, campsite, customer_name, driver_accepted_at FROM orders WHERE batch_id = ? AND status != 'cancelled' ORDER BY route_seq, id").all(b.id);
+          const byDriver = new Map();
+          os.filter((o) => o.driver_id).forEach((o) => { (byDriver.get(o.driver_id) || byDriver.set(o.driver_id, []).get(o.driver_id)).push(o); });
+          return {
+            id: b.id, status: b.status, closes_at: b.closes_at, pickup_at: b.pickup_at, route_notes: b.route_notes || '',
+            unassigned: os.filter((o) => !o.driver_id && ['accepted', 'preparing'].includes(o.status)).length,
+            drivers: [...byDriver].map(([id, list]) => ({
+              id, name: (drivers.find((d) => d.id === id) || {}).name || `#${id}`,
+              stops: list.map((o) => ({ order_id: o.id, stop: o.route_seq, campsite: o.campsite, customer: o.customer_name, status: o.status })),
+            })),
+          };
+        }),
+      };
+    }),
+  });
+});
+
+/** Organizer only: deal a batch's not-yet-picked-up orders out again between the team. */
+router.post('/batches/:id/resplit', wrap(async (req, res) => {
+  const b = batches.getBatch(Number(req.params.id));
+  if (!b) return res.status(404).json({ error: 'Batch not found.' });
+  if (!['cooking', 'ready'].includes(b.status)) return res.status(409).json({ error: 'Only a closed batch that is still waiting for pickup can be re-split.' });
+  if (!dispatch.teamDrivers(b.restaurant_id).length) return res.status(409).json({ error: 'No team driver is on shift for this restaurant.' });
+  const n = await dispatch.resplitBatch(b.id, { force: true });
+  res.json({ batch_id: b.id, assigned: n });
+}));
 
 /** Driver QR code: opens that driver's map + route. */
 router.get('/drivers/:id/qr.:fmt(png|svg)', wrap(async (req, res) => {
@@ -212,11 +267,20 @@ router.post('/drivers', wrap(async (req, res) => {
   const name = String((req.body && req.body.name) || '').trim().slice(0, 100);
   const phone = String((req.body && req.body.phone) || '').trim().slice(0, 30);
   if (!name) return res.status(400).json({ error: 'Driver name is required.' });
-  const info = db.prepare('INSERT INTO drivers (name, phone) VALUES (?, ?)').run(name, phone || null);
+  // Team: the restaurant's id, "any" (no team), or left out = the listed restaurant with the fewest
+  // team drivers, so four drivers added one after another end up two and two.
+  const want = req.body && req.body.restaurant_id;
+  const ev = events.getActiveEvent();
+  let team = null;
+  if (want && want !== 'any') {
+    if (!(ev && ev.restaurants.some((r) => r.id === String(want)))) return res.status(400).json({ error: "Pick one of this weekend's restaurants." });
+    team = String(want);
+  } else if (!want) team = dispatch.defaultTeamFor();
+  const info = db.prepare('INSERT INTO drivers (name, phone, run_restaurant_id) VALUES (?, ?, ?)').run(name, phone || null, team);
   const c = tokens.driverCredentials(info.lastInsertRowid);
   await dispatch.dispatchPending();
-  const d = db.prepare('SELECT id, name, phone, is_available FROM drivers WHERE id = ?').get(info.lastInsertRowid);
-  res.status(201).json({ ...d, code: c.code, login_url: driverLoginUrl(c.token) });
+  const d = db.prepare('SELECT id, name, phone, is_available, run_restaurant_id FROM drivers WHERE id = ?').get(info.lastInsertRowid);
+  res.status(201).json({ ...d, team_restaurant_id: d.run_restaurant_id || null, code: c.code, login_url: driverLoginUrl(c.token) });
 }));
 
 router.delete('/drivers/:id', (req, res) => {

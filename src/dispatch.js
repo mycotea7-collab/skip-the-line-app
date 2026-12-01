@@ -11,6 +11,17 @@
  *   4. For each driver, routing.orderStops() decides which stop is 1st, 2nd...
  *      (built-in planner, optionally reviewed by AI) -> orders.route_seq.
  *
+ * TEAMS (smart / auto routing, Michael t97u): a driver whose team (drivers.run_restaurant_id)
+ * is this restaurant belongs to its team. When the restaurant has team drivers on shift, the
+ * whole batch is split between ALL of them (teamSplit.js: balanced counts, one compact area
+ * each, nearest stop first), instead of the "as few drivers as needed" rule above. One team
+ * driver on shift gets everything. With no team driver on shift it falls back to the
+ * behaviour above (unassigned drivers). Team members ignore MAX_STOPS_PER_DRIVER: the team
+ * is expected to carry the whole batch.
+ * The split happens when the window closes (drivers see their stops while the food cooks) and
+ * re-balances by itself when a team driver goes on/off shift or changes team, as long as the
+ * driver hasn't accepted the stop yet. Admin can force a fresh split (resplitBatch).
+ *
  * If no driver is free, orders wait and dispatchPending() retries (every tick,
  * when a driver comes on shift, or when an admin presses "Re-run dispatch").
  */
@@ -19,6 +30,7 @@ const { db } = require('./db');
 const events = require('./events');
 const { addOrderEvent } = require('./orders');
 const routing = require('./routing');
+const { splitStops, balancedSizes } = require('./teamSplit');
 
 const ACTIVE = "('accepted','preparing','out_for_delivery')";
 
@@ -36,6 +48,18 @@ function availableDrivers(restaurantId = null) {
     .all()
     .filter((d) => d.active_count < config.maxStopsPerDriver)
     .filter((d) => !restaurantId || !d.run_restaurant_id || d.run_restaurant_id === restaurantId);
+}
+
+/** On-shift drivers teamed to this restaurant (no stop cap), least busy first. */
+function teamDrivers(restaurantId) {
+  if (!restaurantId) return [];
+  return db
+    .prepare(
+      `SELECT d.*, (SELECT COUNT(*) FROM orders o WHERE o.driver_id = d.id AND o.status IN ${ACTIVE}) AS active_count
+       FROM drivers d WHERE d.is_available = 1 AND d.run_restaurant_id = ?
+       ORDER BY active_count ASC, CASE WHEN d.last_assigned_at IS NULL THEN 0 ELSE 1 END, d.last_assigned_at ASC, d.id ASC`
+    )
+    .all(restaurantId);
 }
 
 /** Pickup point for a batch: restaurant pin if set, else the driver's GPS (when
@@ -72,6 +96,9 @@ async function dispatchBatch(batchId) {
   const waiting = db.prepare("SELECT * FROM orders WHERE batch_id = ? AND driver_id IS NULL AND status IN ('accepted','preparing')").all(batchId);
   if (!waiting.length) return 0;
 
+  const team = teamDrivers(batch.restaurant_id);
+  if (team.length) return dispatchToTeam(batch, waiting, team);
+
   const drivers = availableDrivers(batch.restaurant_id);
   if (!drivers.length) return 0;
   const k = Math.min(drivers.length, Math.ceil(waiting.length / config.maxStopsPerDriver));
@@ -100,6 +127,97 @@ async function dispatchBatch(batchId) {
   return assigned;
 }
 
+/** Smart split of `pool` between the restaurant's on-shift team drivers. Returns number assigned. */
+async function dispatchToTeam(batch, pool, team) {
+  const start = startPoint(batch, pool);
+  const sizes = balancedSizes(pool.length, team.map((d) => d.active_count));
+  const groups = splitStops(start, pool, sizes);
+  let assigned = 0;
+  const touched = [];
+  const upd = db.prepare("UPDATE orders SET driver_id = ?, updated_at = datetime('now') WHERE id = ?");
+  groups.forEach((group, i) => {
+    const d = team[i];
+    for (const o of group) {
+      upd.run(d.id, o.id);
+      addOrderEvent(o.id, o.status, `Driver assigned: ${d.name} (#${d.id}) - team split${team.length > 1 ? ` between ${team.length} drivers` : ''}`);
+      assigned++;
+    }
+    if (group.length) {
+      db.prepare('UPDATE drivers SET last_assigned_at = ? WHERE id = ?').run(new Date().toISOString(), d.id);
+      touched.push({ d, n: group.length });
+    }
+  });
+  for (const t of touched) await rerouteDriver(batch.id, t.d.id);
+  const note = `Smart split between ${team.length} team driver${team.length === 1 ? '' : 's'}: ${touched.map((t) => `${t.d.name} ${t.n} stop${t.n === 1 ? '' : 's'}`).join(', ')}. ` +
+    `Each driver gets one area; stops ordered nearest-first (+ 2-opt).`;
+  db.prepare('UPDATE batches SET route_notes = ? WHERE id = ?').run(note, batch.id);
+  return assigned;
+}
+
+/**
+ * Re-split a closed batch between its team. Orders already picked up never move.
+ * force = true (admin button): every not-yet-picked-up order is re-dealt, including ones a
+ * driver accepted. force = false (automatic, when the team changes): only unassigned orders
+ * and ones their driver hasn't accepted are re-dealt, and nothing moves if the counts are
+ * already within 1 of each other. Returns the number of orders (re)assigned.
+ */
+async function resplitBatch(batchId, { force = false } = {}) {
+  const batch = db.prepare('SELECT * FROM batches WHERE id = ?').get(batchId);
+  if (!batch || !['cooking', 'ready'].includes(batch.status)) return 0;
+  const team = teamDrivers(batch.restaurant_id);
+  if (!team.length) return 0;
+  const open = db.prepare("SELECT * FROM orders WHERE batch_id = ? AND status IN ('accepted','preparing')").all(batchId);
+  const movable = open.filter((o) => force || !o.driver_id || !o.driver_accepted_at || !team.some((d) => d.id === o.driver_id));
+  if (!movable.length) return 0;
+  if (!force) {
+    const counts = new Map(team.map((d) => [d.id, open.filter((o) => o.driver_id === d.id).length]));
+    const vals = [...counts.values()];
+    const strays = open.some((o) => o.driver_id && !counts.has(o.driver_id));
+    if (!open.some((o) => !o.driver_id) && !strays && Math.max(...vals) - Math.min(...vals) <= 1) return 0;
+  }
+  for (const o of movable) if (o.driver_id) unassignDriver(o.id, force ? 'admin re-split' : 'team changed');
+  return dispatchBatch(batchId);
+}
+
+/** Re-balance the current batches of one restaurant (call when its team or shifts change). */
+async function rebalanceRestaurant(restaurantId) {
+  if (!restaurantId) return 0;
+  const list = db.prepare("SELECT id FROM batches WHERE restaurant_id = ? AND status IN ('cooking','ready') ORDER BY id").all(restaurantId);
+  let n = 0;
+  for (const b of list) n += await resplitBatch(b.id);
+  return n;
+}
+
+/**
+ * Put a driver on a restaurant's team (rid) or take them off teams (null = any restaurant).
+ * Unpicked orders from other restaurants are handed back, then both teams re-balance.
+ */
+async function assignTeam(driverId, rid) {
+  const d = db.prepare('SELECT * FROM drivers WHERE id = ?').get(driverId);
+  if (!d) throw Object.assign(new Error('Driver not found.'), { status: 404 });
+  const ev = events.getActiveEvent();
+  if (rid && !(ev && ev.restaurants.some((r) => r.id === rid))) throw Object.assign(new Error("Pick one of this weekend's restaurants."), { status: 400 });
+  const before = d.run_restaurant_id || null;
+  db.prepare('UPDATE drivers SET run_restaurant_id = ? WHERE id = ?').run(rid || null, driverId);
+  if (rid) {
+    db.prepare("SELECT id FROM orders WHERE driver_id = ? AND restaurant_id != ? AND status IN ('accepted','preparing')").all(driverId, rid)
+      .forEach((o) => unassignDriver(o.id, "driver switched teams to another restaurant"));
+  }
+  await dispatchPending();
+  await rebalanceRestaurant(rid);
+  if (before && before !== rid) await rebalanceRestaurant(before);
+  return { id: driverId, run_restaurant_id: rid || null };
+}
+
+/** Team a brand-new driver joins by default: the listed restaurant with the fewest team drivers. */
+function defaultTeamFor() {
+  const ev = events.getActiveEvent();
+  const list = ev ? ev.restaurants.filter(events.isListed) : [];
+  if (!list.length) return null;
+  const count = (id) => db.prepare('SELECT COUNT(*) AS n FROM drivers WHERE run_restaurant_id = ?').get(id).n;
+  return list.map((r) => ({ id: r.id, n: count(r.id) })).sort((a, b) => a.n - b.n)[0].id;
+}
+
 /** Retry dispatch for every closed batch that still has unassigned orders. */
 async function dispatchPending() {
   const batches = db
@@ -120,4 +238,4 @@ function unassignDriver(orderId, reason) {
   if (o) addOrderEvent(orderId, o.status, `Driver unassigned${reason ? ': ' + reason : ''}`);
 }
 
-module.exports = { dispatchBatch, dispatchPending, unassignDriver, rerouteDriver, availableDrivers };
+module.exports = { dispatchBatch, dispatchPending, unassignDriver, rerouteDriver, availableDrivers, teamDrivers, resplitBatch, rebalanceRestaurant, assignTeam, defaultTeamFor };

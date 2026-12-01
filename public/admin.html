@@ -116,8 +116,11 @@
     <section class="card" id="drivers">
       <h2>Drivers <a class="top" href="#hub">↑ hub</a></h2>
       <p class="muted">Each driver gets their own QR code and login code. Scanning it - or typing the code at <code>/d</code> - opens their map with their stops in delivery order and a time window for each.</p>
-      <form id="drv-form" class="row"><label>Name<input name="name" required /></label><label>Phone<input name="phone" type="tel" /></label><button type="submit">Add driver</button></form>
+      <p class="muted"><strong>Teams &amp; smart routing:</strong> put each driver on a restaurant's team (new drivers are placed automatically so teams stay balanced, e.g. 4 drivers = 2 + 2). When a restaurant's window closes, its orders are split between its on-shift team drivers by area, and each driver gets their own stops nearest-first.</p>
+      <form id="drv-form" class="row"><label>Name<input name="name" required /></label><label>Phone<input name="phone" type="tel" /></label><label>Team<select name="restaurant_id" id="drv-team-new"></select></label><button type="submit">Add driver</button></form>
       <div class="scroll"><table class="list" id="drv"></table></div>
+      <h3>Smart split (who has which orders)</h3>
+      <div id="teams"><p class="muted">Loading...</p></div>
     </section>
 
     <!-- STOREFRONT + ENTRY POINTS -->
@@ -335,10 +338,15 @@
 
     // ---------- Drivers ----------
     async function loadDrivers() {
-      const list = await api('/api/admin/drivers');
+      const [list, teams] = await Promise.all([api('/api/admin/drivers'), api('/api/admin/teams')]);
       state.drivers = list;
-      $('drv').innerHTML = '<tr><th>QR</th><th>Driver</th><th>Login code</th><th>Phone</th><th>Shift</th><th>Active jobs</th><th>Last GPS</th><th></th></tr>' + (list.map((d) => `
+      const rests = teams.restaurants;
+      const teamOpts = (sel) => `<option value="any" ${!sel ? 'selected' : ''}>Any restaurant</option>` + rests.map((r) => `<option value="${esc(r.id)}" ${r.id === sel ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
+      if (document.activeElement !== $('drv-team-new')) $('drv-team-new').innerHTML = '<option value="">Auto (balance the teams)</option>' + teamOpts(null).replace(' selected', '');
+      renderTeams(teams);
+      $('drv').innerHTML = '<tr><th>QR</th><th>Driver</th><th>Team</th><th>Login code</th><th>Phone</th><th>Shift</th><th>Active jobs</th><th>Last GPS</th><th></th></tr>' + (list.map((d) => `
         <tr><td><img class="qr" alt="QR for ${esc(d.name)}" src="/api/admin/drivers/${d.id}/qr.svg?v=${esc(d.code)}" /></td><td>${esc(d.name)}</td>
+          <td><select data-team="${d.id}" aria-label="Team for ${esc(d.name)}">${teamOpts(d.team_restaurant_id)}</select></td>
           <td><span class="countdown" style="font-size:20px">${esc(d.code)}</span><div class="muted">type at /d</div></td><td>${esc(d.phone || '')}</td>
           <td><button class="small ${d.is_available ? '' : 'secondary'}" data-shift="${d.id}" data-on="${d.is_available ? 0 : 1}">${d.is_available ? 'On shift' : 'Off shift'}</button></td>
           <td>${d.active_orders}</td><td>${d.location_at ? clock(d.location_at) : '-'}</td>
@@ -352,7 +360,26 @@
     $('drv-form').onsubmit = (e) => {
       e.preventDefault();
       const f = new FormData(e.target);
-      act(async () => { await api('/api/admin/drivers', { method: 'POST', body: { name: f.get('name'), phone: f.get('phone') } }); e.target.reset(); });
+      act(async () => { await api('/api/admin/drivers', { method: 'POST', body: { name: f.get('name'), phone: f.get('phone'), restaurant_id: f.get('restaurant_id') || undefined } }); e.target.reset(); });
+    };
+    // Organizer: move a driver to another restaurant's team (orders re-balance by themselves).
+    $('drv').addEventListener('change', (e) => {
+      const s = e.target.closest('[data-team]'); if (!s) return;
+      act(() => api(`/api/admin/drivers/${s.dataset.team}/team`, { method: 'PUT', body: { restaurant_id: s.value === 'any' ? null : s.value } }));
+    });
+    // Smart split panel: per restaurant, each team driver's stops in route order.
+    function renderTeams(t) {
+      $('teams').innerHTML = t.restaurants.map((r) => `<div class="paper">
+          <div class="ptitle">${esc(r.name)} · team: ${r.drivers.map((d) => `${esc(d.name)}${d.is_available ? '' : ' (off shift)'}`).join(', ') || 'no drivers yet'}</div>
+          ${r.batches.map((b) => `<p class="foot"><b>${clock(b.closes_at)} window</b> · pickup ${clock(b.pickup_at)} · ${esc(b.status)}${b.unassigned ? ` · <span class="error">${b.unassigned} waiting for a driver</span>` : ''}
+            ${['cooking', 'ready'].includes(b.status) ? `<button class="small secondary" data-resplit="${b.id}">Re-split</button>` : ''}</p>
+            ${b.drivers.map((d) => `<div><strong>${esc(d.name)}</strong> · ${d.stops.length} stop${d.stops.length === 1 ? '' : 's'}: ${d.stops.map((s) => `${s.stop || '?'}. ${esc(s.campsite || 'pin')} (#${s.order_id})`).join(' → ')}</div>`).join('') || '<div class="muted">No orders assigned yet.</div>'}
+            ${b.route_notes ? `<p class="foot">${esc(b.route_notes)}</p>` : ''}`).join('') || '<p class="foot">No closed batches yet. After a window closes, the orders are split between this team automatically.</p>'}
+        </div>`).join('') || '<p class="muted">No restaurants yet.</p>';
+    }
+    $('teams').onclick = (e) => {
+      const b = e.target.closest('[data-resplit]');
+      if (b && confirm('Deal these orders out again between the team? Orders already picked up stay put.')) act(() => api(`/api/admin/batches/${b.dataset.resplit}/resplit`, { method: 'POST' }));
     };
     $('drv').onclick = (e) => {
       const b = e.target.closest('button');

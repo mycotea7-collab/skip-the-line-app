@@ -28,7 +28,8 @@
       <label id="who-wrap">I am<select id="who"></select></label>
       <div class="earn"><div><b id="earned">$0.00</b>Earned today <span class="muted" id="earned-n"></span></div><div><b id="run-pay">$0.00</b>This run</div></div>
       <p class="muted" id="pay-note" hidden></p>
-      <label>Today's run<select id="run"></select></label>
+      <label>Today's run (your team)<select id="run"></select></label>
+      <p class="muted" id="team-note" hidden></p>
       <div id="jobs"></div>
       <div class="map driver-map" id="map"></div>
       <p class="muted center" id="map-legend">🚚 you · <span class="pin-inline">1</span> <span class="pin-inline">2</span> <span class="pin-inline">3</span> stops in delivery order · ▣ pickup</p>
@@ -164,6 +165,13 @@
         if (document.activeElement !== $('run')) {
           $('run').innerHTML = '<option value="">Any restaurant</option>' + data.restaurants.map((r) => `<option value="${esc(r.id)}" ${r.id === data.driver.run_restaurant_id ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
         }
+        // Teams: the organizer sets it; a driver can pick only while they have no team yet.
+        const team = data.restaurants.find((r) => r.id === data.driver.run_restaurant_id);
+        $('run').disabled = Boolean(token && team);
+        $('team-note').hidden = false;
+        $('team-note').textContent = team
+          ? `You're on the ${team.name} team. Smart routing splits each batch between the team's drivers by area, so you only see your own stops, nearest first. Ask the organizer to change teams.`
+          : 'Pick your restaurant team so orders can be split fairly between teammates.';
         const typing = document.activeElement && document.activeElement.id && document.activeElement.id.startsWith('code-');
         if (!typing) {
           const done = data.deliveries.filter((o) => o.status === 'delivered');

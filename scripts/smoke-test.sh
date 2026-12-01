@@ -43,6 +43,7 @@ check "track page shows code card + 5 stages" "$(curl -s $B/order.html | grep -o
 check "driver page: earnings, Navigate, Today's run, code step" "$(cat public/driver.html | grep -oE 'Earned today|Get directions|Today.s run|data-accept|data-way|data-done' | sort -u | wc -l | tr -d ' ')" "6"
 check "vendor portal: Orders | Sales | Menu & hours, kitchen card, Totals, hours, order limit, Showing/Hidden" "$(cat public/restaurant.html | grep -oE 'id="tab-orders"|id="tab-sales"|id="tab-menu"|Menu &amp; hours|id="k-orders"|Start cooking all|data-view="totals"|big-totals|Time now|id="h-open"|id="h-close"|Order limit|orders / hour|Showing|Hidden|Sold today|Sign out' | sort -u | wc -l | tr -d ' ')" "17"
 check "owner screen: per-restaurant cards, Owed to vendor, total owed" "$(cat public/admin.html | grep -oE 'Owner<|Sold today|Owed to vendor|Total owed to vendors|/api/admin/owed|Food sales only. Delivery fees and tips are not included.|Back to customer view' | sort -u | wc -l | tr -d ' ')" "7"
+check "admin Drivers: team picker + smart split panel; driver page shows team" "$(grep -cE 'data-team=|id="teams"|data-resplit=|Smart split' public/admin.html | tr -d ' '),$(grep -cE 'id="team-note"|smart routing|Smart routing' public/driver.html | tr -d ' ')" "5,2"
 check "owner screen shows platform revenue and driver payouts" "$(cat public/admin.html | grep -cE 'Platform revenue:|Driver payouts:')" "2"
 check "driver page explains the \$6 fee share" "$(grep -c 'of the' public/driver.html),$(grep -c 'delivery fee, plus' public/driver.html)" "1,1"
 check "v4 look: bundled blackletter font, pills, gold gradient, white cards" "$(curl -s $B/css/style.css | grep -oE "font-family: 'Pirata One'|\.pills \.on|linear-gradient\(180deg, var\(--gold-light\), #d9a52b\)|\.paper \{|table\.plain" | sort -u | wc -l | tr -d ' '),$(curl -s -o /dev/null -w '%{http_code}' $B/fonts/pirata-one-latin.woff2)" "5,200"
@@ -152,8 +153,8 @@ DASH=$(curl -s -H "X-Restaurant-Token: $TOKEN" $B/api/restaurant/restaurant-1/da
 check "dashboard slot: open, 5 orders, \$62.50 food" "$(echo "$DASH" | j 'const s=o.slots[0]; [s.status,s.order_count,s.food_revenue_cents].join()')" "open,5,6250"
 check "dashboard prep list aggregated" "$(echo "$DASH" | j 'o.slots[0].prep_list.map(p=>p.name+" x"+p.qty).join()')" "Burger x5"
 
-D1=$(apost /api/admin/drivers '{"name":"Driver One","phone":"5550001111"}')
-apost /api/admin/drivers '{"name":"Driver Two"}' >/dev/null
+D1=$(apost /api/admin/drivers '{"name":"Driver One","phone":"5550001111","restaurant_id":"any"}')
+apost /api/admin/drivers '{"name":"Driver Two","restaurant_id":"any"}' >/dev/null
 DCODE=$(echo "$D1" | j 'o.code')
 check "driver gets login code (D + 5) + QR link" "$(echo "$D1" | j '/^D[2-9A-HJKMNP-Z]{5}$/.test(o.code) && o.login_url.includes("/d?token=")')" "true"
 DLOGIN=$(post /api/login "{\"code\":\"$DCODE\"}")
@@ -349,6 +350,48 @@ check "both demo restaurants listed with items + an open window" "$(curl -s http
 check "demo menu loads for the menu page" "$(curl -s http://localhost:$P2/api/restaurants/restaurant-1 | j 'o.menu.map(m=>m.name+" "+m.price).join("|")')" "Smash Burger 12|Chicken Sandwich 11|Fries 5|Lemonade 4"
 check "home page: Restaurant owners / Drivers / Admin buttons" "$(curl -s http://localhost:$P2/ | grep -oE 'href="/r">🍳 Restaurant owners|href="/d">🚚 Drivers|href="/admin">🔑 Admin' | wc -l | tr -d ' ')" "3"
 check "Home link on staff pages" "$(for f in d admin-login driver r restaurant admin; do grep -cE 'href="/">‹ (Home|Back to customer view)' public/$f.html; done | tr '\n' ,)" "1,1,1,1,1,1,"
+echo "== Driver teams + smart split (second server: demo restaurants, drivers added with no team chosen)"
+SP=$(node scripts/team-split-test.js)
+check "splitter: balanced counts, one area per driver, never worse than a plain split" "$SP" "sizes [[3,2],[1,3],[3,2,2],[3],[0,0]] | areas 1.3.5.7.9/2.4.6.8.10 | seven 4/3 | loaded 2/4 | one 10 none 0/0 | three 120.121.122/110.111.112/100.101.102 | random worse:0 lost:0"
+A2="-u admin:change-me"; U2="http://localhost:$P2"
+for n in Ann Bo Cy Dee; do curl -s $A2 $JSON -d "{\"name\":\"$n\"}" $U2/api/admin/drivers >/dev/null; done
+check "4 new drivers land 2 + 2 on the two restaurants' teams" "$(curl -s $A2 $U2/api/admin/drivers | j 'o.map(d=>d.name+":"+d.team_restaurant_id).join()')" "Ann:restaurant-1,Bo:restaurant-2,Cy:restaurant-1,Dee:restaurant-2"
+put2() { curl -s $A2 $JSON -X "$1" -d "$3" "$U2$2"; }
+# Orders at restaurant-1: east/west campsites handed in alternating order.
+TEAMORD() { curl -s $JSON -d "{\"restaurant_id\":\"$1\",\"items\":[{\"id\":\"$(curl -s $U2/api/restaurants/$1 | j 'o.menu[0].id')\",\"qty\":1}],\"customer\":{\"name\":\"T$3\",\"phone\":\"555${3}0000\"},\"delivery\":{\"campsite\":\"$4\"},\"location\":{\"lat\":$5,\"lng\":$6,\"source\":\"pin\"}}" $U2/api/orders >/dev/null; }
+for i in 1 2 3 4; do
+  TEAMORD restaurant-1 x 10$i "E$i" "40.000$i" "-74.99$((i+3))"
+  TEAMORD restaurant-1 x 20$i "W$i" "39.999$i" "-75.00$((i+3))"
+done
+TB1=$(curl -s $A2 $U2/api/admin/batches | j 'o.find(b=>b.restaurant_id==="restaurant-1"&&b.status==="open").id')
+curl -s $A2 -X POST $U2/api/admin/batches/$TB1/close >/dev/null; sleep 0.5
+TM() { curl -s $A2 $U2/api/admin/teams | j "$1"; }
+check "restaurant 1's 8 orders split 4 + 4 between ITS two drivers; none to the other team" "$(TM 'const r=o.restaurants.find(x=>x.id==="restaurant-1"),b=r.batches[0];b.drivers.map(d=>d.name+":"+d.stops.length).sort().join()+" unassigned:"+b.unassigned+" r2:"+o.restaurants.find(x=>x.id==="restaurant-2").batches.length')" "Ann:4,Cy:4 unassigned:0 r2:0"
+check "each driver got one whole area (all east or all west), stops numbered 1-4" "$(TM 'const b=o.restaurants.find(x=>x.id==="restaurant-1").batches[0];b.drivers.map(d=>[...new Set(d.stops.map(s=>s.campsite[0]))].join("")+d.stops.map(s=>s.stop).join("")).sort().join()')" "E1234,W1234"
+check "a driver's own page lists only their 4 stops (smart routing, nearest first)" "$(for id in 1 3; do curl -s $A2 $U2/api/drivers/$id/deliveries | j 'o.deliveries.filter(d=>d.status!=="cancelled").map(d=>d.route_seq).join("")'; done | tr '\n' ' ')" "1234 1234 "
+check "split is recorded in the batch notes" "$(TM 'o.restaurants.find(x=>x.id==="restaurant-1").batches[0].route_notes.startsWith("Smart split between 2 team drivers")')" "true"
+# Teammate goes off shift -> the other takes all; back on -> back to 4 + 4.
+curl -s $A2 $JSON -d '{"available":false}' $U2/api/drivers/3/availability >/dev/null
+check "teammate off shift: the remaining team driver gets all 8" "$(TM 'o.restaurants.find(x=>x.id==="restaurant-1").batches[0].drivers.map(d=>d.name+":"+d.stops.length).join()')" "Ann:8"
+curl -s $A2 $JSON -d '{"available":true}' $U2/api/drivers/3/availability >/dev/null
+check "teammate back on shift: it re-balances 4 + 4 by itself" "$(TM 'o.restaurants.find(x=>x.id==="restaurant-1").batches[0].drivers.map(d=>d.stops.length).sort().join()')" "4,4"
+check "admin Re-split deals the batch out again (8 orders)" "$(curl -s $A2 -X POST $U2/api/admin/batches/$TB1/resplit | j 'o.assigned')$(TM 'o.restaurants.find(x=>x.id==="restaurant-1").batches[0].drivers.map(d=>d.stops.length).join()' | sed 's/^/ /')" "8 4,4"
+# Restaurant 2: its own team splits 3 orders 2 + 1.
+for i in 1 2 3; do TEAMORD restaurant-2 x 30$i "T$i" "40.00$i" "-74.98$i"; done
+TB2=$(curl -s $A2 $U2/api/admin/batches | j 'o.find(b=>b.restaurant_id==="restaurant-2"&&b.status==="open").id')
+curl -s $A2 -X POST $U2/api/admin/batches/$TB2/close >/dev/null; sleep 0.5
+check "restaurant 2's 3 orders split 2 + 1 between Bo and Dee; restaurant 1's drivers get none of them" "$(TM 'const b=o.restaurants.find(x=>x.id==="restaurant-2").batches[0];b.drivers.map(d=>d.name+":"+d.stops.length).sort().join()')" "Bo:2,Dee:1"
+# Organizer moves a driver to the other team.
+check "admin moves Dee to restaurant 1's team" "$(put2 PUT /api/admin/drivers/4/team '{"restaurant_id":"restaurant-1"}' | j 'o.run_restaurant_id'),$(curl -s $A2 $U2/api/admin/drivers | j 'o.map(d=>d.team_restaurant_id.slice(-1)).join("")')" "restaurant-1,1211"
+check "bad team refused" "$(put2 PUT /api/admin/drivers/4/team '{"restaurant_id":"nope"}')" "Pick one of"
+put2 PUT /api/admin/drivers/4/team '{"restaurant_id":"restaurant-2"}' >/dev/null
+# No team driver on shift for a restaurant -> falls back to a driver with no team.
+curl -s $A2 $JSON -d '{"name":"Floater","restaurant_id":"any"}' $U2/api/admin/drivers >/dev/null
+for d in 2 4; do curl -s $A2 $JSON -d '{"available":false}' $U2/api/drivers/$d/availability >/dev/null; done
+for i in 1 2; do curl -s $A2 -X POST $U2/api/admin/restaurants/restaurant-2/window/open >/dev/null; TEAMORD restaurant-2 x 40$i "F$i" "40.00$i" "-74.97$i"; done
+TB3=$(curl -s $A2 $U2/api/admin/batches | j 'o.find(b=>b.restaurant_id==="restaurant-2"&&b.status==="open").id'); curl -s $A2 -X POST $U2/api/admin/batches/$TB3/close >/dev/null; sleep 0.5
+check "no team driver on shift: orders fall back to a driver with no team" "$(TM 'const b=o.restaurants.find(x=>x.id==="restaurant-2").batches.find(x=>x.id==='$TB3');b.drivers.map(d=>d.name+":"+d.stops.length).join()+" unassigned:"+b.unassigned')" "Floater:2 unassigned:0"
+check "no real SMS from the team tests (dry-run)" "$(curl -s $A2 $U2/api/admin/notifications | j 'o.every(n=>n.status==="dry_run")')" "true"
 check "seed never overwrites a renamed restaurant or one with items" "$(node -e "
 process.env.SEED_DEMO='1';process.env.DB_PATH='$T2D/t.db';process.env.EVENTS_DIR='$T2D/events';
 const ev=require('./src/events');const s=require('./src/demoSeed');const e=ev.getActiveEvent();
