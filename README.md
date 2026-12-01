@@ -380,7 +380,8 @@ Each restaurant's windows close on its own spot on the clock, so the two kitchen
 **restaurant-1 closes on the hour (7:00, 8:00 ...), restaurant-2 at half past (7:30, 8:30 ...)**.
 Every window still ends with 30 minutes of cooking and then one driver pickup (7:00 close → 7:30 pickup; 7:30 close → 8:00 pickup).
 
-- A window opened by hand (or by the demo seed) at 6:50 runs to the next boundary (7:00 or 7:30), not 60 minutes from the tap. If the boundary is under 5 minutes away, it runs to the following one.
-- Missed a window? The order goes into that restaurant's next slot, still on its own boundary. A window closed early with "Close now" is followed by a slot that runs to the next boundary.
-- **Change it** in the vendor portal → Menu & hours → "Order windows" (Close on the hour / Close at half past). The admin opens the same page with the "Dashboard" button in Admin → Restaurants. In an event file it's `window_offset` (minutes past the hour, 0-59).
+- A window opened by hand (or by the demo seed) at 6:50 runs to the very next boundary (7:00 or 7:30), even if that's only minutes away. It's never "60 minutes from the tap".
+- **Close now** (restaurant or admin) only stops new orders early. Cooking still starts at the boundary and the driver pickup stays at boundary + 30 min (:30 for restaurant-1, :00 for restaurant-2), the same as if the window had run its full time. Orders placed after an early close pre-order into the next window, which opens at the boundary.
+- Missed a window? The order goes into that restaurant's next slot, still on its own boundary.
+- **Only the organizer can change it:** Admin → Restaurants → "Windows close at" (:00 / :30) for each restaurant. Restaurant owners can't (the restaurant API refuses `window_offset` with 403). In an event file it's `window_offset` (minutes past the hour, 0-59).
 - Boundaries use the server clock, so set `TZ=America/New_York` on Render.

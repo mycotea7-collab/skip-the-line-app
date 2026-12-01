@@ -29,7 +29,12 @@
  * restaurant-2 = 30 -> 7:30, 8:30 ...) so the two kitchens alternate. Every window
  * ends on the restaurant's next boundary, never "60 minutes after the tap": a window
  * opened at 6:50 runs to 7:00 (offset 0) or 7:30 (offset 30), then they roll hourly.
- * A boundary less than MIN_WINDOW_MINUTES away is skipped (no 30-second windows).
+ * It always closes at the very next boundary, even if that's only minutes away (t89u).
+ * Only the organizer (admin) sets the offset; restaurant owners can't (t89u).
+ * "CLOSE NOW" ends ordering early but keeps the schedule: cooking starts at the
+ * boundary and pickup is boundary + 30 min, exactly as if the window had run its
+ * full time, so drivers always pick up at :00 / :30. The next window opens at the
+ * boundary as usual; orders placed after an early close pre-order into it.
  * Boundaries use the server clock (TZ=America/New_York on Render).
  * tick() runs every 15 seconds to close windows and update batch status.
  */
@@ -59,8 +64,6 @@ function getUpcomingBatch(eventId, restaurantId) {
   return db.prepare("SELECT * FROM batches WHERE event_id = ? AND restaurant_id = ? AND status = 'upcoming' ORDER BY opens_at LIMIT 1").get(eventId, restaurantId) || null;
 }
 
-// A window is never shorter than this; a closer boundary rolls to the following one.
-const MIN_WINDOW_MINUTES = 5;
 const STAGGER_DEFAULTS = { 'restaurant-1': 0, 'restaurant-2': 30 }; // starter slots alternate
 
 /** Minutes past the hour this restaurant's windows close on (0-59; its setting, else the slot default). */
@@ -83,9 +86,9 @@ function boundaryAtOrBefore(r, t) {
   const b = boundaryAtOrAfter(r, t);
   return b === t ? b : b - config.orderWindowMinutes * MIN;
 }
-/** When a window that opens at `opens` closes: the next boundary at least MIN_WINDOW_MINUTES away. */
+/** When a window that opens at `opens` closes: the very next boundary after it. */
 function alignedClose(r, opens) {
-  return boundaryAtOrAfter(r, opens + MIN_WINDOW_MINUTES * MIN);
+  return boundaryAtOrAfter(r, opens + 1);
 }
 
 function insertBatch(eventId, r, opens, status) {
@@ -195,9 +198,10 @@ const UNPAID_CARRY_MINUTES = 30;
 function closeWindow(batchId) {
   const b = getBatch(batchId);
   if (!b || b.status !== 'open') return b;
-  const closedAt = Math.min(Date.now(), Date.parse(b.closes_at));
-  db.prepare("UPDATE batches SET status = 'cooking', closes_at = ?, pickup_at = ? WHERE id = ?")
-    .run(iso(closedAt), iso(closedAt + config.prepMinutes * MIN), b.id);
+  // Closing early only stops new orders: closes_at (cooking start) and pickup_at stay on the
+  // fixed :00 / :30 schedule so drivers' pickup times never move (Michael, t89u).
+  db.prepare("UPDATE batches SET status = 'cooking' WHERE id = ?").run(b.id);
+  const pickupAt = b.pickup_at;
 
   const list = db.prepare("SELECT * FROM orders WHERE batch_id = ? AND status IN ('placed','accepted')").all(b.id);
   for (const o of list) {
@@ -213,7 +217,7 @@ function closeWindow(batchId) {
       continue;
     }
     if (o.status === 'placed') orders.setStatus(o.id, 'accepted', 'Order window closed - accepted');
-    orders.setStatus(o.id, 'preparing', `Kitchen cooking - pickup at ${iso(closedAt + config.prepMinutes * MIN)}`);
+    orders.setStatus(o.id, 'preparing', `Order window closed - cooking from ${iso(b.closes_at)}, pickup at ${iso(pickupAt)}`);
   }
   // Late require avoids a circular import (dispatch uses batches).
   require('./dispatch').dispatchBatch(b.id).catch((e) => console.error('[dispatch]', e));
@@ -296,4 +300,4 @@ function listForRestaurant(eventId, restaurantId) {
     .all(eventId, restaurantId);
 }
 
-module.exports = { windowOffset, alignedClose, boundaryAtOrAfter, MIN_WINDOW_MINUTES, hourlyCap, liveCount, getBatch, getOpenBatch, getUpcomingBatch, targetWindow, closeDueWindows, openWindow, closeWindow, markReady, refreshStatus, tick, nextScheduled, listForRestaurant };
+module.exports = { windowOffset, alignedClose, boundaryAtOrAfter, hourlyCap, liveCount, getBatch, getOpenBatch, getUpcomingBatch, targetWindow, closeDueWindows, openWindow, closeWindow, markReady, refreshStatus, tick, nextScheduled, listForRestaurant };

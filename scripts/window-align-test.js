@@ -36,9 +36,20 @@ out.push('9:10 R1 ' + win(batches.targetWindow(ev, 'restaurant-1')) + ' R2 ' + w
 // Created slots chain hourly on the boundary (missed-window rollover, cap overflow).
 const made = batches.targetWindow(ev, 'restaurant-2', { create: true });
 out.push('R2 created ' + win(made));
-// Manual open close to a boundary: under 5 minutes left rolls to the following one.
+// Early "Close now" at 9:12: ordering stops, but cooking start + pickup stay on the schedule.
+FAKE = at(21, 12);
+const r1open = batches.openWindow(ev, 'restaurant-1'); // R1 opened by hand at 9:12 -> runs to 10:00
+out.push('R1 opened 9:12 ' + win(r1open));
+const c1 = batches.closeWindow(r1open.id), c2 = batches.closeWindow(made.id);
+out.push(`early close R1 ${c1.status} ${win(c1)} R2 ${c2.status} ${win(c2)}`);
+out.push('after early close R1 next ' + win(batches.targetWindow(ev, 'restaurant-1')) + ' ' + batches.targetWindow(ev, 'restaurant-1').status
+  + ' R2 next ' + win(batches.targetWindow(ev, 'restaurant-2')) + ' ' + batches.targetWindow(ev, 'restaurant-2').status);
+FAKE = at(22, 1); batches.tick(); // the pre-order slot opens right on the boundary
+out.push('10:01 R1 ' + win(batches.targetWindow(ev, 'restaurant-1')) + ' ' + batches.targetWindow(ev, 'restaurant-1').status);
+// Opening a window minutes before a boundary: it closes at that very boundary.
 const r1 = events.getRestaurant(ev, 'restaurant-1'), r2 = events.getRestaurant(ev, 'restaurant-2');
 out.push('tap 6:57 R1 ' + hm(new RealDate(batches.alignedClose(r1, at(18, 57)))) + ' R2 ' + hm(new RealDate(batches.alignedClose(r2, at(18, 57)))));
+out.push('tap 7:00 R1 ' + hm(new RealDate(batches.alignedClose(r1, at(19, 0)))));
 out.push('tap 7:28 R2 ' + hm(new RealDate(batches.alignedClose(r2, at(19, 28)))));
 // Changing the setting: R1 switched to half past.
 events.updateRestaurant(ev, 'restaurant-1', { window_offset: 30 });

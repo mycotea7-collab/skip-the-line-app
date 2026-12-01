@@ -57,15 +57,6 @@
         <p class="muted" id="hours-msg"></p>
       </section>
       <section class="vsec">
-        <h2>Order windows</h2>
-        <p class="sub">Each window is one hour, then 30 minutes of cooking, then driver pickup</p>
-        <div class="chips" id="woff">
-          <button type="button" class="chip" data-off="0">Close on the hour (7:00, 8:00)</button>
-          <button type="button" class="chip" data-off="30">Close at half past (7:30, 8:30)</button>
-        </div>
-        <p class="muted" id="woff-msg">Two restaurants on different times take turns, so drivers aren't needed at both at once.</p>
-      </section>
-      <section class="vsec">
         <h2>Order limit</h2>
         <p class="sub">The most orders you'll accept per hour</p>
         <div class="stepnum"><button type="button" id="cap-minus" aria-label="Fewer">−</button><input id="cap" inputmode="numeric" value="20" /><button type="button" id="cap-plus" aria-label="More">+</button><span class="muted">orders / hour</span></div>
@@ -214,17 +205,6 @@
       } catch (e) { $('hours-msg').innerHTML = `<span class="error">${esc(e.message)}</span>`; }
     }
     $('h-open').onchange = saveHours; $('h-close').onchange = saveHours;
-    const renderOff = (off) => { document.querySelectorAll('#woff [data-off]').forEach((b) => b.classList.toggle('on', Number(b.dataset.off) === off)); };
-    $('woff').onclick = async (e) => {
-      const b = e.target.closest('[data-off]'); if (!b) return;
-      const off = Number(b.dataset.off);
-      renderOff(off);
-      try {
-        await rapi(`${base()}/profile`, { method: 'PUT', body: { window_offset: off } });
-        $('woff-msg').textContent = `Saved: your windows now close ${off ? 'at half past the hour' : 'on the hour'}. The window running now keeps its time; the next ones follow the new setting.`;
-        load();
-      } catch (x) { $('woff-msg').innerHTML = `<span class="error">${esc(x.message)}</span>`; }
-    };
     let capTimer;
     const setCap = (v) => {
       v = Math.max(1, Math.min(500, Math.round(Number(v) || 1)));
@@ -298,7 +278,6 @@
         if (token) localStorage.setItem('restaurantLogin', JSON.stringify({ name: r.name, redirect: location.pathname + location.search }));
         const busy = document.activeElement && $('pane-menu').contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
         if (!busy) { menu = r.menu.map((m) => ({ ...m })); renderMenu(); $('p-name').value = r.name || ''; $('p-tagline').value = r.tagline || ''; $('cap').value = r.hourly_cap; }
-        renderOff(r.window_offset);
         if (document.activeElement !== $('h-open') && document.activeElement !== $('h-close')) renderHours(r.hours);
         const live = data.slots.reduce((n, sl) => n + sl.orders.filter((o) => ['placed', 'accepted', 'preparing'].includes(o.status)).length, 0);
         $('tab-orders').textContent = live ? `Orders (${live})` : 'Orders';

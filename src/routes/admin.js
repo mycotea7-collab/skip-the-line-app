@@ -101,7 +101,7 @@ router.get('/events/:id/slots', (req, res) => {
     const open = batches.getOpenBatch(ev.id, r.id);
     return {
       id: r.id, name: r.name, listed: events.isListed(r), items: r.menu.length,
-      has_pin: Number.isFinite(r.lat), window_open: Boolean(open), code, login_url: restaurantLoginUrl(token), setup_url: setupUrl(token),
+      has_pin: Number.isFinite(r.lat), window_open: Boolean(open), window_offset: batches.windowOffset(r), code, login_url: restaurantLoginUrl(token), setup_url: setupUrl(token),
       dashboard_url: `${config.baseUrl}/restaurant.html?r=${encodeURIComponent(r.id)}&token=${encodeURIComponent(token)}`,
     };
   }));
@@ -115,6 +115,15 @@ router.post('/events/:id/slots', (req, res, next) => {
   } catch (e) {
     next(e);
   }
+});
+
+/** Organizer only: when this restaurant's order windows close (0 = on the hour, 30 = half past). */
+router.put('/events/:id/slots/:rid/window-offset', (req, res) => {
+  if (!events.getRestaurant(req.params.id, req.params.rid)) return res.status(404).json({ error: 'Slot not found.' });
+  const off = Number(req.body && req.body.window_offset);
+  if (!(Number.isInteger(off) && off >= 0 && off <= 59)) return res.status(400).json({ error: 'Pick on the hour (0) or half past (30).' });
+  const saved = events.updateRestaurant(req.params.id, req.params.rid, { window_offset: off });
+  res.json({ id: saved.id, window_offset: batches.windowOffset(saved) });
 });
 
 router.post('/events/:id/slots/:rid/rotate', (req, res) => {

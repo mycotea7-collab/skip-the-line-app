@@ -224,7 +224,13 @@
           <td><strong>${esc(s.name || '(empty slot)')}</strong><div class="muted">${esc(s.id)} · ${s.listed ? '<span class="yes">Live</span>' : 'Hidden until named + menu'}${s.has_pin ? ' · 📍 pin set' : ''}</div></td>
           <td><span class="countdown" style="font-size:20px">${esc(s.code)}</span><div class="muted">type at /r</div></td>
           <td>${s.items} item(s)</td>
-          <td>${s.window_open ? '<span class="badge placed">Open</span>' : `<button class="small" data-open="${esc(s.id)}" ${s.listed ? '' : 'disabled'}>Open 1-hr window</button>`}</td>
+          <td>${s.window_open ? '<span class="badge placed">Open</span>' : `<button class="small" data-open="${esc(s.id)}" ${s.listed ? '' : 'disabled'}>Open window</button>`}
+            <label class="muted" style="display:block;margin-top:6px">Windows close at
+              <select data-woff="${esc(s.id)}" aria-label="When ${esc(s.name || s.id)} order windows close">
+                <option value="0" ${s.window_offset === 0 ? 'selected' : ''}>:00 (on the hour)</option>
+                <option value="30" ${s.window_offset === 30 ? 'selected' : ''}>:30 (half past)</option>
+                ${[0, 30].includes(s.window_offset) ? '' : `<option value="${s.window_offset}" selected>:${String(s.window_offset).padStart(2, '0')}</option>`}
+              </select></label></td>
           <td class="actions">
             <a class="btn small" href="${esc(s.setup_url)}" target="_blank">Setup page</a>
             <a class="btn small" href="${esc(s.dashboard_url)}" target="_blank">Dashboard</a>
@@ -237,6 +243,11 @@
       $('store-list').innerHTML = slots.filter((s) => s.listed).map((s) => `<a class="btn small secondary" target="_blank" href="/menu.html?r=${encodeURIComponent(s.id)}">${esc(s.name)} menu</a>`).join(' ');
       $('s-store').textContent = `Print sign · ${live} restaurant(s) live`;
     }
+    // Organizer-only: when each restaurant's windows close (pickup is 30 min later).
+    $('slots').addEventListener('change', (e) => {
+      const sel = e.target.closest('[data-woff]'); if (!sel) return;
+      act(() => api(`/api/admin/events/${encodeURIComponent(state.events.active_event_id)}/slots/${encodeURIComponent(sel.dataset.woff)}/window-offset`, { method: 'PUT', body: { window_offset: Number(sel.value) } }));
+    });
     $('add-slot').onclick = () => act(() => api(`/api/admin/events/${encodeURIComponent(state.events.active_event_id)}/slots`, { method: 'POST' }));
     $('slots').onclick = (e) => {
       const b = e.target.closest('button');

@@ -165,17 +165,19 @@ check "driver token sees only themself" "$(curl -s $DH $B/api/drivers | j 'o.map
 check "driver token can't open another driver" "$(curl -s -o /dev/null -w '%{http_code}' $DH $B/api/drivers/2/deliveries)" "403"
 
 echo "== Window closes -> cooking (30-min prep) -> dispatch + route"
+export WINC="$WIN"
 CLOSE=$(curl -s -X POST -H "X-Restaurant-Token: $TOKEN" "$B/api/restaurant/restaurant-1/batches/$BATCH/close")
-check "close window early -> cooking, pickup in 30 min" "$(echo "$CLOSE" | j 'o.status+","+Math.round((Date.parse(o.pickup_at)-Date.parse(o.closes_at))/60000)')" "cooking,30"
+check "close window early -> cooking; cooking start + pickup stay on schedule (:00 / :30)" "$(echo "$CLOSE" | j 'o.status+","+Math.round((Date.parse(o.pickup_at)-Date.parse(o.closes_at))/60000)+","+(o.closes_at===JSON.parse(process.env.WINC).closes_at)+","+(o.pickup_at===JSON.parse(process.env.WINC).pickup_at)+","+new Date(o.pickup_at).getMinutes()')" "cooking,30,true,true,30"
 sleep 0.3
-# Missed the window -> goes in the NEXT hour slot (not refused).
+# Missed the window -> goes in the NEXT hour slot (not refused). After an early "Close now" that
+# slot is the next aligned one (opens at the :00 the closed window was scheduled to end), as a pre-order.
 NEXTW=$(curl -s $B/api/restaurants | j 'JSON.stringify(o.restaurants[0].window)')
-check "customer told: next window starts where the last one closed" "$(echo "$NEXTW" | j "[o.status,o.next_slot,o.opens_at===$(echo "$CLOSE" | j 'JSON.stringify(o.closes_at)'),new Date(o.closes_at).getMinutes()===0,(Date.parse(o.closes_at)-Date.parse(o.opens_at))/60000<=65,(Date.parse(o.pickup_at)-Date.parse(o.closes_at))/60000].join()")" "open,true,true,true,true,30"
+check "customer told: next window starts where the last one closed" "$(echo "$NEXTW" | j "[o.status,o.next_slot,o.opens_at===$(echo "$CLOSE" | j 'JSON.stringify(o.closes_at)'),new Date(o.closes_at).getMinutes()===0,(Date.parse(o.closes_at)-Date.parse(o.opens_at))/60000<=65,(Date.parse(o.pickup_at)-Date.parse(o.closes_at))/60000].join()")" "upcoming,true,true,true,true,30"
 LATE=$(post /api/orders "{$ORDER_BASE,$LOC}")
 LATE_ID=$(echo "$LATE" | j 'o.order_id')
-check "late order joins the next hour slot" "$(echo "$LATE" | j "[o.window.batch_id!=$BATCH,o.window.status,o.order.status].join()")" "true,open,placed"
+check "late order joins the next hour slot" "$(echo "$LATE" | j "[o.window.batch_id!=$BATCH,o.window.status,o.order.status].join()")" "true,upcoming,placed"
 NEXT_BATCH=$(echo "$LATE" | j 'o.window.batch_id')
-check "dashboard shows it in the next slot" "$(curl -s -H "X-Restaurant-Token: $TOKEN" $B/api/restaurant/restaurant-1/dashboard | j "const s=o.slots.find(x=>x.id==$NEXT_BATCH); s.status+','+s.orders.map(x=>x.id).join()")" "open,$LATE_ID"
+check "dashboard shows it in the next slot" "$(curl -s -H "X-Restaurant-Token: $TOKEN" $B/api/restaurant/restaurant-1/dashboard | j "const s=o.slots.find(x=>x.id==$NEXT_BATCH); s.status+','+s.orders.map(x=>x.id).join()")" "upcoming,$LATE_ID"
 ORDERS=$(curl -s $AUTH $B/api/admin/orders)
 check "all 5 preparing, one driver (<=6 stops)" "$(echo "$ORDERS" | j "o.filter(x=>x.batch_id==$BATCH).map(x=>x.status+':'+x.driver_id).sort().join()")" "preparing:1,preparing:1,preparing:1,preparing:1,preparing:1"
 DEL=$(curl -s $DH $B/api/drivers/1/deliveries)
@@ -353,11 +355,16 @@ check "starter slots default to :00 / :30" "$WA" "seed:2 | offsets:0/30"
 check "demo seed at 6:50 snaps: R1 to 7:00, R2 to 7:30 (+30 min cook)" "$WA" "open@6:50 R1 18:50-19:00/19:30 R2 18:50-19:30/20:00"
 check "7:05: R1 cooking, new orders roll into R1 7:00-8:00; R2 still open to 7:30" "$WA" "7:05 R1 next 19:00-20:00/20:30 R2 still 18:50-19:30/20:00 | R1 first batch cooking"
 check "missed hours roll into each restaurant's own slot (9:10 -> R1 9-10, R2 8:30-9:30)" "$WA" "9:10 R1 21:00-22:00/22:30 R2 20:30-21:30/22:00 | R2 created 20:30-21:30/22:00"
-check "under 5 min to the boundary rolls to the next one" "$WA" "tap 6:57 R1 20:00 R2 19:30 | tap 7:28 R2 20:30"
+check "always the very next boundary (6:57 -> 7:00 / 7:30; 7:28 -> 7:30)" "$WA" "tap 6:57 R1 19:00 R2 19:30 | tap 7:00 R1 20:00 | tap 7:28 R2 19:30"
+check "manual open at 9:12 runs to 10:00, pickup 10:30" "$WA" "R1 opened 9:12 21:12-22:00/22:30"
+check "Close now keeps cooking + pickup on :00/:30 (R1 pickup 10:30, R2 pickup 10:00)" "$WA" "early close R1 cooking 21:12-22:00/22:30 R2 cooking 20:30-21:30/22:00"
+check "after an early close, orders pre-order into the next aligned window" "$WA" "after early close R1 next 22:00-23:00/23:30 upcoming R2 next 21:30-22:30/23:00 upcoming | 10:01 R1 22:00-23:00/23:30 open"
 check "changed setting takes effect" "$WA" "R1 now :30 -> tap 6:50 closes 19:30"
 check "public API shows each restaurant's offset" "$(curl -s $B/api/restaurants | j 'o.restaurants.map(r=>r.id+":"+r.window_offset).join()')" "restaurant-1:0,restaurant-2:30"
-check "restaurant can switch to half past (and bad values refused)" "$(curl -s -X PUT $JSON -H "X-Restaurant-Token: $TOKEN" -d '{"window_offset":30}' $B/api/restaurant/restaurant-1/profile | j 'o.window_offset'),$(curl -s -o /dev/null -w '%{http_code}' -X PUT $JSON -H "X-Restaurant-Token: $TOKEN" -d '{"window_offset":75}' $B/api/restaurant/restaurant-1/profile),$(curl -s -X PUT $JSON -H "X-Restaurant-Token: $TOKEN" -d '{"window_offset":0}' $B/api/restaurant/restaurant-1/profile | j 'o.window_offset')" "30,400,0"
-check "vendor portal has the windows setting" "$(grep -cE 'id="woff"|data-off="0"|data-off="30"' public/restaurant.html)" "3"
+EVID=$(curl -s $AUTH $B/api/admin/events | j 'o.active_event_id')
+check "restaurant owner can't change window times (403, unchanged)" "$(curl -s -o /dev/null -w '%{http_code}' -X PUT $JSON -H "X-Restaurant-Token: $TOKEN" -d '{"window_offset":30}' $B/api/restaurant/restaurant-1/profile),$(curl -s $B/api/restaurants | j 'o.restaurants[0].window_offset')" "403,0"
+check "admin sets it per restaurant (bad value refused, slots list shows it)" "$(curl -s -X PUT $AUTH $JSON -d '{"window_offset":30}' $B/api/admin/events/$EVID/slots/restaurant-1/window-offset | j 'o.window_offset'),$(curl -s -o /dev/null -w '%{http_code}' -X PUT $AUTH $JSON -d '{"window_offset":75}' $B/api/admin/events/$EVID/slots/restaurant-1/window-offset),$(curl -s $AUTH $B/api/admin/events/$EVID/slots | j 'o.map(x=>x.window_offset).join("/")'),$(curl -s -X PUT $AUTH $JSON -d '{"window_offset":0}' $B/api/admin/events/$EVID/slots/restaurant-1/window-offset | j 'o.window_offset')" "30,400,30/30,0"
+check "window setting only on the Admin screen, not the vendor portal" "$(grep -cE 'woff|window_offset|Order windows' public/restaurant.html),$(grep -c "data-woff" public/admin.html)" "0,2"
 echo "== Less like a phishing page: plain staff note, code labels, footer, About, robots, verification tag"
 NOTE='Skip the Line festival food delivery. Staff only: restaurants, drivers and the festival organizer sign in here with the code they were given.'
 check "staff note on /r, /d, organizer sign-in" "$(for u in r d admin/login; do curl -s http://localhost:$P2/$u | grep -cF "$NOTE"; done | tr '\n' ,)" "1,1,1,"

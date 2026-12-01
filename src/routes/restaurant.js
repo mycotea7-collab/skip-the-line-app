@@ -9,7 +9,7 @@
  *   POST /api/restaurant/:rid/orders/:oid/cancel cancel one order (before pickup)
  *   PUT  /api/restaurant/:rid/menu               { menu }   add / edit items + prices, sold-out per item
  *   POST /api/restaurant/:rid/sales              { paused } "Stop taking orders" (cap off sales) / resume
- *   PUT  /api/restaurant/:rid/profile            { name, tagline, hourly_cap, window_offset, hours }  rename / orders-per-hour limit / opening hours
+ *   PUT  /api/restaurant/:rid/profile            { name, tagline, hourly_cap, hours }  (window times: organizer only)  rename / orders-per-hour limit / opening hours
  *   GET  /api/restaurant/:rid/sales              items sold + dollars per day (to settle up with the owner)
  */
 const express = require('express');
@@ -195,11 +195,8 @@ router.put('/:rid/profile', (req, res) => {
     if (!(Number.isInteger(cap) && cap >= 1 && cap <= 500)) return res.status(400).json({ error: 'Orders per hour must be a whole number from 1 to 500.' });
     fields.hourly_cap = cap;
   }
-  if (req.body && req.body.window_offset !== undefined) {
-    const off = Number(req.body.window_offset);
-    if (!(Number.isInteger(off) && off >= 0 && off <= 59)) return res.status(400).json({ error: 'Pick when your order windows close: on the hour or at half past.' });
-    fields.window_offset = off;
-  }
+  // Window times are the organizer's call (drivers' schedule), never the restaurant's (t89u).
+  if (req.body && req.body.window_offset !== undefined) return res.status(403).json({ error: 'Order window times are set by the festival organizer.' });
   if (req.body && req.body.hours !== undefined) {
     const h = req.body.hours;
     if (h === null) fields.hours = null;
