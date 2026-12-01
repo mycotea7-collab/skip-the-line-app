@@ -263,9 +263,10 @@ router.post('/dispatch', wrap(async (req, res) => res.json({ assigned: await dis
  */
 /**
  * OWED TO EACH RESTAURANT (owner screen). ASSUMPTION, flagged on screen:
- * restaurants get 100% of their food sales; delivery fees stay with the business
- * and tips are not part of it (the restaurant's tip share is listed separately).
- * OWNER_CUT_PERCENT (default 0) takes a share of food sales for the owner.
+ * restaurants get 100% of their food sales. Of each $10 delivery fee the platform
+ * keeps $4 (PLATFORM_DELIVERY_CUT) and the driver gets $6, plus 70% of the tip.
+ * The restaurant's 30% tip share is listed separately. OWNER_CUT_PERCENT (default 0)
+ * takes a share of food sales for the owner.
  * ?date=YYYY-MM-DD for one day (server local date); default = the whole weekend.
  */
 router.get('/owed', (req, res) => {
@@ -300,10 +301,31 @@ router.get('/owed', (req, res) => {
 
     };
   });
+  // Platform / driver split of the $10 fee, plus driver tip share, on delivered orders only.
+  const delivered = db.prepare("SELECT delivery_fee_cents, tip_driver_cents, delivered_at FROM orders WHERE event_id = ? AND status = 'delivered'").all(ev.id)
+    .filter((o) => {
+      if (!date) return true;
+      const d = new Date(String(o.delivered_at).includes('T') ? o.delivered_at : String(o.delivered_at).replace(' ', 'T') + 'Z');
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      return key === date;
+    });
+  const feeCut = config.platformDeliveryCutCents;
+  const feeShare = config.driverDeliveryShareCents;
+  const platform_revenue_cents = delivered.reduce((n, o) => n + orders.platformCutCents(o), 0);
+  const driver_fee_cents = delivered.reduce((n, o) => n + orders.driverFeeCents(o), 0);
+  const driver_tip_cents = delivered.reduce((n, o) => n + (o.tip_driver_cents || 0), 0);
   res.json({
     event_id: ev.id, date, today, all_days: [...new Set(ev.restaurants.filter((r) => r.name).flatMap((r) => salesByDay(ev.id, r.id).days.map((d) => d.date)))].sort().reverse(), owner_cut_percent: cut, restaurants: list,
     total_owed_cents: list.reduce((n, r) => n + r.owed_cents, 0),
-    assumption: `Restaurants get ${100 - cut}% of food sales${cut ? ` (owner keeps ${cut}%)` : ''}. Delivery fees and tips are not included; each restaurant's tip share is shown separately. Change OWNER_CUT_PERCENT to set an owner cut.`,
+    delivery_fee_cents: config.deliveryFeeCents,
+    platform_delivery_cut_cents: feeCut,
+    driver_delivery_share_cents: feeShare,
+    delivered_orders: delivered.length,
+    platform_revenue_cents,
+    driver_payout_cents: driver_fee_cents + driver_tip_cents,
+    driver_fee_cents,
+    driver_tip_cents,
+    assumption: `Restaurants get ${100 - cut}% of food sales${cut ? ` (owner keeps ${cut}%)` : ''}. Of each $${(config.deliveryFeeCents/100).toFixed(0)} delivery fee the platform keeps $${(feeCut/100).toFixed(0)} and the driver gets $${(feeShare/100).toFixed(0)}, plus ${config.tipDriverPercent}% of the tip. Each restaurant's tip share is shown separately.`,
   });
 });
 
@@ -355,6 +377,8 @@ router.get('/settings', (req, res) => {
   const set = (v) => Boolean(v && String(v).trim());
   res.json({
     delivery_fee_cents: config.deliveryFeeCents,
+    platform_delivery_cut_cents: config.platformDeliveryCutCents,
+    driver_delivery_share_cents: config.driverDeliveryShareCents,
     tax_rate: config.taxRate,
     tip_driver_percent: config.tipDriverPercent,
     tip_restaurant_percent: 100 - config.tipDriverPercent,

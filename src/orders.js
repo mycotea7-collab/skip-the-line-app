@@ -15,6 +15,7 @@
  */
 const crypto = require('crypto');
 const { db } = require('./db');
+const config = require('./config');
 
 const STATUSES = ['placed', 'accepted', 'preparing', 'out_for_delivery', 'delivered', 'cancelled'];
 
@@ -119,8 +120,15 @@ function stage(order) {
   return 'received';
 }
 
-/** Driver payout for one order: the flat delivery fee + the driver's tip share. (ASSUMPTION, README) */
-const driverPayoutCents = (o) => (o.delivery_fee_cents || 0) + (o.tip_driver_cents || 0);
+/** The platform's share of this order's delivery fee (capped at the fee itself). */
+function platformCutCents(o) {
+  const fee = o.delivery_fee_cents || 0;
+  return Math.min(fee, Math.max(0, config.platformDeliveryCutCents));
+}
+/** The driver's share of this order's delivery fee (fee minus the platform cut). */
+const driverFeeCents = (o) => (o.delivery_fee_cents || 0) - platformCutCents(o);
+/** Driver payout for one order: their share of the $10 fee ($6 by default) + 70% of the tip. */
+const driverPayoutCents = (o) => driverFeeCents(o) + (o.tip_driver_cents || 0);
 
 /** What the customer is allowed to see (no internal ids/tokens of others). */
 function publicView(order) {
@@ -170,6 +178,8 @@ module.exports = {
   STAGES,
   stage,
   driverPayoutCents,
+  driverFeeCents,
+  platformCutCents,
   newDeliveryCode,
   STATUSES,
   canTransition,

@@ -383,8 +383,12 @@
           <tr class="total"><td colspan="2">Owed to vendor</td><td class="r">${money(r.owed_cents)}</td></tr></table>
           <p class="foot">Their tip share (paid separately): ${money(r.tip_share_cents)}</p></div>`).join('')
         + `<div class="paper"><div class="ptitle" style="margin:0">Total owed to vendors: ${money(o.total_owed_cents)}</div>
-          <p class="foot">Food sales only. Delivery fees and tips are not included.</p>
-          <p class="foot">⚑ To confirm: ${esc(o.assumption)}</p></div>`;
+          <p class="foot">Food sales only. Delivery fees and tips are not included.</p></div>
+        <div class="paper"><div class="ptitle" style="margin:0">Platform revenue: ${money(o.platform_revenue_cents)}</div>
+          <p class="foot">${money(o.platform_delivery_cut_cents)} of each ${money(o.delivery_fee_cents)} delivery fee × ${o.delivered_orders} delivered order${o.delivered_orders===1?'':'s'}.</p></div>
+        <div class="paper"><div class="ptitle" style="margin:0">Driver payouts: ${money(o.driver_payout_cents)}</div>
+          <p class="foot">${money(o.driver_delivery_share_cents)} of the fee + 70% of the tip, on those same delivered orders (${money(o.driver_fee_cents)} in fees, ${money(o.driver_tip_cents)} in tips).</p>
+          <p class="foot">⚑ ${esc(o.assumption)}</p></div>`;
     }
     $('owed-days').onclick = (e) => { const b = e.target.closest('[data-day]'); if (b) { owedDay = b.dataset.day; loadOwed().catch((x) => alert(x.message)); } };
     $('signout').onclick = () => api('/api/admin-logout', { method: 'POST' }).then(() => { location.href = '/admin/login'; });
@@ -429,7 +433,7 @@
         <tr><td>Drivers</td><td><a href="/d" target="_blank">${esc(s.base_url)}/d</a></td><td>Their own QR code, or type their D-code</td></tr>
         <tr><td>You (admin)</td><td>${esc(s.base_url)}/admin</td><td>Password (ADMIN_PASSWORD) - keep this address private</td></tr>`;
       $('settings-body').innerHTML = `
-        <dt>Delivery fee</dt><dd>${money(s.delivery_fee_cents)} flat (DELIVERY_FEE)</dd>
+        <dt>Delivery fee</dt><dd>${money(s.delivery_fee_cents)} flat (DELIVERY_FEE). Platform keeps ${money(s.platform_delivery_cut_cents)} (PLATFORM_DELIVERY_CUT); the driver gets ${money(s.driver_delivery_share_cents)} plus their tip share.</dd>
         <dt>Tax rate</dt><dd>${(s.tax_rate * 100).toFixed(2)}% on food (TAX_RATE) - confirm your local rate</dd>
         <dt>Tip split</dt><dd>${s.tip_driver_percent}% driver / ${s.tip_restaurant_percent}% restaurant (TIP_DRIVER_PERCENT) · presets ${s.tip_presets_cents.map((c) => c ? money(c) : 'No tip').join(', ')}, custom up to ${money(s.max_tip_cents)}</dd>
         <dt>Order window</dt><dd>${s.order_window_minutes} min (ORDER_WINDOW_MINUTES)</dd>

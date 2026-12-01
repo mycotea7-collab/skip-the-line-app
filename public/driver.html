@@ -27,6 +27,7 @@
       <p class="sub" id="hi-sub">Your deliveries, closest first</p>
       <label id="who-wrap">I am<select id="who"></select></label>
       <div class="earn"><div><b id="earned">$0.00</b>Earned today <span class="muted" id="earned-n"></span></div><div><b id="run-pay">$0.00</b>This run</div></div>
+      <p class="muted" id="pay-note" hidden></p>
       <label>Today's run<select id="run"></select></label>
       <div id="jobs"></div>
       <div class="map driver-map" id="map"></div>
@@ -154,6 +155,10 @@
         $('shift').className = data.driver.is_available ? '' : 'secondary';
         $('earned').textContent = money(data.earned_today_cents);
         $('earned-n').textContent = data.delivered_today ? `· ${data.delivered_today} delivered` : '';
+        if (data.pay) {
+          $('pay-note').hidden = false;
+          $('pay-note').textContent = `You get ${money(data.pay.driver_fee_cents)} of the ${money(data.pay.delivery_fee_cents)} delivery fee, plus ${data.pay.tip_driver_percent}% of the tip.`;
+        }
         const active = data.deliveries.filter((o) => !['delivered', 'cancelled'].includes(o.status)).sort((a, b) => (a.route_seq || 99) - (b.route_seq || 99));
         $('run-pay').textContent = money(active.reduce((n, o) => n + o.payout_cents, 0));
         if (document.activeElement !== $('run')) {

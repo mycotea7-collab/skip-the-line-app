@@ -116,6 +116,6 @@ setInterval(() => {
 app.listen(config.port, () => {
   console.log(`SKIP THE LINE. running at ${config.baseUrl}`);
   console.log(`Payments: ${payments.enabled ? 'Stripe Checkout' : 'pay on delivery (no STRIPE_SECRET_KEY set)'}`);
-  console.log(`Delivery fee: $${(config.deliveryFeeCents / 100).toFixed(2)} | Tax: ${config.taxRate} | Tips: ${config.tipDriverPercent}% driver / ${100 - config.tipDriverPercent}% restaurant`);
+  console.log(`Delivery fee: $${(config.deliveryFeeCents / 100).toFixed(2)} (platform $${(config.platformDeliveryCutCents / 100).toFixed(2)}, driver $${(config.driverDeliveryShareCents / 100).toFixed(2)}) | Tax: ${config.taxRate} | Tips: ${config.tipDriverPercent}% driver / ${100 - config.tipDriverPercent}% restaurant`);
   console.log(`Order window: ${config.orderWindowMinutes} min, prep: ${config.prepMinutes} min | SMS: ${require('./src/notifications').isLive() ? 'Twilio' : 'dry-run (logged only)'}`);
 });

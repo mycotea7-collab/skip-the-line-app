@@ -142,7 +142,7 @@ Customer QR → `/` (two big restaurant cards) → menu (tap **Add**, then − /
 
 ## Driver page
 - **Earned today** (and how many delivered) and **This run** at the top. Payout per order =
-  the full $10 delivery fee + the driver's 70% tip share, shown on each stop.
+  the driver's $6 share of the $10 delivery fee + the driver's 70% tip share, shown on each stop.
 - **Today's run:** pick one restaurant for the run (or "Any restaurant"). New batches from
   other restaurants aren't given to you; stops you haven't picked up yet from other
   restaurants are handed back.
@@ -189,7 +189,10 @@ The AI menu assistant (paste a whole menu) is linked from the Menu tab.
 ## Owed to each restaurant (admin)
 The Owner screen shows, per restaurant, orders, food sales, owed and the tip share (shown
 separately), for today, the whole weekend or one day. Restaurants get
-**100% of food sales**; the $10 delivery fees and tips are not included. An owner cut can
+**100% of food sales**; delivery fees and tips are not included in that total. Of each $10
+delivery fee the platform keeps $4 (`PLATFORM_DELIVERY_CUT`, default 4) and the driver
+gets $6, plus 70% of the tip. The Owner screen also shows platform revenue and driver
+payouts on delivered orders. An owner cut of food sales can
 be set with `OWNER_CUT_PERCENT` (default 0 - flagged on screen as an assumption to
 confirm). The admin orders list also shows each order's delivery code
 (for a customer who lost theirs).
@@ -217,6 +220,7 @@ confirm). The admin orders list also shows each order's delivery code
 | `BASE_URL` | (auto) | public address used in QR codes and texts. If unset the app uses Render's own `RENDER_EXTERNAL_URL`, then the address you sign in to `/admin` with, then localhost |
 | `ADMIN_PASSWORD` | change-me | owner sign-in at /admin/login (**change it**). The key is matched ignoring upper/lower case and spaces are trimmed |
 | `DELIVERY_FEE` | 10.00 | flat fee per order |
+| `PLATFORM_DELIVERY_CUT` | 4 | dollars of each delivery fee the platform keeps; the driver gets the rest ($6 of $10) |
 | `TAX_RATE` | 0 | on food only, e.g. 0.0825 |
 | `TIP_DRIVER_PERCENT` | 70 | driver share of the tip; the rest goes to the restaurant |
 | `MAX_TIP` | 100 | custom tip cap ($) |
@@ -354,7 +358,7 @@ the live app. The festival QR code can point at either the landing page or strai
   scheduled `window_starts` time (no schedule = "not open yet"). Opening a window by
   hand brings the pre-orders into it.
 - Up to 6 stops per driver per batch. AI is optional everywhere.
-- Driver payout per order = the full $10 delivery fee + 70% of the tip.
+- Driver payout per order = $6 of the $10 delivery fee (platform keeps $4, `PLATFORM_DELIVERY_CUT`) + 70% of the tip.
 - The code text is sent even if the customer unticks ETA updates (it's the confirmation).
 - A driver can tap Picked up once the batch is marked ready **or** the pickup time has
   passed, so nobody is stuck if the kitchen forgets the button.

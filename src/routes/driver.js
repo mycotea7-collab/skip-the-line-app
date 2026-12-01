@@ -13,8 +13,9 @@
  *   POST /api/drivers/:id/orders/:orderId/status       { status: 'delivered', code: '1234' }  step 4 - the
  *                                                      customer's 4-digit code is REQUIRED -> ETA updates for the rest
  *
- * PAY: each order pays the driver the flat delivery fee + the driver's tip share
- * (payout_cents). "Earned today" adds up today's delivered orders. (ASSUMPTION, README)
+ * PAY: each order pays the driver their share of the $10 fee ($6 by default;
+ * the platform keeps $4, PLATFORM_DELIVERY_CUT) plus 70% of the tip (payout_cents).
+ * "Earned today" adds up today's delivered orders.
  * The delivery code is never sent to the driver - they get it from the customer.
  *
  * TIPS: the driver who delivers an order earns its tip_driver_cents share
@@ -71,11 +72,12 @@ router.get('/:id/deliveries', (req, res) => {
         nav_url: `https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}&travelmode=driving`,
       };
     });
-  // "Earned today" = fee + tip share of every order delivered since local midnight.
+  // "Earned today" = driver's fee share + tip share of every order delivered since local midnight.
   const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
-  const today = db
-    .prepare("SELECT COUNT(*) AS n, COALESCE(SUM(delivery_fee_cents + tip_driver_cents), 0) AS cents FROM orders WHERE driver_id = ? AND status = 'delivered' AND delivered_at >= ?")
-    .get(driver.id, midnight.toISOString());
+  const todayRows = db
+    .prepare("SELECT delivery_fee_cents, tip_driver_cents FROM orders WHERE driver_id = ? AND status = 'delivered' AND delivered_at >= ?")
+    .all(driver.id, midnight.toISOString());
+  const today = { n: todayRows.length, cents: todayRows.reduce((n, o) => n + orders.driverPayoutCents(o), 0) };
   const tips = db
     .prepare(
       `SELECT COALESCE(SUM(CASE WHEN updated_at > datetime('now','-12 hours') THEN tip_driver_cents END), 0) AS recent_cents,
@@ -99,6 +101,12 @@ router.get('/:id/deliveries', (req, res) => {
     driver: { id: driver.id, name: driver.name, is_available: Boolean(driver.is_available), lat: driver.lat, lng: driver.lng, run_restaurant_id: driver.run_restaurant_id || null },
     deliveries: rows, pickups, event_center: ev && ev.location ? ev.location : null, tips,
     earned_today_cents: today.cents, delivered_today: today.n,
+    pay: {
+      delivery_fee_cents: require('../config').deliveryFeeCents,
+      platform_cut_cents: require('../config').platformDeliveryCutCents,
+      driver_fee_cents: require('../config').driverDeliveryShareCents,
+      tip_driver_percent: require('../config').tipDriverPercent,
+    },
     restaurants: ev ? ev.restaurants.filter(events.isListed).map((r) => ({ id: r.id, name: r.name })) : [],
   });
 });

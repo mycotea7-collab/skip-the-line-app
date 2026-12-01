@@ -36,6 +36,12 @@ const config = {
 
   // Flat delivery fee. Michael's rate is $10 per order.
   deliveryFeeCents: dollarsToCents(process.env.DELIVERY_FEE, 1000),
+  // Of each $10 fee the platform keeps $4 and the driver gets $6 (Michael, t91u).
+  // PLATFORM_DELIVERY_CUT is dollars, same as DELIVERY_FEE (default 4). Clamped to 0..the fee.
+  platformDeliveryCutCents: Math.min(
+    dollarsToCents(process.env.DELIVERY_FEE, 1000),
+    Math.max(0, dollarsToCents(process.env.PLATFORM_DELIVERY_CUT, 400))
+  ),
 
   // ASSUMPTION: tax defaults to 0 until the real local rate is confirmed.
   taxRate: Math.max(0, Number.parseFloat(process.env.TAX_RATE) || 0),
@@ -72,10 +78,12 @@ const config = {
   // the next window (they are not refused).
   hourlyOrderCap: Math.max(1, Number.parseInt(process.env.HOURLY_ORDER_CAP, 10) || 20),
 
-  // ASSUMPTION (flagged in the owner screen + README): restaurants are owed 100% of
-  // their food sales; the owner keeps the delivery fees. OWNER_CUT_PERCENT takes a
-  // share of food sales for the owner - default 0 until Michael decides.
+  // Restaurants are owed 100% of their food sales. Of each delivery fee the platform
+  // keeps PLATFORM_DELIVERY_CUT (default $4 of $10) and the driver gets the rest.
+  // OWNER_CUT_PERCENT takes a share of food sales for the owner - default 0.
   ownerCutPercent: clampPercent(process.env.OWNER_CUT_PERCENT, 0),
+  // The driver's share of the fee (the rest is the platform cut).
+  get driverDeliveryShareCents() { return this.deliveryFeeCents - this.platformDeliveryCutCents; },
 
   // Stripe is only switched on when a secret key is present.
   stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',

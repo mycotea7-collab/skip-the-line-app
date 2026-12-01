@@ -31,6 +31,8 @@ const router = express.Router();
 router.get('/config', (req, res) => {
   res.json({
     delivery_fee_cents: config.deliveryFeeCents,
+    platform_delivery_cut_cents: config.platformDeliveryCutCents,
+    driver_delivery_share_cents: config.driverDeliveryShareCents,
     tax_rate: config.taxRate,
     payment_mode: payments.enabled ? 'stripe' : 'pay_on_delivery',
     zone_check: config.zoneCheck,
