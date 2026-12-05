@@ -59,6 +59,7 @@ app.use('/api/restaurant', requireRestaurantOrAdmin, require('./src/routes/resta
 app.use('/api/login', login.router); // restaurant / driver short codes
 app.use('/api/drivers', requireDriverOrAdmin, require('./src/routes/driver'));
 app.use('/api/admin', requireAdmin, require('./src/routes/admin'));
+app.use('/api/stock-photos', requireRestaurantOrAdmin, require('./src/routes/stockPhotos'));
 app.use('/api', publicRouter);
 
 // --- Entry points ---

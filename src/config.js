@@ -128,6 +128,10 @@ const config = {
   openaiApiKey: process.env.OPENAI_API_KEY || '',
   openaiModel: process.env.OPENAI_MODEL || 'gpt-4o-mini',
 
+  // Optional stock-photo keys. The menu photo picker works without these (Openverse).
+  unsplashAccessKey: (process.env.UNSPLASH_ACCESS_KEY || '').trim(),
+  pexelsApiKey: (process.env.PEXELS_API_KEY || '').trim(),
+
   dbPath: process.env.DB_PATH || './data/app.db',
 
   // Where per-event restaurant/menu JSON files live.

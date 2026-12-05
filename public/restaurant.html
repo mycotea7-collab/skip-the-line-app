@@ -24,7 +24,7 @@
   <title>Vendor portal | Skip the Line</title>
   <meta name="description" content="Restaurant staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t149" />
+  <link rel="stylesheet" href="/css/style.css?v=t151" />
 </head>
 <body class="portal">
   <main>
@@ -39,6 +39,8 @@
           <input id="wiz-name" placeholder="Restaurant name" autocomplete="organization" />
         </div>
         <div class="mhead"><span>Item</span><span>Price</span><span></span></div>
+        <button type="button" class="fill-photos" id="wiz-fill-photos">Fill missing photos</button>
+        <p class="stock-msg" id="wiz-fill-msg" hidden></p>
         <div id="wiz-menu"></div>
         <button type="button" class="secondary block" id="wiz-add">+ Add item</button>
         <p class="error center" id="wiz-msg"></p>
@@ -82,6 +84,8 @@
         </section>
         <section class="card set">
           <div class="mhead"><span>Item</span><span>Price</span><span>On</span><span></span></div>
+          <button type="button" class="fill-photos" id="fill-photos">Fill missing photos</button>
+          <p class="stock-msg" id="fill-msg" hidden></p>
           <div id="menu"></div>
           <form class="mrow addrow" id="add">
             <input name="name" placeholder="New item" autocomplete="off" required />
@@ -99,7 +103,7 @@
     </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t149"></script>
+  <script src="/js/common.js?v=t151"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token');
@@ -342,10 +346,11 @@
 
     let menu = [];
     const toPrice = (v) => parseFloat(String(v).replace(/[$\s]/g, ''));
-    const photoActions = (m, i, pAttr, cAttr) => `<div class="photo-actions">
+    const photoActions = (m, i, pAttr, cAttr, fAttr) => `<div class="photo-actions">
             <label class="photo-btn">${m.image ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" ${pAttr}="${i}" aria-label="${m.image ? 'Change photo' : 'Add photo'}"></label>
+            <button type="button" class="find-photo" ${fAttr}="${i}">Find photo</button>
             ${m.image ? `<button type="button" class="photo-remove secondary" ${cAttr}="${i}">Remove photo</button>` : ''}
-          </div>`;
+          </div>${creditHtml(m.image_credit)}`;
     const rowHtml = (m, i) => `<div class="mrow ${m.available === false ? 'off' : ''}">
           ${m.image ? `<img class="photo-preview" src="${esc(m.image)}" alt="">` : `<div class="photo-empty">No photo</div>`}
           <input data-name="${i}" value="${esc(m.name)}" aria-label="Item name" />
@@ -353,7 +358,7 @@
           <button type="button" class="tog ${m.available === false ? '' : 'on'}" data-toggle="${i}" aria-label="${m.available === false ? 'Hidden' : 'Showing'}" title="${m.available === false ? 'Hidden' : 'Showing'}"></button>
           <button type="button" class="x" data-del="${i}" aria-label="Delete">✕</button>
           <input class="desc" data-desc="${i}" value="${esc(m.description || '')}" placeholder="Description (optional)" maxlength="200" aria-label="Description" />
-          ${photoActions(m, i, 'data-photo', 'data-photo-clear')}</div>`;
+          ${photoActions(m, i, 'data-photo', 'data-photo-clear', 'data-find')}</div>`;
     function renderMenu() { $('menu').innerHTML = menu.map(rowHtml).join('') || '<p class="muted center">No items yet</p>'; }
     $('menu').addEventListener('change', (e) => {
       const t = e.target;
@@ -367,7 +372,7 @@
       const file = inp.files && inp.files[0]; inp.value = '';
       if (!file) return;
       const m = menu[Number(inp.dataset.photo)];
-      try { m.image = await resizeItemPhoto(file); saveMenu(`Photo added to ${m.name}`); }
+      try { m.image = await resizeItemPhoto(file); delete m.image_credit; saveMenu(`Photo added to ${m.name}`); }
       catch (x) { $('menu-msg').innerHTML = bad(x.message); }
     }, true);
     $('menu').addEventListener('click', (e) => {
@@ -375,7 +380,15 @@
       if (!b) return;
       if (b.dataset.photoClear !== undefined) {
         const m = menu[Number(b.dataset.photoClear)];
-        delete m.image; saveMenu('Photo removed');
+        delete m.image; delete m.image_credit; saveMenu('Photo removed');
+        return;
+      }
+      if (b.dataset.find !== undefined) {
+        const m = menu[Number(b.dataset.find)];
+        openStockPhotoPicker({
+          query: (m && m.name) || '',
+          onPick: (picked) => { m.image = picked.image; m.image_credit = picked.image_credit || null; saveMenu(`Photo added to ${m.name}`); },
+        });
         return;
       }
       if (b.dataset.toggle) { const m = menu[Number(b.dataset.toggle)]; m.available = m.available === false; saveMenu(m.available ? `${m.name} showing` : `${m.name} hidden`); }
@@ -500,8 +513,10 @@
           <input class="desc" data-sd="${i}" value="${esc(m.description || '')}" placeholder="Description (optional)" maxlength="200" aria-label="Description" autocomplete="off" />
           <div class="photo-actions">
             <label class="photo-btn">${m.image ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" data-sphoto="${i}" aria-label="${m.image ? 'Change photo' : 'Add photo'}"></label>
+            <button type="button" class="find-photo" data-sfind="${i}">Find photo</button>
             ${m.image ? `<button type="button" class="photo-remove secondary" data-sphoto-clear="${i}">Remove photo</button>` : ''}
-          </div></div>`).join('');
+          </div>
+          ${creditHtml(m.image_credit)}</div>`).join('');
     }
     function showSetupIfNeeded(r) {
       if (setupOpen || setupSkipped) return;
@@ -509,7 +524,7 @@
       setupOpen = true;
       // A starter restaurant begins blank; a real name keeps its own items.
       $('wiz-name').value = isPlaceholderName(r.name) ? '' : r.name;
-      setupRows = (r.demo ? [] : (r.menu || [])).map((m) => ({ name: m.name, price: Number(m.price).toFixed(2), description: m.description || '', image: m.image || '' }));
+      setupRows = (r.demo ? [] : (r.menu || [])).map((m) => ({ name: m.name, price: Number(m.price).toFixed(2), description: m.description || '', image: m.image || '', image_credit: m.image_credit || null }));
       while (setupRows.length < 2) setupRows.push({ name: '', price: '', description: '', image: '' });
       setupImage = undefined;
       $('wiz-logo-dot').innerHTML = r.image ? `<img src="${esc(r.image)}" alt="" />` : '+';
@@ -528,18 +543,39 @@
       if (!inp) return;
       const file = inp.files && inp.files[0]; inp.value = '';
       if (!file) return;
-      try { setupRows[Number(inp.dataset.sphoto)].image = await resizeItemPhoto(file); renderSetupRows(); }
+      try { const row = setupRows[Number(inp.dataset.sphoto)]; row.image = await resizeItemPhoto(file); delete row.image_credit; renderSetupRows(); }
       catch (x) { $('wiz-msg').textContent = x.message; }
     }, true);
     $('wiz-menu').addEventListener('click', (e) => {
       const clr = e.target.closest('[data-sphoto-clear]');
-      if (clr) { setupRows[Number(clr.dataset.sphotoClear)].image = ''; renderSetupRows(); return; }
+      const sfind = e.target.closest('[data-sfind]');
+      if (sfind) {
+        const row = setupRows[Number(sfind.dataset.sfind)];
+        openStockPhotoPicker({
+          query: (row && row.name) || '',
+          onPick: (picked) => { row.image = picked.image; row.image_credit = picked.image_credit || null; renderSetupRows(); },
+        });
+        return;
+      }
+      if (clr) { const row = setupRows[Number(clr.dataset.sphotoClear)]; row.image = ''; delete row.image_credit; renderSetupRows(); return; }
       const b = e.target.closest('[data-sdel]');
       if (!b) return;
       setupRows.splice(Number(b.dataset.sdel), 1);
       if (!setupRows.length) setupRows.push({ name: '', price: '', description: '', image: '' });
       renderSetupRows();
     });
+        const hookFill = (btnId, msgId, list, render, save) => {
+      const btn = $(btnId), msg = $(msgId);
+      if (!btn) return;
+      btn.onclick = () => fillMissingStockPhotos(list(), {
+        getName: (m) => (m.name || '').trim(),
+        hasPhoto: (m) => Boolean(m.image),
+        setPhoto: (m, i, picked) => { m.image = picked.image; m.image_credit = picked.image_credit || null; render(); if (save) save(); },
+        onProgress: (n, total, text) => { if (msg) { msg.hidden = false; msg.textContent = text; } },
+      });
+    };
+    hookFill('fill-photos', 'fill-msg', () => menu, () => renderMenu(), () => saveMenu('Photos added'));
+    hookFill('wiz-fill-photos', 'wiz-fill-msg', () => setupRows, () => renderSetupRows(), null);
     $('wiz-add').onclick = () => {
       setupRows.push({ name: '', price: '', description: '', image: '' });
       renderSetupRows();
@@ -568,7 +604,7 @@
       $('wiz-finish').disabled = true; $('wiz-msg').textContent = '';
       try {
         await rapi(`${base()}/profile`, { method: 'PUT', body: setupImage ? { name, image: setupImage } : { name } });
-        await rapi(`${base()}/menu`, { method: 'PUT', body: { replace: true, menu: items.map((m) => ({ name: m.name.trim(), price: toPrice(m.price), description: (m.description || '').trim(), category: 'Menu', image: m.image || '' })) } });
+        await rapi(`${base()}/menu`, { method: 'PUT', body: { replace: true, menu: items.map((m) => ({ name: m.name.trim(), price: toPrice(m.price), description: (m.description || '').trim(), category: 'Menu', image: m.image || '', image_credit: m.image_credit || undefined })) } });
         setupOpen = false; setupSkipped = true;
         setupVisible(false);
         tab('orders');

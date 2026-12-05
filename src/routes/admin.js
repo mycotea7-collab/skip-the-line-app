@@ -103,6 +103,7 @@ router.get('/events/:id/slots', (req, res) => {
     const open = batches.getOpenBatch(ev.id, r.id);
     return {
       id: r.id, name: r.name, listed: events.isListed(r), items: r.menu.length, image: r.image || '',
+      menu: (r.menu || []).map((m) => ({ id: m.id, name: m.name, image: m.image || '', image_credit: m.image_credit || null, available: m.available !== false, price: m.price, description: m.description || '', category: m.category || 'Menu' })),
       has_pin: Number.isFinite(r.lat), window_open: Boolean(open),
       window_offset: batches.windowOffset(r),
       window_minutes: batches.windowMinutes(r),
@@ -193,6 +194,10 @@ router.put('/events/:id/slots/:rid', (req, res) => {
       if (!(Number.isInteger(n) && n >= 1 && n <= 500)) return res.status(400).json({ error: 'The order cap must be a whole number from 1 to 500.' });
       fields.hourly_cap = n;
     }
+  }
+  if (req.body && req.body.menu !== undefined) {
+    try { fields.menu = events.normaliseMenu(req.body.menu); }
+    catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
   }
   if (req.body && req.body.hours !== undefined) {
     const h = req.body.hours;

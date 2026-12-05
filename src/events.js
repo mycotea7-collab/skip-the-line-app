@@ -238,6 +238,20 @@ function cleanItemImage(v) {
   return typeof v === 'string' && v.length <= ITEM_IMAGE_MAX_CHARS && ITEM_IMAGE.test(v.trim()) ? v.trim() : '';
 }
 
+function cleanImageCredit(v) {
+  if (!v || typeof v !== 'object') return null;
+  const photographer = String(v.photographer || '').replace(/<[^>]+>/g, '').trim().slice(0, 80);
+  const source = String(v.source || '').trim().slice(0, 40);
+  const license = String(v.license || '').trim().slice(0, 60);
+  const license_url = String(v.license_url || '').trim().slice(0, 200);
+  const url = String(v.url || '').trim().slice(0, 300);
+  const title = String(v.title || '').trim().slice(0, 80);
+  const required = v.required !== false;
+  const label = String(v.label || [photographer, source, license].filter(Boolean).join(' · ')).trim().slice(0, 160);
+  if (!photographer && !source && !license) return null;
+  return { photographer, source, license, license_url, url, title, required, label };
+}
+
 function normaliseMenu(menu) {
   if (!Array.isArray(menu)) throw Object.assign(new Error('menu must be a list.'), { status: 400 });
   const used = new Set();
@@ -253,6 +267,7 @@ function normaliseMenu(menu) {
       category: String(i.category || 'Menu').trim().slice(0, 40) || 'Menu',
       available: i.available !== false,
       ...(cleanItemImage(i.image) ? { image: cleanItemImage(i.image) } : {}),
+      ...(cleanItemImage(i.image) && cleanImageCredit(i.image_credit) ? { image_credit: cleanImageCredit(i.image_credit) } : {}),
     };
   });
 }

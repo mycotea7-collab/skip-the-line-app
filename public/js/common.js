@@ -1,4 +1,4 @@
-const APP_BUILD = 't149';
+const APP_BUILD = 't151';
 /* common.js - helpers shared by all pages: brand header, money formatting,
  * API calls, cart storage. */
 
@@ -242,6 +242,156 @@ function resizeItemPhoto(file) {
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not read that photo. Try another one from your gallery.')); };
     img.src = url;
   });
+}
+
+
+
+/** Auth header for stock-photo API: restaurant/setup token if present, else admin cookie. */
+function stockAuthHeaders() {
+  const t = typeof param === 'function' ? param('token') : '';
+  return t ? { 'X-Restaurant-Token': t } : {};
+}
+
+function creditLine(c) {
+  if (!c) return '';
+  return c.label || [c.photographer, c.source, c.license].filter(Boolean).join(' · ');
+}
+
+function creditHtml(c) {
+  if (!c || c.required === false) return '';
+  const line = creditLine(c);
+  return line ? `<p class="photo-credit">${esc(line)}</p>` : '';
+}
+
+async function searchStockPhotos(query) {
+  const q = encodeURIComponent(String(query || '').trim());
+  return api(`/api/stock-photos?q=${q}`, { headers: stockAuthHeaders() });
+}
+
+async function importStockPhoto(url) {
+  const res = await fetch(new URL('/api/stock-photos/fetch?url=' + encodeURIComponent(url), location.origin), {
+    cache: 'no-store',
+    headers: stockAuthHeaders(),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || 'Could not download that photo.');
+  }
+  const blob = await res.blob();
+  let credit = null;
+  const raw = res.headers.get('X-Photo-Credit');
+  if (raw) {
+    try { credit = JSON.parse(decodeURIComponent(raw)); } catch {}
+  }
+  const file = new File([blob], 'photo.jpg', { type: blob.type || 'image/jpeg' });
+  const image = await resizeItemPhoto(file);
+  return { image, image_credit: credit };
+}
+
+function ensureStockSheet() {
+  let root = document.getElementById('stock-root');
+  if (root) return root;
+  root = document.createElement('div');
+  root.id = 'stock-root';
+  root.innerHTML = `
+    <div class="stock-scrim" id="stock-scrim" hidden></div>
+    <div class="stock-sheet" id="stock-sheet" role="dialog" aria-modal="true" aria-labelledby="stock-title" hidden>
+      <div class="stock-head"><strong id="stock-title">Photos</strong><button type="button" class="stock-x" id="stock-close" aria-label="Close">✕</button></div>
+      <div class="stock-grid" id="stock-grid"></div>
+      <p class="stock-msg" id="stock-msg" hidden></p>
+    </div>`;
+  document.body.appendChild(root);
+  const close = () => {
+    document.getElementById('stock-scrim').hidden = true;
+    document.getElementById('stock-sheet').hidden = true;
+    document.body.style.overflow = '';
+  };
+  document.getElementById('stock-close').onclick = close;
+  document.getElementById('stock-scrim').onclick = close;
+  return root;
+}
+
+/**
+ * Minimal photo picker: a bottom sheet with a 6-photo grid. Tap one to pick it.
+ * @param {{ query: string, onPick: (hit: {image, image_credit}) => void }} opts
+ */
+async function openStockPhotoPicker(opts) {
+  const query = String((opts && opts.query) || '').trim();
+  ensureStockSheet();
+  const scrim = document.getElementById('stock-scrim');
+  const sheet = document.getElementById('stock-sheet');
+  const grid = document.getElementById('stock-grid');
+  const msg = document.getElementById('stock-msg');
+  const title = document.getElementById('stock-title');
+  title.textContent = query ? query : 'Photos';
+  grid.innerHTML = '';
+  msg.hidden = false;
+  msg.textContent = query ? 'Searching…' : 'Type a name first.';
+  scrim.hidden = false;
+  sheet.hidden = false;
+  document.body.style.overflow = 'hidden';
+  if (!query) return;
+  try {
+    const found = await searchStockPhotos(query);
+    const hits = found.results || [];
+    if (!hits.length) {
+      msg.textContent = 'No photos found.';
+      return;
+    }
+    msg.hidden = true;
+    grid.innerHTML = hits.map((h, i) => `<button type="button" class="stock-cell" data-i="${i}" aria-label="Use photo ${i + 1}"><img src="${esc(h.thumb)}" alt=""></button>`).join('');
+    grid.onclick = async (e) => {
+      const btn = e.target.closest('[data-i]');
+      if (!btn) return;
+      const hit = hits[Number(btn.dataset.i)];
+      if (!hit) return;
+      msg.hidden = false;
+      msg.textContent = 'Saving…';
+      try {
+        const picked = await importStockPhoto(hit.url);
+        if (opts && opts.onPick) await opts.onPick(picked);
+        document.getElementById('stock-close').click();
+      } catch (err) {
+        msg.textContent = err.message || 'Could not use that photo.';
+      }
+    };
+  } catch (err) {
+    msg.textContent = err.message || 'Could not search photos.';
+  }
+}
+
+/**
+ * Auto-pick the first search result for every item that has a name and no photo yet.
+ * @param {object[]} items
+ * @param {{ getName: fn, hasPhoto: fn, setPhoto: async fn, onProgress?: fn }} hooks
+ */
+async function fillMissingStockPhotos(items, hooks) {
+  const todo = [];
+  (items || []).forEach((item, i) => {
+    const name = hooks.getName(item, i);
+    if (name && !hooks.hasPhoto(item, i)) todo.push({ item, i, name });
+  });
+  if (!todo.length) {
+    if (hooks.onProgress) hooks.onProgress(0, 0, 'Every item already has a photo.');
+    return { filled: 0, total: 0 };
+  }
+  let filled = 0;
+  for (let n = 0; n < todo.length; n++) {
+    const row = todo[n];
+    if (hooks.onProgress) hooks.onProgress(n + 1, todo.length, `Filling ${n + 1} of ${todo.length}…`);
+    try {
+      const found = await searchStockPhotos(row.name);
+      const hit = found.results && found.results[0];
+      if (!hit) continue;
+      const picked = await importStockPhoto(hit.url);
+      await hooks.setPhoto(row.item, row.i, picked);
+      filled += 1;
+    } catch {
+      // skip this item and keep going
+    }
+  }
+  if (hooks.onProgress) hooks.onProgress(todo.length, todo.length, filled ? `Added ${filled} photo${filled === 1 ? '' : 's'}.` : 'No photos found.');
+  return { filled, total: todo.length };
 }
 
 const STATUS_LABELS = {

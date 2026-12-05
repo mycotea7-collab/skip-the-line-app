@@ -27,7 +27,7 @@
   <title>Admin hub | Skip the Line</title>
   <meta name="description" content="Organizer staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t149" />
+  <link rel="stylesheet" href="/css/style.css?v=t151" />
   <style>
     .pills .s { display: none; }
     .hub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 20px; }
@@ -286,7 +286,7 @@
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <div id="print-area" hidden></div>
 
-  <script src="/js/common.js?v=t149"></script>
+  <script src="/js/common.js?v=t151"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     let state = { events: null, slots: [], map: null };
@@ -362,6 +362,15 @@
           <label>Restaurant name<input name="name" value="${esc(s.name || '')}" required placeholder="Restaurant name" /></label>
           <label>Logo <input type="file" data-logo="${esc(s.id)}" accept="image/png,image/jpeg,image/webp,image/*" /></label>
           ${s.image ? `<button type="button" class="small secondary" data-logo-clear="${esc(s.id)}">Remove logo</button>` : ''}
+          ${(s.menu && s.menu.length) ? `<div class="admin-menu-photos">
+            <button type="button" class="fill-photos" data-afill="${esc(s.id)}">Fill missing photos</button>
+            <p class="stock-msg" data-afill-msg="${esc(s.id)}" hidden></p>
+            ${s.menu.map((m, i) => `<div class="amp-row">
+              ${m.image ? `<img src="${esc(m.image)}" alt="">` : `<span class="amp-empty"></span>`}
+              <span class="amp-name">${esc(m.name)}</span>
+              <button type="button" class="find-photo" data-afind="${esc(s.id)}" data-i="${i}">Find photo</button>
+            </div>`).join('')}
+          </div>` : ''}
           <p class="muted" style="margin:0">Open hours (leave off for all day)</p>
           <label class="toggle-row"><span>Set opening hours</span><input type="checkbox" name="hours_on" ${hoursSet ? 'checked' : ''} /></label>
           <div class="row-2">
@@ -401,6 +410,43 @@
       $('store-list').innerHTML = slots.filter((s) => s.listed).map((s) => `<a class="btn small secondary" target="_blank" href="/menu.html?r=${encodeURIComponent(s.id)}">${esc(s.name)} menu</a>`).join(' ');
       $('s-store').textContent = `Print sign · ${live} restaurant(s) live`;
     }
+    const saveSlotMenu = async (slot) => {
+      const ev = encodeURIComponent(state.events.active_event_id);
+      await api(`/api/admin/events/${ev}/slots/${encodeURIComponent(slot.id)}`, { method: 'PUT', body: { menu: slot.menu } });
+      loadSlots();
+    };
+    $('slots').addEventListener('click', (e) => {
+      const find = e.target.closest('[data-afind]');
+      const fill = e.target.closest('[data-afill]');
+      if (find) {
+        e.preventDefault();
+        const slot = state.slots.find((s) => s.id === find.dataset.afind);
+        const item = slot && slot.menu[Number(find.dataset.i)];
+        if (!item) return;
+        openStockPhotoPicker({
+          query: item.name || '',
+          onPick: async (picked) => {
+            item.image = picked.image;
+            item.image_credit = picked.image_credit || null;
+            await saveSlotMenu(slot);
+          },
+        });
+        return;
+      }
+      if (fill) {
+        e.preventDefault();
+        const slot = state.slots.find((s) => s.id === fill.dataset.afill);
+        if (!slot) return;
+        const msg = document.querySelector(`[data-afill-msg="${CSS.escape(slot.id)}"]`);
+        fillMissingStockPhotos(slot.menu || [], {
+          getName: (m) => (m.name || '').trim(),
+          hasPhoto: (m) => Boolean(m.image),
+          setPhoto: (m, i, picked) => { m.image = picked.image; m.image_credit = picked.image_credit || null; },
+          onProgress: (n, total, text) => { if (msg) { msg.hidden = false; msg.textContent = text; } },
+        }).then((r) => { if (r && r.filled) return saveSlotMenu(slot); });
+        return;
+      }
+    });
     $('slots').addEventListener('click', (e) => {
       const preset = e.target.closest('[data-preset]');
       if (!preset) return;

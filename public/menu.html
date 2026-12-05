@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Menu | Skip the Line</title>
   <meta name="description" content="Restaurant menu on Skip the Line, festival food delivered to your campsite." />
-  <link rel="stylesheet" href="/css/shop.css?v=t149" />
+  <link rel="stylesheet" href="/css/shop.css?v=t151" />
 </head>
 <body class="shop">
   <header class="bar"><div class="wrap"><a class="back" href="/" aria-label="Back to restaurants">‹</a><a class="brand-name" href="/">Skip the Line</a><span class="fee" id="fee-pill">$10 delivery</span></div></header>
@@ -40,6 +40,7 @@
     <button class="x" id="s-close" type="button" aria-label="Close">✕</button>
     <div class="grab"></div>
     <img class="photo" id="s-photo" alt="" hidden />
+    <p class="photo-credit" id="s-credit" hidden></p>
     <h2 id="s-name"></h2>
     <p class="sd" id="s-desc"></p>
     <div class="sp" id="s-price"></div>
@@ -51,7 +52,7 @@
     </div>
   </div>
 
-  <script src="/js/common.js?v=t149"></script>
+  <script src="/js/common.js?v=t151"></script>
   <script>
     const rid = param('r') || '';
     const $ = (id) => document.getElementById(id);
@@ -130,6 +131,9 @@
       $('s-desc').hidden = !m.description;
       $('s-photo').hidden = !m.image;
       if (m.image) $('s-photo').src = m.image;
+      const cred = m.image_credit && m.image_credit.required !== false && (m.image_credit.label || [m.image_credit.photographer, m.image_credit.source, m.image_credit.license].filter(Boolean).join(' · '));
+      $('s-credit').hidden = !cred;
+      $('s-credit').textContent = cred || '';
       $('s-price').textContent = money(Math.round(m.price * 100));
       $('s-note').value = '';
       paintSheet();

@@ -20,7 +20,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Restaurant setup | Skip the Line</title>
-  <link rel="stylesheet" href="/css/style.css?v=t149" />
+  <link rel="stylesheet" href="/css/style.css?v=t151" />
 </head>
 <body>
   <header class="brand"></header>
@@ -46,6 +46,8 @@
 
       <div class="card">
         <h3 style="margin-top:0">Your menu <span class="muted" id="count"></span></h3>
+        <button type="button" class="fill-photos" id="fill-photos">Fill missing photos</button>
+        <p class="stock-msg" id="fill-msg" hidden></p>
         <div class="scroll" id="menu"></div>
         <p class="muted photo-note">Add a photo of each dish so it shows on the menu. Photos are saved with the menu. On the free host they are wiped when the site sleeps or updates — the $7 plan keeps them.</p>
         <h3>Add an item by hand</h3>
@@ -61,7 +63,7 @@
     </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t149"></script>
+  <script src="/js/common.js?v=t151"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token') || '';
@@ -79,8 +81,10 @@
           <input class="desc" data-i="${i}" data-f="description" value="${esc(m.description || '')}" placeholder="Description (optional)" maxlength="200" aria-label="Description" />
           <div class="photo-actions">
             <label class="photo-btn">${m.image ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" data-photo="${i}" aria-label="${m.image ? 'Change photo' : 'Add photo'}"></label>
+            <button type="button" class="find-photo" data-find="${i}">Find photo</button>
             ${m.image ? `<button type="button" class="photo-remove secondary" data-photo-clear="${i}">Remove photo</button>` : ''}
           </div>
+          ${creditHtml(m.image_credit)}
         </div>`).join('') || '<p class="muted center">Empty — use the assistant or add items by hand.</p>';
     }
     $('menu').oninput = (e) => {
@@ -94,14 +98,38 @@
       if (!inp) return;
       const file = inp.files && inp.files[0]; inp.value = '';
       if (!file) return;
-      try { menu[Number(inp.dataset.photo)].image = await resizeItemPhoto(file); renderMenu(); }
-      catch (x) { alert(x.message); }
+      try {
+        const m = menu[Number(inp.dataset.photo)];
+        m.image = await resizeItemPhoto(file);
+        delete m.image_credit;
+        renderMenu();
+      } catch (x) { alert(x.message); }
     }, true);
     $('menu').onclick = (e) => {
+      const find = e.target.closest('[data-find]');
+      if (find) {
+        const i = Number(find.dataset.find);
+        const m = menu[i];
+        openStockPhotoPicker({
+          query: (m && m.name) || '',
+          onPick: (picked) => { m.image = picked.image; m.image_credit = picked.image_credit || null; renderMenu(); },
+        });
+        return;
+      }
       const clr = e.target.closest('[data-photo-clear]');
-      if (clr) { menu[Number(clr.dataset.photoClear)].image = ''; renderMenu(); return; }
+      if (clr) { menu[Number(clr.dataset.photoClear)].image = ''; delete menu[Number(clr.dataset.photoClear)].image_credit; renderMenu(); return; }
       const b = e.target.closest('[data-del]');
       if (b) { menu.splice(Number(b.dataset.del), 1); renderMenu(); }
+    };
+        const fillMsg = $('fill-msg');
+    if ($('fill-photos')) $('fill-photos').onclick = () => {
+      fillMsg.hidden = false;
+      fillMissingStockPhotos(menu, {
+        getName: (m) => (m.name || '').trim(),
+        hasPhoto: (m) => Boolean(m.image),
+        setPhoto: (m, i, picked) => { m.image = picked.image; m.image_credit = picked.image_credit || null; renderMenu(); },
+        onProgress: (n, total, text) => { fillMsg.hidden = false; fillMsg.textContent = text; },
+      });
     };
     $('add').onsubmit = (e) => {
       e.preventDefault();
