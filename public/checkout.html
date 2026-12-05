@@ -2,7 +2,7 @@
 <!--
   checkout.html?r=<restaurant-id> - ONE tidy scroll: order summary (editable) -> tip (10/20/30% of food, No tip, Custom)
   -> delivery location (REQUIRED: one GPS share, reused; or tap/drag a pin) -> name + phone -> totals -> Place order.
-  Tips split 70% driver / 30% kitchen (admin-editable). All totals come from the server
+  Tips split 50% driver / 50% kitchen (admin-editable). All totals come from the server
   (/api/quote); the server re-validates the location. Then -> "Track your order" (order.html).
 -->
 <html lang="en">
@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Checkout | Skip the Line</title>
   <meta name="description" content="Checkout for your Skip the Line festival food order." />
-  <link rel="stylesheet" href="/css/shop.css?v=t154" />
+  <link rel="stylesheet" href="/css/shop.css?v=t158" />
 </head>
 <body class="shop has-sticky">
   <header class="bar"><div class="wrap"><a class="back" id="back" href="/" aria-label="Back to menu">‹</a><span class="grow">Your order</span></div></header>
@@ -74,7 +74,7 @@
     </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t154"></script>
+  <script src="/js/common.js?v=t158"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const rid = param('r') || '';

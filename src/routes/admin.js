@@ -21,7 +21,7 @@
  * Drivers:  POST /api/admin/drivers  {name, phone};  DELETE /api/admin/drivers/:id
  * Orders:   GET /api/admin/orders;  POST /api/admin/orders/:id/status;  POST /api/admin/dispatch
  * Texts:    GET /api/admin/orders/:id/notifications   SMS history (sent / dry-run)
- * Tips:     GET /api/admin/tips[?event_id=]     totals per driver and per restaurant (70/30 split)
+ * Tips:     GET /api/admin/tips[?event_id=]     totals per driver and per restaurant (50/50 split)
  */
 const fs = require('fs');
 const path = require('path');
@@ -498,7 +498,7 @@ router.post('/orders/:id/status', wrap(async (req, res) => {
 router.post('/dispatch', wrap(async (req, res) => res.json({ assigned: await dispatch.dispatchPending() })));
 
 /**
- * Tip totals. Each tip is split driver/restaurant (TIP_DRIVER_PERCENT, default 70/30).
+ * Tip totals. Each tip is split driver/restaurant (TIP_DRIVER_PERCENT, default 50/50).
  *   drivers:     driver's share. "earned" = delivered orders, "pending" = still on the way.
  *   restaurants: restaurant's share on delivered orders.
  * Cancelled orders are excluded. Optional ?event_id= limits it to one weekend.
@@ -506,7 +506,7 @@ router.post('/dispatch', wrap(async (req, res) => res.json({ assigned: await dis
 /**
  * OWED TO EACH RESTAURANT (owner screen). ASSUMPTION, flagged on screen:
  * restaurants get 100% of their food sales. Of each $10 delivery fee the platform
- * keeps $4 (PLATFORM_DELIVERY_CUT) and the driver gets $6, plus 70% of the tip.
+ * keeps $6 (PLATFORM_DELIVERY_CUT) and the driver gets $4, plus 50% of the tip.
  * The restaurant's 30% tip share is listed separately. OWNER_CUT_PERCENT (default 0)
  * takes a share of food sales for the owner.
  * ?date=YYYY-MM-DD for one day (server local date); default = the whole weekend.

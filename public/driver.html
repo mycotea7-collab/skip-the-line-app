@@ -26,7 +26,7 @@
   <title>Driver | Skip the Line</title>
   <meta name="description" content="Driver staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t154" />
+  <link rel="stylesheet" href="/css/style.css?v=t158" />
 </head>
 <body>
   <main>
@@ -38,6 +38,7 @@
       </div>
       <div id="pickup-manifest"></div>
       <div class="earn"><div><b id="earned">$0.00</b>Earned today <span id="earned-n"></span></div><div><b id="run-pay">$0.00</b>This run</div></div>
+      <p class="muted cash-tip-note">Cash tips handed to the driver are 100% the driver's and aren't tracked in the app.</p>
       <details class="tip" id="pay-tip" hidden><summary>ⓘ Pay</summary><p id="pay-note"></p></details>
       <div class="row"><label id="who-wrap">I am<select id="who"></select></label><label>Today's run<select id="run"></select></label></div>
       <p class="muted" id="team-note" hidden></p>
@@ -54,7 +55,7 @@
     <a class="link" href="/">‹ Home</a>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t154"></script>
+  <script src="/js/common.js?v=t158"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token'); // the driver's own login (QR code or typed code)
@@ -203,7 +204,7 @@
         $('earned-n').textContent = data.delivered_today ? `· ${data.delivered_today} delivered` : '';
         if (data.pay) {
           $('pay-tip').hidden = false;
-          $('pay-note').textContent = `You get ${money(data.pay.driver_fee_cents)} of the ${money(data.pay.delivery_fee_cents)} delivery fee, plus ${data.pay.tip_driver_percent}% of the tip.`;
+          $('pay-note').textContent = `You get ${money(data.pay.driver_fee_cents)} of the ${money(data.pay.delivery_fee_cents)} delivery fee, plus ${data.pay.tip_driver_percent}% of in-app tips. Cash tips handed to the driver are 100% the driver's and aren't tracked in the app.`;
         }
         const active = data.deliveries.filter((o) => !['delivered', 'cancelled'].includes(o.status)).sort((a, b) => (a.route_seq || 99) - (b.route_seq || 99));
         renderPickupBanner(data, active);

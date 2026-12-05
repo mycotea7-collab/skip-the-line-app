@@ -66,7 +66,7 @@ db.exec(`
     delivery_fee_cents INTEGER NOT NULL,
     tax_cents        INTEGER NOT NULL,
     tip_cents        INTEGER NOT NULL DEFAULT 0,  -- full tip the customer left
-    tip_driver_cents INTEGER NOT NULL DEFAULT 0,  -- driver's share (TIP_DRIVER_PERCENT, default 70%)
+    tip_driver_cents INTEGER NOT NULL DEFAULT 0,  -- driver's share (TIP_DRIVER_PERCENT, default 50%)
     tip_restaurant_cents INTEGER NOT NULL DEFAULT 0, -- restaurant's share (the rest, default 30%)
     total_cents      INTEGER NOT NULL,            -- subtotal + delivery fee + tax + tip
     customer_name    TEXT NOT NULL,

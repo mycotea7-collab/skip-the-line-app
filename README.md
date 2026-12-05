@@ -56,7 +56,7 @@ Wrong codes are rate-limited (10 tries per 10 minutes per phone).
 - **Driver map:** live drivers and numbered stops.
 - **Drivers:** QR code + login code, print, on/off shift, driver page.
 - **Customer QR & entry points:** print the sign, preview ordering.
-- **Tips report (70/30).**
+- **Tips report (50/50).**
 - **Text message log.**
 - **Settings:** fee, tip %, window/prep minutes, speed, and whether the Stripe, Twilio and
   OpenAI keys are set.
@@ -121,7 +121,7 @@ Customer QR → `/` (two big restaurant cards) → menu (tap **Add**, then − /
   0,0, inside the event radius). A street address is optional; the ZIP check is off
   unless `ZONE_CHECK=on`.
 - **Tip (step 2, optional):** No tip (default) / $2 / $5 / $10 / custom. One tip, split
-  **70% driver / 30% restaurant** (`TIP_DRIVER_PERCENT`). The tip shows as its own
+  **50% driver / 50% restaurant** (`TIP_DRIVER_PERCENT`). The tip shows as its own
   line and is included in the Stripe total.
 - **Which window:** the cart step and the review both say which 1-hour window the
   order joins and when pickup is (the next one if the current window has closed).
@@ -142,7 +142,7 @@ Customer QR → `/` (two big restaurant cards) → menu (tap **Add**, then − /
 
 ## Driver page
 - **Earned today** (and how many delivered) and **This run** at the top. Payout per order =
-  the driver's $6 share of the $10 delivery fee + the driver's 70% tip share, shown on each stop.
+  the driver's $4 share of the $10 delivery fee + the driver's 50% tip share, shown on each stop.
 - **Today's run:** pick one restaurant for the run (or "Any restaurant"). New batches from
   other restaurants aren't given to you; stops you haven't picked up yet from other
   restaurants are handed back.
@@ -190,8 +190,8 @@ The AI menu assistant (paste a whole menu) is linked from the Menu tab.
 The Owner screen shows, per restaurant, orders, food sales, owed and the tip share (shown
 separately), for today, the whole weekend or one day. Restaurants get
 **100% of food sales**; delivery fees and tips are not included in that total. Of each $10
-delivery fee the platform keeps $4 (`PLATFORM_DELIVERY_CUT`, default 4) and the driver
-gets $6, plus 70% of the tip. The Owner screen also shows platform revenue and driver
+delivery fee the business keeps $6 (`PLATFORM_DELIVERY_CUT`, default 6) and the driver
+gets $4, plus 50% of the tip. The Owner screen also shows platform revenue and driver
 payouts on delivered orders. An owner cut of food sales can
 be set with `OWNER_CUT_PERCENT` (default 0 - flagged on screen as an assumption to
 confirm). The admin orders list also shows each order's delivery code
@@ -220,9 +220,9 @@ confirm). The admin orders list also shows each order's delivery code
 | `BASE_URL` | (auto) | public address used in QR codes and texts. If unset the app uses Render's own `RENDER_EXTERNAL_URL`, then the address you sign in to `/admin` with, then localhost |
 | `ADMIN_PASSWORD` | change-me | owner sign-in at /admin/login (**change it**). The key is matched ignoring upper/lower case and spaces are trimmed |
 | `DELIVERY_FEE` | 10.00 | flat fee per order |
-| `PLATFORM_DELIVERY_CUT` | 4 | dollars of each delivery fee the platform keeps; the driver gets the rest ($6 of $10) |
+| `PLATFORM_DELIVERY_CUT` | 6 | dollars of each delivery fee the business keeps; the driver gets the rest ($4 of $10) |
 | `TAX_RATE` | 0 | on food only, e.g. 0.0825 |
-| `TIP_DRIVER_PERCENT` | 70 | driver share of the tip; the rest goes to the restaurant |
+| `TIP_DRIVER_PERCENT` | 50 | driver share of the in-app tip; the rest goes to the restaurant. Cash tips handed to the driver are 100% the driver's and are not tracked in the app. |
 | `MAX_TIP` | 100 | custom tip cap ($) |
 | `ZONE_CHECK` / `DELIVERY_ZIPS` | off / placeholders | optional ZIP check for street addresses |
 | `ORDER_WINDOW_MINUTES` / `PREP_MINUTES` | 60 / 30 | batch timing |
@@ -262,7 +262,7 @@ src/eta.js             per-stop ETAs
 src/deliveryAlerts.js  pickup / ETA-update / driver-is-close texts
 src/notifications.js   Twilio sender (dry-run without keys)
 src/menuAssistant.js   "burger 12, fries 5" -> menu items (AI optional)
-src/pricing.js         server-side totals, 70/30 tip split
+src/pricing.js         server-side totals, 50/50 tip split
 src/geo.js             distance + location validation
 src/zones.js           optional ZIP check
 src/orders.js          order statuses + history
@@ -358,7 +358,7 @@ the live app. The festival QR code can point at either the landing page or strai
   scheduled `window_starts` time (no schedule = "not open yet"). Opening a window by
   hand brings the pre-orders into it.
 - Up to 10 stops per driver per batch, and 20 orders per restaurant window. AI is optional everywhere.
-- Driver payout per order = $6 of the $10 delivery fee (platform keeps $4, `PLATFORM_DELIVERY_CUT`) + 70% of the tip.
+- Driver payout per order = $4 of the $10 delivery fee (business keeps $6, `PLATFORM_DELIVERY_CUT`) + 50% of the in-app tip.
 - The code text is sent even if the customer unticks ETA updates (it's the confirmation).
 - A driver can tap Picked up once the batch is marked ready **or** the pickup time has
   passed, so nobody is stuck if the kitchen forgets the button.
@@ -402,5 +402,5 @@ With four drivers you can run two teams of two: two drivers handle one restauran
 - **Smart split:** when a restaurant's window closes, its orders are divided evenly among its on-shift team drivers by area (each driver gets one cluster of campsites), then each driver's stops are ordered nearest-first with a 2-opt tidy-up (`src/teamSplit.js`, `src/routing.js`). No paid AI is used. Each team driver is capped at 10 stops, so a full window of 20 splits 10 and 10.
 - **Drivers** see only their own stops, in order, with Get directions links. **Admin** sees everyone's split under Drivers -> "Smart split" and can press **Re-split** while a batch is cooking/ready.
 - Going on/off shift or changing a driver's team re-deals orders the driver has not accepted yet. A restaurant with no team driver on shift falls back to drivers with no team.
-- Pay is unchanged: $6 of each $10 delivery fee to the driver, $4 to the platform.
+- Pay default: $4 of each $10 delivery fee to the driver, $6 to the business.
 - Test: `node scripts/team-split-test.js` (also part of `npm run smoke`).

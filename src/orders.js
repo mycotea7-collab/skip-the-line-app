@@ -136,7 +136,7 @@ function platformCutCents(o) {
 }
 /** The driver's share of this order's delivery fee (fee minus the platform cut). */
 const driverFeeCents = (o) => (o.delivery_fee_cents || 0) - platformCutCents(o);
-/** Driver payout for one order: their share of the $10 fee ($6 by default) + 70% of the tip. */
+/** Driver payout for one order: their share of the $10 fee ($4 by default) + 50% of the in-app tip. */
 const driverPayoutCents = (o) => driverFeeCents(o) + (o.tip_driver_cents || 0);
 
 /** What the customer is allowed to see (no internal ids/tokens of others). */

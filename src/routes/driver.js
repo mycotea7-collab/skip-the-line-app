@@ -13,13 +13,13 @@
  *   POST /api/drivers/:id/orders/:orderId/status       { status: 'delivered', code: '1234' }  step 4 - the
  *                                                      customer's 4-digit code is REQUIRED -> ETA updates for the rest
  *
- * PAY: each order pays the driver their share of the $10 fee ($6 by default;
- * the platform keeps $4, PLATFORM_DELIVERY_CUT) plus 70% of the tip (payout_cents).
+ * PAY: each order pays the driver their share of the $10 fee ($4 by default;
+ * the business keeps $6, PLATFORM_DELIVERY_CUT) plus 50% of the in-app tip (payout_cents).
  * "Earned today" adds up today's delivered orders.
  * The delivery code is never sent to the driver - they get it from the customer.
  *
  * TIPS: the driver who delivers an order earns its tip_driver_cents share
- * (TIP_DRIVER_PERCENT of the tip, default 70%).
+ * (TIP_DRIVER_PERCENT of the tip, default 50%).
  * ACCESS: each driver opens this with their own QR link / login code (token =
  * only their own driver id), or the admin password (any driver).
  */
@@ -96,7 +96,7 @@ router.get('/:id/deliveries', (req, res) => {
   // "Earned today" = driver's fee share + tip share of every order delivered since local midnight.
   const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
   const todayRows = db
-    .prepare("SELECT delivery_fee_cents, tip_driver_cents FROM orders WHERE driver_id = ? AND status = 'delivered' AND delivered_at >= ?")
+    .prepare("SELECT delivery_fee_cents, platform_delivery_cut_cents, tip_driver_cents FROM orders WHERE driver_id = ? AND status = 'delivered' AND delivered_at >= ?")
     .all(driver.id, midnight.toISOString());
   const today = { n: todayRows.length, cents: todayRows.reduce((n, o) => n + orders.driverPayoutCents(o), 0) };
   const tips = db

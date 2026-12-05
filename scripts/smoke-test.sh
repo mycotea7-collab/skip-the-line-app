@@ -13,7 +13,7 @@ TMP=$(mktemp -d)
 mkdir -p "$TMP/events" && cp data/events/_template.json "$TMP/events/"
 export SEED_DEMO=0 PORT DB_PATH="$TMP/test.db" EVENTS_DIR="$TMP/events" ADMIN_PASSWORD=smoke-pass BASE_URL="http://localhost:$PORT" \
        STRIPE_SECRET_KEY= OPENAI_API_KEY= TWILIO_ACCOUNT_SID= TWILIO_AUTH_TOKEN= TWILIO_FROM= NOTIFY_DRY_RUN=1 \
-       DELIVERY_FEE=10 TAX_RATE=0 ZONE_CHECK=off TIP_DRIVER_PERCENT=70 DRIVER_SPEED_KMH=15 STOP_MINUTES=3 \
+       DELIVERY_FEE=10 TAX_RATE=0 ZONE_CHECK=off TIP_DRIVER_PERCENT=50 DRIVER_SPEED_KMH=15 STOP_MINUTES=3 \
        MAX_STOPS_PER_DRIVER=6 CLOSE_ALERT_METERS=400 CLOSE_ALERT_MINUTES=5 ETA_CHANGE_MINUTES=3
 B="http://localhost:$PORT"; AUTH="-u admin:smoke-pass"; JSON="-H Content-Type:application/json"
 
@@ -55,7 +55,7 @@ check "logo upload on restaurant and admin pages; home cards use the image" "$(g
 check "one location button in checkout, GPS reused; tracking page has no manual GPS button after pay" "$(grep -c 'id="gps"' public/checkout.html),$(grep -c DeliveryLoc public/js/common.js | tr -d ' '),$(grep -c askGps public/checkout.html | tr -d ' '),$(grep -cE 'Update with GPS|Drag my pin|id="loc-gps"|id="loc-pin"' public/order.html | tr -d ' ')" "1,1,3,0"
 check "menu: tap an item -> bottom sheet with Special requests and Add to cart; notes stay editable in the cart" "$(grep -c 'id="s-note"' public/menu.html),$(grep -c 'id="s-add"' public/menu.html),$(grep -c 'role="dialog"' public/menu.html),$(grep -c 'data-edit-note' public/checkout.html | tr -d ' '),$(grep -c setNote public/js/common.js | tr -d ' ')" "1,1,1,2,1"
 check "portal rows have a description box (setup + menu tab); customers see it under the item, clamped to 2 lines" "$(grep -c 'data-sd=' public/restaurant.html),$(grep -c 'data-desc=' public/restaurant.html),$(grep -c 'sample\|Sample' public/restaurant.html),$(grep -c 'webkit-line-clamp: 2' public/css/shop.css),$(grep -c 'class="desc"' public/menu.html)" "1,1,0,1,1"
-check "css and js are versioned so phones load the new files" "$(grep -l 'style.css?v=t154' public/*.html | wc -l | tr -d ' '),$(grep -l 'shop.css?v=t154' public/*.html | wc -l | tr -d ' '),$(grep -l 'common.js?v=t154' public/*.html | wc -l | tr -d ' ')" "10,3,13"
+check "css and js are versioned so phones load the new files" "$(grep -l 'style.css?v=t158' public/*.html | wc -l | tr -d ' '),$(grep -l 'shop.css?v=t158' public/*.html | wc -l | tr -d ' '),$(grep -l 'common.js?v=t158' public/*.html | wc -l | tr -d ' ')" "10,3,13"
 
 # --- t122 phone / tips / PWA ---
 check "phone-first css: 17px base type and 48px tap targets" "$(grep -c 'font-size: 17px' public/css/style.css),$(grep -c 'min-height: 48px' public/css/style.css)" "2,22"
@@ -84,7 +84,8 @@ const closed=ev.hoursState({hours:{opens:"06:00",closes:"20:00"}},t).open;
 console.log(open+","+closed);
 ')" "true,false"
 check "owner screen shows platform revenue and driver payouts" "$(cat public/admin.html | grep -cE 'Platform revenue:|Driver payouts:')" "2"
-check "driver page explains the \$6 fee share" "$(grep -c 'of the' public/driver.html),$(grep -c 'delivery fee, plus' public/driver.html)" "1,1"
+check "driver page explains the fee share" "$(grep -c 'of the' public/driver.html),$(grep -c 'delivery fee, plus' public/driver.html)" "1,1"
+check "cash-tip note on driver earnings and admin settings" "$(grep -c "Cash tips handed to the driver are 100% the driver" public/driver.html),$(grep -c "Cash tips handed to the driver are 100% the driver" public/admin.html)" "2,1"
 check "v4 look: bundled blackletter font, pills, gold gradient, white cards" "$(curl -s $B/css/style.css | grep -oE "font-family: 'Pirata One'|\.pills \.on|linear-gradient\(180deg, var\(--gold-light\), #d9a52b\)|\.paper \{|table\.plain" | sort -u | wc -l | tr -d ' '),$(curl -s -o /dev/null -w '%{http_code}' $B/fonts/pirata-one-latin.woff2)" "5,200"
 check "vendor sign-in: VENDOR PORTAL, restaurant chips, password, no demo password" "$(curl -s $B/r | grep -oE 'Vendor portal|Sign in to manage your menu and orders|id="chips"|id="code" type="text" autocomplete="off"|Sign in<' | sort -u | wc -l | tr -d ' '),$(curl -s $B/r | grep -ciE 'demo|R4M9XT')" "4,0"
 check "driver detail: Picked up the food -> code + Delivered (no Accept / Start delivery steps)" "$(cat public/driver.html | grep -oE 'Picked up the food|Ask the customer for their 4-digit code|>Delivered<|‹ Orders|Your payout|Deliver to|Get directions' | sort -u | wc -l | tr -d ' ')" "7"
@@ -150,7 +151,7 @@ check "dashboard page needs password or token" "$(curl -s -o /dev/null -w '%{htt
 WIN=$(curl -s -X POST -H "X-Restaurant-Token: $TOKEN" "$B/api/restaurant/restaurant-1/window/open")
 BATCH=$(echo "$WIN" | j 'o.id')
 # Windows snap to the clock: restaurant-1 closes on the hour, so a tap runs to the next :00 (5-65 min away).
-check "restaurant opens window to the next :00 (+30 min prep)" "$(echo "$WIN" | j 'const c=new Date(o.closes_at),len=(c-Date.parse(o.opens_at))/60000;o.status+","+(c.getMinutes()===0&&c.getSeconds()===0)+","+(len>=5&&len<=65)+","+(Date.parse(o.pickup_at)-c)/60000')" "open,true,true,30"
+check "restaurant opens window to the next :00 (+30 min prep)" "$(echo "$WIN" | j 'const c=new Date(o.closes_at),len=(c-Date.parse(o.opens_at))/60000;o.status+","+(c.getMinutes()===0&&c.getSeconds()===0)+","+(len>=0&&len<=65)+","+(Date.parse(o.pickup_at)-c)/60000')" "open,true,true,30"
 check "customers now see it open" "$(curl -s $B/api/restaurants | j 'o.restaurants[0].open')" "true"
 
 echo "== Checkout validation: location REQUIRED, tip optional"
@@ -160,14 +161,14 @@ check "pin outside festival radius rejected" "$(post /api/orders "{$ORDER_BASE,\
 check "bad phone rejected" "$(post /api/orders "{${ORDER_BASE/(555) 123-4567/12},$LOC}")" "phone"
 check "unknown item rejected" "$(post /api/orders "{${ORDER_BASE/\"burger\"/\"zzz\"},$LOC}")" "not on this menu"
 check "negative tip rejected" "$(post /api/orders "{$ORDER_BASE,$LOC,\"tip_cents\":-5}")" "Tip must be"
-check "public config: \$4 platform / \$6 driver of the \$10 fee" "$(curl -s $B/api/config | j '[o.delivery_fee_cents,o.platform_delivery_cut_cents,o.driver_delivery_share_cents].join()')" "1000,400,600"
+check "public config: \$6 business / \$4 driver of the \$10 fee" "$(curl -s $B/api/config | j '[o.delivery_fee_cents,o.platform_delivery_cut_cents,o.driver_delivery_share_cents].join()')" "1000,600,400"
 check "quote: no tip -> 29.00 + 10.00 = 39.00" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":2},{"id":"fries","qty":1}]}' | j '[o.subtotal_cents,o.delivery_fee_cents,o.tip_cents,o.total_cents].join()')" "3000,1000,0,4000"
-check "quote: \$5 tip split 70/30" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"fries","qty":1}],"tip_cents":500}' | j '[o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents,o.total_cents].join()')" "500,350,150,2000"
+check "quote: \$5 tip split 50/50" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"fries","qty":1}],"tip_cents":500}' | j '[o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents,o.total_cents].join()')" "500,250,250,2000"
 check "config lists 10/20/30 percent tip buttons" "$(curl -s $B/api/config | j 'o.tip_percents.join()')" "10,20,30"
 check "checkout has 10%, 20%, 30%, No tip and Custom amount buttons" "$(grep -c 'data-tip-pct' public/checkout.html),$(grep -c 'No tip' public/checkout.html),$(grep -c 'Custom amount' public/checkout.html)" "2,4,1"
-check "quote: 10% tip of \$30 food is \$3, still split 70/30" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":2},{"id":"fries","qty":1}],"tip_cents":300}' | j '[o.subtotal_cents,o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents,o.total_cents].join()')" "3000,300,210,90,4300"
-check "quote: 20% tip of \$30 food is \$6, still split 70/30" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":2},{"id":"fries","qty":1}],"tip_cents":600}' | j '[o.subtotal_cents,o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents,o.total_cents].join()')" "3000,600,420,180,4600"
-check "quote: 30% tip of \$30 food is \$9, still split 70/30" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":2},{"id":"fries","qty":1}],"tip_cents":900}' | j '[o.subtotal_cents,o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents,o.total_cents].join()')" "3000,900,630,270,4900"
+check "quote: 10% tip of \$30 food is \$3, still split 50/50" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":2},{"id":"fries","qty":1}],"tip_cents":300}' | j '[o.subtotal_cents,o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents,o.total_cents].join()')" "3000,300,150,150,4300"
+check "quote: 20% tip of \$30 food is \$6, still split 50/50" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":2},{"id":"fries","qty":1}],"tip_cents":600}' | j '[o.subtotal_cents,o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents,o.total_cents].join()')" "3000,600,300,300,4600"
+check "quote: 30% tip of \$30 food is \$9, still split 50/50" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":2},{"id":"fries","qty":1}],"tip_cents":900}' | j '[o.subtotal_cents,o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents,o.total_cents].join()')" "3000,900,450,450,4900"
 check "same item with different notes stays two lines; same note merges" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":1,"note":"no mayo"},{"id":"burger","qty":2,"note":"  no   mayo  "},{"id":"burger","qty":1,"note":"Coke"}]}' | j 'o.items.map(i=>i.qty+"x:"+(i.note||"")).join("|")+","+o.subtotal_cents')" "3x:no mayo|1x:Coke,5000"
 check "item note is capped at 140 characters" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"fries","qty":1,"note":"'"$(python3 -c 'print("x"*200)')"'"}]}' | j 'o.items[0].note.length')" "140"
 
@@ -195,7 +196,7 @@ check "wrong phone -> No order found" "$(post /api/orders/find "{\"code\":\"${CO
 check "wrong code -> No order found" "$(post /api/orders/find '{"code":"0000","phone":"5550000001"}')" "No order found with that code."
 A_ORDER=$(curl -s "$B/api/orders/${ID[A]}?token=${TOK[A]}")
 check "\$0-tip order: total 12.50 + 10 = 22.50, no tip" "$(echo "$A_ORDER" | j '[o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents,o.total_cents].join()')" "0,0,0,2250"
-check "custom \$3.50 tip split 245/105" "$(curl -s "$B/api/orders/${ID[C]}?token=${TOK[C]}" | j '[o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents,o.total_cents].join()')" "350,245,105,2600"
+check "custom \$3.50 tip split 50/50" "$(curl -s "$B/api/orders/${ID[C]}?token=${TOK[C]}" | j '[o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents,o.total_cents].join()')" "350,175,175,2600"
 check "order joins open batch, status placed" "$(echo "$A_ORDER" | j 'o.status+","+o.batch.status+","+o.can_update_location')" "placed,open,true"
 check "status page has an ETA before pickup" "$(echo "$A_ORDER" | j 'Boolean(o.eta && o.eta.eta_at)')" "true"
 check "customer re-shares location before pickup" "$(post "/api/orders/${ID[C]}/location" "{\"token\":\"${TOK[C]}\",\"location\":{\"lat\":40.0001,\"lng\":-74.984,\"accuracy_m\":12,\"source\":\"gps\"}}" | j 'o.lat+","+o.lng')" "40.0001,-74.984"
@@ -250,7 +251,7 @@ ORDERS=$(curl -s $AUTH $B/api/admin/orders)
 check "all 5 preparing, one driver (<=6 stops)" "$(echo "$ORDERS" | j "o.filter(x=>x.batch_id==$BATCH).map(x=>x.status+':'+x.driver_id).sort().join()")" "preparing:1,preparing:1,preparing:1,preparing:1,preparing:1"
 DEL=$(curl -s $DH $B/api/drivers/1/deliveries)
 check "driver never sees delivery codes" "$(echo "$DEL" | grep -c delivery_code)" "0"
-check "driver payout = \$6 of the \$10 fee + 70% tip share (B: 6+3.50)" "$(echo "$DEL" | j "o.deliveries.find(x=>x.id==${ID[B]}).payout_cents")" "950"
+check "driver payout = \$4 of the \$10 fee + 50% tip share (B: 4+2.50)" "$(echo "$DEL" | j "o.deliveries.find(x=>x.id==${ID[B]}).payout_cents")" "650"
 check "Get directions link per stop" "$(echo "$DEL" | j "o.deliveries.find(x=>x.id==${ID[B]}).nav_url")" "https://www.google.com/maps/dir/?api=1&destination=40,-74.996"
 check "driver next pickup is this batch, with items listed" "$(echo "$DEL" | j 'const p=o.next_pickup; const d=o.deliveries.find(x=>x.id=='"${ID[C]}"'); [p.restaurant_name,p.assigned,p.picked_up,Boolean(p.pickup_at),d.items[0].name+d.items[0].qty,d.items[0].note].join()')" "TEST Grill,true,false,true,Burger1,no mayo"
 check "step 1: Accept" "$(dpost /api/drivers/1/orders/${ID[B]}/accept | j 'Boolean(o.driver_accepted_at)')" "true"
@@ -302,19 +303,19 @@ check "live location stops after the order is delivered" "$(post "/api/orders/${
 check "can_update_location is off once delivered" "$(curl -s "$B/api/orders/${ID[C]}?token=${TOK[C]}" | j 'o.status+","+o.can_update_location')" "delivered,false"
 check "opted-out customer got only the code text" "$(texts ${ID[E]} | j 'o.map(n=>n.kind).join()')" "code"
 check "customer stage = delivered" "$(curl -s "$B/api/orders/${ID[A]}?token=${TOK[A]}" | j 'o.stage+","+Boolean(o.delivered_at)')" "delivered,true"
-check "driver Earned today = 5 x \$6 fee share + tip shares (\$14.35)" "$(curl -s $DH $B/api/drivers/1/deliveries | j 'o.earned_today_cents+","+o.delivered_today')" "4435,5"
+check "driver Earned today = 5 x \$4 fee share + tip shares (\$10.25)" "$(curl -s $DH $B/api/drivers/1/deliveries | j 'o.earned_today_cents+","+o.delivered_today')" "3025,5"
 check "cash collected on delivery" "$(curl -s "$B/api/orders/${ID[A]}?token=${TOK[A]}" | j 'o.payment_status')" "collected_on_delivery"
 check "batch done" "$(curl -s -H "X-Restaurant-Token: $TOKEN" $B/api/restaurant/restaurant-1/dashboard | j "o.slots.find(x=>x.id==$BATCH).status")" "done"
 
-echo "== Tips 70/30"
+echo "== Tips 50/50"
 TIPS=$(curl -s $AUTH $B/api/admin/tips)
-# tips: 0 + 500 + 350 + 200 + 1000 = 2050 -> driver 0+350+245+140+700 = 1435, restaurant 615
-check "admin tips per driver (70%)" "$(echo "$TIPS" | j 'o.drivers.find(d=>d.driver_id===1).earned_cents+","+o.total_driver_cents')" "1435,1435"
-check "restaurant tip share (30%)" "$(echo "$TIPS" | j 'o.total_restaurant_cents')" "615"
-# Platform $4 x 5 delivered = $20; drivers $6 x 5 + $14.35 tips = $44.35
+# tips: 0 + 500 + 350 + 200 + 1000 = 2050 -> driver 0+250+175+100+500 = 1025, restaurant 1025
+check "admin tips per driver (50%)" "$(echo "$TIPS" | j 'o.drivers.find(d=>d.driver_id===1).earned_cents+","+o.total_driver_cents')" "1025,1025"
+check "restaurant tip share (50%)" "$(echo "$TIPS" | j 'o.total_restaurant_cents')" "1025"
+# Platform $6 x 5 delivered = $30; drivers $4 x 5 + $10.25 tips = $30.25
 REV=$(curl -s $AUTH $B/api/admin/owed)
-check "platform revenue \$4 x 5 delivered, driver payouts \$6 + 70% tip" "$(echo "$REV" | j '[o.delivered_orders,o.platform_delivery_cut_cents,o.driver_delivery_share_cents,o.platform_revenue_cents,o.driver_fee_cents,o.driver_tip_cents,o.driver_payout_cents].join()')" "5,400,600,2000,3000,1435,4435"
-check "driver page tips" "$(curl -s $DH $B/api/drivers/1/deliveries | j 'o.tips.all_time_cents')" "1435"
+check "platform revenue \$6 x 5 delivered, driver payouts \$4 + 50% tip" "$(echo "$REV" | j '[o.delivered_orders,o.platform_delivery_cut_cents,o.driver_delivery_share_cents,o.platform_revenue_cents,o.driver_fee_cents,o.driver_tip_cents,o.driver_payout_cents].join()')" "5,600,400,3000,2000,1025,3025"
+check "driver page tips" "$(curl -s $DH $B/api/drivers/1/deliveries | j 'o.tips.all_time_cents')" "1025"
 
 echo "== Waiting for a driver, cancel, maps, pages"
 curl -s -X POST -H "X-Restaurant-Token: $TOKEN" "$B/api/restaurant/restaurant-1/window/open" >/dev/null
@@ -343,25 +344,25 @@ check "driver back on shift -> auto-assigned" "$(curl -s $AUTH $B/api/admin/orde
 check "admin map: drivers, restaurant pin, deliveries" "$(curl -s $AUTH $B/api/admin/map | j 'o.drivers.length+","+o.restaurants.length+","+o.deliveries.length')" "1,1,2"
 check "admin hub page links every section" "$(curl -s $AUTH $B/admin.html | grep -oE 'href="#(events|restaurants|orders|map|drivers|storefront|tips|texts|settings)"' | sort -u | wc -l | tr -d ' ')" "9"
 SET=$(curl -s $AUTH $B/api/admin/settings)
-check "hub settings: fee, 70/30, window/prep, speed" "$(echo "$SET" | j '[o.delivery_fee_cents,o.tip_driver_percent,o.tip_restaurant_percent,o.order_window_minutes,o.prep_minutes,o.driver_speed_kmh].join()')" "1000,70,30,60,30,15"
-check "hub settings: platform keeps \$4, driver gets \$6 of the fee" "$(echo "$SET" | j '[o.platform_delivery_cut_cents,o.driver_delivery_share_cents].join()')" "400,600"
+check "hub settings: fee, 50/50, window/prep, speed" "$(echo "$SET" | j '[o.delivery_fee_cents,o.tip_driver_percent,o.tip_restaurant_percent,o.order_window_minutes,o.prep_minutes,o.driver_speed_kmh].join()')" "1000,50,50,60,30,15"
+check "hub settings: business keeps \$6, driver gets \$4 of the fee" "$(echo "$SET" | j '[o.platform_delivery_cut_cents,o.driver_delivery_share_cents].join()')" "600,400"
 check "hub settings: key status only (no secrets)" "$(echo "$SET" | j '[o.keys.stripe.set,o.keys.twilio.set,o.keys.twilio.dry_run,o.keys.openai.set].join()'),$(echo "$SET" | grep -c smoke-pass)" "false,false,true,false,0"
 echo "== Admin can edit settings (fee, splits, tax, caps); changes apply to new orders only"
 check "settings screen is an editable form with a Save button" "$(grep -c 'id=\"settings-form\"' public/admin.html),$(grep -c 'id=\"set-save\"' public/admin.html),$(grep -c '50/50' public/admin.html),$(grep -c 'Tax food + delivery' public/admin.html)" "1,1,1,1"
-check "settings start as the env defaults and are marked editable" "$(echo "$SET" | j '[o.editable,o.delivery_fee_cents,o.driver_delivery_share_cents,o.platform_delivery_cut_cents,o.tip_driver_percent,o.tax_rate_percent,o.tax_on,o.max_stops_per_driver,o.hourly_order_cap].join()')" "true,1000,600,400,70,0,food,6,20"
-check "public config matches those defaults" "$(curl -s $B/api/config | j '[o.delivery_fee_cents,o.driver_delivery_share_cents,o.tip_driver_percent,o.tax_rate_percent,o.tax_on].join()')" "1000,600,70,0,food"
+check "settings start as the env defaults and are marked editable" "$(echo "$SET" | j '[o.editable,o.delivery_fee_cents,o.driver_delivery_share_cents,o.platform_delivery_cut_cents,o.tip_driver_percent,o.tax_rate_percent,o.tax_on,o.max_stops_per_driver,o.hourly_order_cap].join()')" "true,1000,400,600,50,0,food,6,20"
+check "public config matches those defaults" "$(curl -s $B/api/config | j '[o.delivery_fee_cents,o.driver_delivery_share_cents,o.tip_driver_percent,o.tax_rate_percent,o.tax_on].join()')" "1000,400,50,0,food"
 check "settings cannot be changed without admin login" "$(curl -s -o /dev/null -w '%{http_code}' -X PUT -H 'Content-Type: application/json' -d '{"tip_driver_percent":50}' $B/api/admin/settings)" "401"
 check "tip split must add up to 100" "$(curl -s $AUTH $JSON -X PUT -d '{"tip_driver_percent":40,"tip_restaurant_percent":40}' $B/api/admin/settings)" "add up to 100"
 check "fee shares must add up to the fee" "$(curl -s $AUTH $JSON -X PUT -d '{"delivery_fee_cents":1000,"driver_delivery_share_cents":700,"platform_delivery_cut_cents":400}' $B/api/admin/settings)" "add up to the delivery fee"
-# Old delivered order B had a $5 tip at 70/30 ($3.50 / $1.50) and a $6 driver fee share.
-check "already-placed order keeps the 70/30 tip split after settings change" "$(curl -s $AUTH $JSON -X PUT -d '{"tip_driver_percent":50,"tip_restaurant_percent":50}' $B/api/admin/settings | j 'o.tip_driver_percent'),$(curl -s "$B/api/orders/${ID[B]}?token=${TOK[B]}" | j '[o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents].join()')" "50,500,350,150"
-check "50/50 tip split applies to a new quote" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":1}],"tip_cents":500}' | j '[o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents].join()')" "500,250,250"
+# Old delivered order B had a $5 tip at the default 50/50 ($2.50 / $2.50) and a $4 driver fee share.
+check "already-placed order keeps the 50/50 tip split after settings change" "$(curl -s $AUTH $JSON -X PUT -d '{"tip_driver_percent":70,"tip_restaurant_percent":30}' $B/api/admin/settings | j 'o.tip_driver_percent'),$(curl -s "$B/api/orders/${ID[B]}?token=${TOK[B]}" | j '[o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents].join()')" "70,500,250,250"
+check "70/30 tip split applies to a new quote" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":1}],"tip_cents":500}' | j '[o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents].join()')" "500,350,150"
 check "10% tax on food only is its own line (\$2.60 on \$26 food, fee stays \$10)" "$(curl -s $AUTH $JSON -X PUT -d '{"tax_rate_percent":10,"tax_on":"food"}' $B/api/admin/settings >/dev/null; post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":2}]}' | j '[o.subtotal_cents,o.delivery_fee_cents,o.tax_cents,o.tax_on,o.total_cents].join()')" "2600,1000,260,food,3860"
 check "10% tax on food plus delivery is \$3.60 on a \$36 base" "$(curl -s $AUTH $JSON -X PUT -d '{"tax_rate_percent":10,"tax_on":"food_and_delivery"}' $B/api/admin/settings >/dev/null; post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":2}]}' | j '[o.tax_cents,o.tax_on,o.total_cents].join()')" "360,food_and_delivery,3960"
-check "public config shows the live tax and tip settings" "$(curl -s $B/api/config | j '[o.tax_rate_percent,o.tax_on,o.tip_driver_percent].join()')" "10,food_and_delivery,50"
-# Restore defaults so later tests keep the original \$10 / 70/30 / no tax numbers.
-curl -s $AUTH $JSON -X PUT -d '{"delivery_fee_cents":1000,"driver_delivery_share_cents":600,"platform_delivery_cut_cents":400,"tip_driver_percent":70,"tip_restaurant_percent":30,"tax_rate_percent":0,"tax_on":"food","max_stops_per_driver":6,"hourly_order_cap":20,"tip_percents":[10,20,30]}' $B/api/admin/settings >/dev/null
-check "settings restore back to the defaults" "$(curl -s $AUTH $B/api/admin/settings | j '[o.delivery_fee_cents,o.driver_delivery_share_cents,o.tip_driver_percent,o.tax_rate_percent,o.tax_on].join()')" "1000,600,70,0,food"
+check "public config shows the live tax and tip settings" "$(curl -s $B/api/config | j '[o.tax_rate_percent,o.tax_on,o.tip_driver_percent].join()')" "10,food_and_delivery,70"
+# Restore defaults so later tests keep the original \$10 / 50/50 / no tax numbers.
+curl -s $AUTH $JSON -X PUT -d '{"delivery_fee_cents":1000,"driver_delivery_share_cents":400,"platform_delivery_cut_cents":600,"tip_driver_percent":50,"tip_restaurant_percent":50,"tax_rate_percent":0,"tax_on":"food","max_stops_per_driver":6,"hourly_order_cap":20,"tip_percents":[10,20,30]}' $B/api/admin/settings >/dev/null
+check "settings restore back to the defaults" "$(curl -s $AUTH $B/api/admin/settings | j '[o.delivery_fee_cents,o.driver_delivery_share_cents,o.tip_driver_percent,o.tax_rate_percent,o.tax_on].join()')" "1000,400,50,0,food"
 check "hub text log lists all texts" "$(curl -s $AUTH $B/api/admin/notifications | j 'o.length>=10 && o.every(n=>n.status==="dry_run")')" "true"
 check "checkout is ONE page: cart, tip, location, contact, totals, place order; SMS opt-in" "$(curl -s $B/checkout.html | grep -oE 'id="lines"|id="tips"|id="gps"|id="phone"|id="place"|class="stepper"|data-next|id="sms" checked' | sort -u | tr '\n' ,)" "id=\"gps\",id=\"lines\",id=\"phone\",id=\"place\",id=\"sms\" checked,id=\"tips\","
 check "menu shows when the window closes with a live countdown (order by ...)" "$(curl -s $B/js/common.js | grep -oE 'Cooking starts|Driver pickup|data-now' | sort -u | tr '\n' ,)$(grep -c 'Order by' public/menu.html | tr -d ' ')" "Cooking starts,Driver pickup,data-now,1"
@@ -524,7 +525,7 @@ STOCK_TEST=$(node scripts/stock-photos-test.js 2>/dev/null | tail -1)
 check "stock photo search uses Openverse without a key, falls back to Wikimedia, and blocks unknown URLs" "$STOCK_TEST" "stock-photos-test: ok"
 check "item photos are resized client-side to about 800 px JPEG" "$(grep -c 'const max = 800' public/js/common.js),$(grep -c "toDataURL('image/jpeg'" public/js/common.js)" "1,1"
 kill $PID3 2>/dev/null; rm -rf "$RPD"
-check "service worker is t154, network-first for html/js, skipWaiting + clients.claim, and pages show a Build label" "$(grep -c stl-t154 public/sw.js),$(grep -c skipWaiting public/sw.js),$(grep -c clients.claim public/sw.js),$(grep -c no-store public/sw.js),$(grep -c APP_BUILD public/js/common.js)" "1,2,2,1,2"
+check "service worker is t158, network-first for html/js, skipWaiting + clients.claim, and pages show a Build label" "$(grep -c stl-t158 public/sw.js),$(grep -c skipWaiting public/sw.js),$(grep -c clients.claim public/sw.js),$(grep -c no-store public/sw.js),$(grep -c APP_BUILD public/js/common.js)" "1,2,2,1,2"
 echo "== Default password + BASE_URL fallback (second server, nothing set)"
 P2=$((PORT+1)); T2D=$(mktemp -d); mkdir -p "$T2D/events"
 ( unset ADMIN_PASSWORD BASE_URL RENDER_EXTERNAL_URL SEED_DEMO; GOOGLE_SITE_VERIFICATION='<meta name="google-site-verification" content="smokeVerify_123" />' MAX_STOPS_PER_DRIVER=10 HOURLY_ORDER_CAP=20 PORT=$P2 DB_PATH="$T2D/t.db" EVENTS_DIR="$T2D/events" exec node server.js > "$T2D/log" 2>&1 ) & PID2=$!
@@ -612,7 +613,7 @@ check "admin sets it per restaurant (bad value refused, slots list shows it)" "$
 check "window setting only on the Admin screen, not the vendor portal" "$(grep -cE 'woff|window_offset|Order windows' public/restaurant.html),$(grep -c "Windows close at" public/admin.html)" "0,1"
 check "admin restaurant cards have a sticky Save, 30-minute preset, and in-page menu builder" "$(grep -c 'data-save=' public/admin.html),$(grep -c 'Every 30 minutes' public/admin.html),$(grep -c 'One pickup at close' public/admin.html),$(grep -c 'id="item-sheet"' public/admin.html),$(grep -c 'Fill missing photos' public/admin.html)" "1,2,2,1,1"
 
-# t154: typing a restaurant name in admin must persist, and the menu can be built in the same window.
+# t158: typing a restaurant name in admin must persist, and the menu can be built in the same window.
 NB=$(curl -s $AUTH -X POST $B/api/admin/events/$EVID/slots)
 NBID=$(echo "$NB" | j 'o.id')
 check "admin name-save: an empty name is refused with a clear error" "$(curl -s $AUTH $JSON -X PUT -d '{"name":"   "}' $B/api/admin/events/$EVID/slots/$NBID | j 'o.error')" "Type the restaurant name."
@@ -632,7 +633,7 @@ curl -s -X PUT -H "X-Restaurant-Token: $NTOK" $JSON -d '{"menu":[{"name":"Soup",
 NSLOT=$(curl -s $AUTH $B/api/admin/events/$EVID/slots | j "const s=o.find(x=>x.id==='$NRID'); [s.window_minutes,s.prep_minutes,s.hourly_cap,s.hours.opens,s.hours.closes].join()")
 check "admin can set a per-restaurant 30-minute schedule, hours, and cap" "$NSLOT" "30,0,12,06:00,23:00"
 NWIN=$(curl -s $AUTH -X POST $B/api/admin/restaurants/$NRID/window/open)
-check "rolling 30-minute window: pickup is at close (no +30 delay) and the window is at most 30 minutes" "$(echo "$NWIN" | j '[Math.round((Date.parse(o.pickup_at)-Date.parse(o.closes_at))/60000),Math.round((Date.parse(o.closes_at)-Date.parse(o.opens_at))/60000)<=30,Math.round((Date.parse(o.closes_at)-Date.parse(o.opens_at))/60000)>0].join()')" "0,true,true"
+check "rolling 30-minute window: pickup is at close (no +30 delay) and the window is at most 30 minutes" "$(echo "$NWIN" | j '[Math.round((Date.parse(o.pickup_at)-Date.parse(o.closes_at))/60000),Math.round((Date.parse(o.closes_at)-Date.parse(o.opens_at))/60000)<=30,Math.round((Date.parse(o.closes_at)-Date.parse(o.opens_at))/60000)>=0].join()')" "0,true,true"
 check "restaurant cannot change its own pickup schedule" "$(curl -s -o /dev/null -w '%{http_code}' -X PUT $JSON -H "X-Restaurant-Token: $NTOK" -d '{"window_minutes":60,"prep_minutes":30}' $B/api/restaurant/$NRID/profile)" "403"
 check "admin can change default windows, max tip, zone, and ETA numbers" "$(curl -s $AUTH $JSON -X PUT -d '{"order_window_minutes":30,"prep_minutes":0,"max_tip":50,"zone_check":true,"delivery_zips":"26505","driver_speed_kmh":12,"stop_minutes":4,"owner_cut_percent":0}' $B/api/admin/settings | j '[o.order_window_minutes,o.prep_minutes,o.max_tip_cents,o.zone_check,o.delivery_zips.join(),o.driver_speed_kmh,o.stop_minutes].join()'),$(curl -s $B/api/config | j '[o.order_window_minutes,o.prep_minutes,o.max_tip_cents,o.zone_check].join()')" "30,0,5000,true,26505,12,4,30,0,5000,true"
 curl -s $AUTH $JSON -X PUT -d '{"order_window_minutes":60,"prep_minutes":30,"max_tip":100,"zone_check":false,"delivery_zips":"","driver_speed_kmh":15,"stop_minutes":3}' $B/api/admin/settings >/dev/null

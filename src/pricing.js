@@ -8,7 +8,7 @@
  *
  * Tax applies to food, or to food plus the delivery fee, based on live settings.
  * TIPS: the customer leaves one tip, split between the delivering driver and
- * the restaurant by TIP_DRIVER_PERCENT (default 70% driver / 30% restaurant).
+ * the restaurant by TIP_DRIVER_PERCENT (default 50% driver / 50% restaurant).
  * Both shares are stored on the order (tip_driver_cents, tip_restaurant_cents)
  * and are never counted as platform revenue.
  */

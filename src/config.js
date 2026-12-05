@@ -36,11 +36,11 @@ const config = {
 
   // Flat delivery fee. Michael's rate is $10 per order.
   deliveryFeeCents: dollarsToCents(process.env.DELIVERY_FEE, 1000),
-  // Of each $10 fee the platform keeps $4 and the driver gets $6 (Michael, t91u).
-  // PLATFORM_DELIVERY_CUT is dollars, same as DELIVERY_FEE (default 4). Clamped to 0..the fee.
+  // Of each $10 fee the business keeps $6 and the driver gets $4 (Michael, t157u),
+  // because he supplies the bikes and vehicles. PLATFORM_DELIVERY_CUT is dollars, same as DELIVERY_FEE (default 6). Clamped to 0..the fee.
   platformDeliveryCutCents: Math.min(
     dollarsToCents(process.env.DELIVERY_FEE, 1000),
-    Math.max(0, dollarsToCents(process.env.PLATFORM_DELIVERY_CUT, 400))
+    Math.max(0, dollarsToCents(process.env.PLATFORM_DELIVERY_CUT, 600))
   ),
 
   // ASSUMPTION: tax defaults to 0 until the real local rate is confirmed.
@@ -52,12 +52,13 @@ const config = {
   zoneCheck: /^(on|true|1|yes)$/i.test(process.env.ZONE_CHECK || ''),
 
   // Tips. The customer leaves ONE tip, which is split between the driver who
-  // delivers the order and the restaurant. Michael's split: 70% driver /
-  // 30% restaurant (TIP_DRIVER_PERCENT=70). The restaurant gets the rest.
+  // delivers the order and the restaurant. Michael's split: 50% driver /
+  // 50% restaurant (TIP_DRIVER_PERCENT=50). The restaurant gets the rest.
+  // Cash tips handed to the driver are 100% the driver's and are not tracked here.
   // ASSUMPTION: custom tips are capped at MAX_TIP dollars to catch typos.
   tipPresetsCents: [0, 200, 500, 1000], // kept for older clients; checkout uses percents
   tipPercents: [10, 20, 30], // of the food subtotal (plus No tip and Custom)
-  tipDriverPercent: clampPercent(process.env.TIP_DRIVER_PERCENT, 70),
+  tipDriverPercent: clampPercent(process.env.TIP_DRIVER_PERCENT, 50),
   maxTipCents: dollarsToCents(process.env.MAX_TIP, 10000),
 
   // ASSUMPTION: placeholder ZIP list (only used when ZONE_CHECK=on). Empty = any ZIP.
@@ -80,7 +81,7 @@ const config = {
   hourlyOrderCap: Math.max(1, Number.parseInt(process.env.HOURLY_ORDER_CAP, 10) || 20),
 
   // Restaurants are owed 100% of their food sales. Of each delivery fee the platform
-  // keeps PLATFORM_DELIVERY_CUT (default $4 of $10) and the driver gets the rest.
+  // keeps PLATFORM_DELIVERY_CUT (default $6 of $10) and the driver gets the rest.
   // OWNER_CUT_PERCENT takes a share of food sales for the owner - default 0.
   ownerCutPercent: clampPercent(process.env.OWNER_CUT_PERCENT, 0),
   // The driver's share of the fee (the rest is the platform cut).

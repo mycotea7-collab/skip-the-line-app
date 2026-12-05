@@ -24,8 +24,10 @@ services:
         value: America/New_York
       - key: DELIVERY_FEE
         value: "10.00"
+      - key: PLATFORM_DELIVERY_CUT
+        value: "6"
       - key: TIP_DRIVER_PERCENT
-        value: "70"
+        value: "50"
       - key: ORDER_WINDOW_MINUTES
         value: "60"
       - key: PREP_MINUTES

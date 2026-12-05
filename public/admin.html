@@ -9,7 +9,7 @@
     Driver map              - live drivers, numbered stops in route order, restaurant pins
     Drivers                 - add, on/off shift, QR code + login code, open the driver page
     Storefront preview      - the customer pages + the customer QR code for festival signs
-    Tips report             - one tip split 70% driver / 30% restaurant (TIP_DRIVER_PERCENT)
+    Tips report             - one tip split 50% driver / 50% restaurant (TIP_DRIVER_PERCENT)
     Text message log        - every ETA / update / "driver is close" text (dry-run until Twilio keys are set)
     Settings                - fee, tip %, window/prep minutes, speed, and whether each key is set
   Live data refreshes every 15 seconds.
@@ -27,7 +27,7 @@
   <title>Admin hub | Skip the Line</title>
   <meta name="description" content="Organizer staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t154" />
+  <link rel="stylesheet" href="/css/style.css?v=t158" />
   <style>
     .pills .s { display: none; }
     .hub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 20px; }
@@ -229,6 +229,7 @@
             <button type="button" data-tip-split="80">80/20</button>
             <button type="button" data-tip-split="100">100/0</button>
           </div>
+          <p class="muted cash-tip-note">Cash tips handed to the driver are 100% the driver's and aren't tracked in the app.</p>
         </fieldset>
         <fieldset>
           <legend>Sales tax</legend>
@@ -312,7 +313,7 @@
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <div id="print-area" hidden></div>
 
-  <script src="/js/common.js?v=t154"></script>
+  <script src="/js/common.js?v=t158"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     let state = { events: null, slots: [], map: null };
