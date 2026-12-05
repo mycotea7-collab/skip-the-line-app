@@ -1188,7 +1188,7 @@
       const totalTips = o.restaurants.reduce((n, r) => n + (r.tip_share_cents || 0), 0);
       const totalOrders = o.restaurants.reduce((n, r) => n + r.orders, 0);
       const foodCell = (r) => {
-        if (r.food_status === 'paid_at_counter' || (r.paid_at_counter_cents && !r.owed_cents)) return `Paid at counter · ${money(r.paid_at_counter_cents)}`;
+        if (r.food_status === 'paid_at_counter' || (r.paid_at_counter_cents && !r.owed_cents)) return money(r.paid_at_counter_cents);
         if (r.food_status === 'mixed') return `${money(r.owed_cents)} owed · ${money(r.paid_at_counter_cents)} paid at counter`;
         return money(r.owed_cents);
       };
