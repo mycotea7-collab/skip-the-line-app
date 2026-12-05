@@ -1,4 +1,4 @@
-const APP_BUILD = 't151';
+const APP_BUILD = 't154';
 /* common.js - helpers shared by all pages: brand header, money formatting,
  * API calls, cart storage. */
 
@@ -214,6 +214,14 @@ function resizeLogoFile(file) {
  * Shrink a menu-item photo to about 800 px on the long side, as a JPEG data URL
  * (usually 40-120 KB) for the customer menu thumbnail and the item sheet.
  */
+async function resizeLogoFromDataUrl(dataUrl) {
+  const res = await fetch(dataUrl);
+  const blob = await res.blob();
+  const type = blob.type || 'image/jpeg';
+  const file = new File([blob], 'logo.jpg', { type });
+  return resizeLogoFile(file);
+}
+
 function resizeItemPhoto(file) {
   return new Promise((resolve, reject) => {
     if (!file) return reject(new Error('Pick a photo from your camera or gallery.'));

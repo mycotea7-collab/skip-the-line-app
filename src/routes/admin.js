@@ -152,7 +152,7 @@ router.put('/events/:id/slots/:rid', (req, res) => {
   const demoSeed = require('../demoSeed');
   const fields = {};
   if (req.body && req.body.name !== undefined) {
-    const name = String(req.body.name || '').trim().slice(0, 60);
+    const name = String(req.body.name || '').trim().slice(0, 80);
     if (!name) return res.status(400).json({ error: 'Type the restaurant name.' });
     fields.name = name;
   }
@@ -207,7 +207,13 @@ router.put('/events/:id/slots/:rid', (req, res) => {
   }
   if (!Object.keys(fields).length) return res.status(400).json({ error: 'Nothing to save.' });
   demoSeed.applyNameSideEffects(current, fields);
-  const saved = events.updateRestaurant(req.params.id, req.params.rid, fields);
+  let saved;
+  try {
+    saved = events.updateRestaurant(req.params.id, req.params.rid, fields);
+  } catch (e) {
+    const msg = (e.errors && e.errors.length) ? e.errors.join(' ') : e.message;
+    return res.status(e.status || 400).json({ error: msg || 'Could not save the restaurant.' });
+  }
   res.json({
     id: saved.id,
     name: saved.name,
@@ -223,6 +229,7 @@ router.put('/events/:id/slots/:rid', (req, res) => {
     uses_global_window: saved.window_minutes == null,
     uses_global_prep: saved.prep_minutes == null,
     uses_global_cap: saved.hourly_cap == null,
+    menu: (saved.menu || []).map((m) => ({ id: m.id, name: m.name, image: m.image || '', image_credit: m.image_credit || null, available: m.available !== false, price: m.price, description: m.description || '', category: m.category || 'Menu' })),
   });
 });
 

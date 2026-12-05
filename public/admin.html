@@ -27,7 +27,7 @@
   <title>Admin hub | Skip the Line</title>
   <meta name="description" content="Organizer staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t151" />
+  <link rel="stylesheet" href="/css/style.css?v=t154" />
   <style>
     .pills .s { display: none; }
     .hub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 20px; }
@@ -103,8 +103,34 @@
     <section class="card" id="restaurants">
       <h2>Restaurants <span class="flex"><button class="small" id="add-slot">+ Add restaurant</button><a class="top" href="#hub">↑ hub</a></span></h2>
       <p class="wipe-note">On the free hosting plan, restaurants and their schedules are wiped after every update and if the site sits idle for about 15 minutes. You will need to add them again.</p>
-      <p class="muted">Set how often pickups happen for each restaurant. Example: every 30 minutes during open hours, or one pickup 30 minutes after close. Save each restaurant after you change it.</p>
+      <p class="muted">Build each restaurant here: name, logo, hours, and the full menu with photos. Changes save themselves, and a green Saved message will show. You can also tap Save anytime.</p>
       <div id="slots" class="phone-list"></div>
+      <input type="file" id="rest-file-logo" data-logo="1" accept="image/png,image/jpeg,image/webp,image/*" hidden>
+      <input type="file" id="rest-file-item" accept="image/png,image/jpeg,image/webp,image/*" hidden>
+      <div id="item-scrim" class="item-scrim" hidden></div>
+      <div id="item-sheet" class="stock-sheet item-edit-sheet" role="dialog" aria-modal="true" aria-labelledby="item-sheet-title" hidden>
+        <div class="stock-head"><strong id="item-sheet-title">Item</strong><button type="button" class="stock-x" id="item-sheet-close" aria-label="Close">✕</button></div>
+        <div class="item-row-2">
+          <div><label for="is-name">Name</label>
+          <input id="is-name" maxlength="80" placeholder="Smash burger"></div>
+          <div><label for="is-price">Price</label>
+          <input id="is-price" type="number" min="0" max="10000" step="0.01" inputmode="decimal" placeholder="8.50"></div>
+        </div>
+        <label for="is-cat">Category</label>
+        <input id="is-cat" list="is-cats" maxlength="40" placeholder="Burgers">
+        <datalist id="is-cats"></datalist>
+        <label for="is-desc">Short description</label>
+        <textarea id="is-desc" rows="2" maxlength="200" placeholder="What is it?"></textarea>
+        <img id="is-photo" class="item-photo-preview" alt="" hidden>
+        <div class="item-edit-actions">
+          <button type="button" class="small" id="is-add-photo">Add photo</button>
+          <button type="button" class="find-photo" id="is-find-photo">Find photo</button>
+          <button type="button" class="small secondary" id="is-remove-photo">Remove photo</button>
+        </div>
+        <label class="check"><input type="checkbox" id="is-sold"> Sold out</label>
+        <button type="button" class="done" id="is-done">Done</button>
+        <button type="button" class="secondary" id="is-delete">Delete item</button>
+      </div>
     </section>
 
     <!-- ORDERS BY HOUR SLOT -->
@@ -286,7 +312,7 @@
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <div id="print-area" hidden></div>
 
-  <script src="/js/common.js?v=t151"></script>
+  <script src="/js/common.js?v=t154"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     let state = { events: null, slots: [], map: null };
@@ -332,179 +358,574 @@
     });
 
     // ---------- Restaurants (slots + QR) ----------
+    state.drafts = state.drafts || {};
+    state.slotDirty = state.slotDirty || {};
+    state.slotSaving = state.slotSaving || {};
+    state.saveTimers = state.saveTimers || {};
+    state.fileTarget = null;
+    state.editingItem = null;
+
+    const cloneSlot = (s) => ({
+      ...s,
+      menu: (s.menu || []).map((m) => ({ ...m, image_credit: m.image_credit ? { ...m.image_credit } : null })),
+      hours: s.hours ? { ...s.hours } : null,
+      hours_on: !!(s.hours && s.hours.opens),
+    });
+
+    const newItemId = (menu) => {
+      const used = new Set((menu || []).map((m) => m.id));
+      let n = 1; let id;
+      do { id = `item-${n++}`; } while (used.has(id));
+      return id;
+    };
+
+    const cardOf = (rid) => document.querySelector(`[data-rid="${CSS.escape(rid)}"]`);
+    const saveMsg = (rid, kind, text) => {
+      const el = cardOf(rid) && cardOf(rid).querySelector('.rest-save-msg');
+      if (!el) return;
+      el.className = 'rest-save-msg' + (kind ? ` ${kind}` : '');
+      el.textContent = text || '';
+    };
+
+    const markDirty = (rid) => {
+      state.slotDirty[rid] = true;
+      const card = cardOf(rid);
+      if (card) card.classList.add('is-dirty');
+      const el = card && card.querySelector('.rest-save-msg');
+      if (el && !el.classList.contains('busy')) {
+        el.className = 'rest-save-msg';
+        el.textContent = 'Unsaved';
+      }
+      queueSave(rid);
+    };
+
+    const queueSave = (rid) => {
+      clearTimeout(state.saveTimers[rid]);
+      state.saveTimers[rid] = setTimeout(() => saveRestaurant(rid, { quiet: true }), 800);
+    };
+
+    const syncDraftFromCard = (rid) => {
+      const card = cardOf(rid);
+      const d = state.drafts[rid];
+      if (!card || !d) return d;
+      d.name = card.querySelector('[name="name"]').value;
+      d.window_offset = Number(card.querySelector('[name="window_offset"]').value);
+      d.window_minutes = Number(card.querySelector('[name="window_minutes"]').value);
+      d.prep_minutes = Number(card.querySelector('[name="prep_minutes"]').value);
+      d.hourly_cap = Number(card.querySelector('[name="hourly_cap"]').value);
+      d.hours_on = card.querySelector('[name="hours_on"]').checked;
+      d.hours = d.hours_on ? {
+        opens: card.querySelector('[name="opens"]').value,
+        closes: card.querySelector('[name="closes"]').value,
+      } : null;
+      return d;
+    };
+
+    const menuForSave = (d) => (d.menu || []).filter((m) => String(m.name || '').trim()).map((m) => ({
+      id: m.id,
+      name: String(m.name || '').trim(),
+      price: Number(m.price) || 0,
+      description: m.description || '',
+      category: m.category || 'Menu',
+      available: m.available !== false,
+      image: m.image || '',
+      image_credit: m.image_credit || null,
+    }));
+
+    async function saveRestaurant(rid, opts = {}) {
+      const ev = state.events && state.events.active_event_id;
+      const d = syncDraftFromCard(rid) || state.drafts[rid];
+      if (!ev || !d) return;
+      const name = String(d.name || '').trim();
+      if (!name) {
+        saveMsg(rid, 'err', 'Type the restaurant name, then tap Save.');
+        return;
+      }
+      if (d.hours_on && d.hours && d.hours.opens === d.hours.closes) {
+        saveMsg(rid, 'err', 'Opening and closing times must be different.');
+        return;
+      }
+      if (state.slotSaving[rid]) {
+        state.slotDirty[rid] = true;
+        return;
+      }
+      const body = {
+        name,
+        window_offset: Number(d.window_offset),
+        window_minutes: Number(d.window_minutes),
+        prep_minutes: Number(d.prep_minutes),
+        hourly_cap: Number(d.hourly_cap),
+        hours: d.hours_on ? d.hours : null,
+        menu: menuForSave(d),
+      };
+      if ('image' in d) body.image = d.image || '';
+      state.slotSaving[rid] = true;
+      state.slotDirty[rid] = false;
+      saveMsg(rid, 'busy', 'Saving…');
+      try {
+        const saved = await api(`/api/admin/events/${encodeURIComponent(ev)}/slots/${encodeURIComponent(rid)}`, { method: 'PUT', body });
+        const cur = state.drafts[rid];
+        if (cur && !state.slotDirty[rid]) {
+          cur.name = saved.name;
+          cur.logo_text = saved.logo_text;
+          cur.image = saved.image || '';
+          cur.listed = saved.listed;
+          cur.window_offset = saved.window_offset;
+          cur.window_minutes = saved.window_minutes;
+          cur.prep_minutes = saved.prep_minutes;
+          cur.hourly_cap = saved.hourly_cap;
+          cur.hours = saved.hours || null;
+          cur.hours_on = !!(saved.hours && saved.hours.opens);
+          if (saved.menu) cur.menu = saved.menu.map((m) => ({ ...m, image_credit: m.image_credit ? { ...m.image_credit } : null }));
+          const card = cardOf(rid);
+          if (card) card.classList.remove('is-dirty');
+          updateSlotChrome(rid);
+          saveMsg(rid, 'ok', 'Saved');
+          setTimeout(() => {
+            const el = cardOf(rid) && cardOf(rid).querySelector('.rest-save-msg');
+            if (el && el.textContent === 'Saved') el.textContent = '';
+          }, 4000);
+        } else if (state.slotDirty[rid]) {
+          queueSave(rid);
+        }
+        const list = state.slots || [];
+        const i = list.findIndex((x) => x.id === rid);
+        if (i >= 0) list[i] = { ...list[i], ...saved, menu: saved.menu || list[i].menu };
+      } catch (e) {
+        state.slotDirty[rid] = true;
+        saveMsg(rid, 'err', e.message || 'Could not save.');
+      } finally {
+        state.slotSaving[rid] = false;
+      }
+    }
+
+    function updateSlotChrome(rid) {
+      const d = state.drafts[rid];
+      const card = cardOf(rid);
+      if (!d || !card) return;
+      const pill = card.querySelector('.rest-status-pill');
+      if (pill) {
+        const listed = d.listed || (String(d.name || '').trim() && (d.menu || []).some((m) => String(m.name || '').trim()));
+        pill.className = 'rest-status-pill' + (listed ? ' live' : '');
+        pill.textContent = listed ? 'Live on the customer app' : 'Hidden until it has a name and at least one menu item';
+      }
+      const initials = (d.logo_text || (d.name || '').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || 'Photo');
+      const logoBtn = card.querySelector('.rest-logo-btn');
+      if (logoBtn) logoBtn.innerHTML = d.image ? `<img src="${esc(d.image)}" alt="">` : esc(initials);
+      const code = card.querySelector('.kitchen-box .code');
+      if (code && d.code) code.textContent = d.code;
+    }
+
+    function renderMenuRows(rid) {
+      const d = state.drafts[rid];
+      if (!d) return '';
+      if (!(d.menu || []).length) return '<p class="muted">No items yet. Tap Add item.</p>';
+      return d.menu.map((m, i) => {
+        const sold = m.available === false ? '<div class="sold">Sold out</div>' : '';
+        const thumb = m.image ? `<img src="${esc(m.image)}" alt="">` : '<span class="ph">Photo</span>';
+        return `<div class="menu-row-wrap">
+          <button type="button" class="menu-row" data-edit-item="${i}">
+            ${thumb}
+            <div><div class="nm">${esc(m.name || 'Untitled')}</div>${sold}${m.description ? `<div class="muted">${esc(m.description)}</div>` : ''}</div>
+            <div class="price">${m.price != null && m.price !== '' ? ('$' + Number(m.price).toFixed(2)) : ''}</div>
+          </button>
+          <div class="row-actions">
+            <button type="button" class="small secondary" data-move="${i}" data-dir="-1" aria-label="Move up">▲</button>
+            <button type="button" class="small secondary" data-move="${i}" data-dir="1" aria-label="Move down">▼</button>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    function refreshMenuList(rid) {
+      const box = cardOf(rid) && cardOf(rid).querySelector('.menu-list');
+      if (box) box.innerHTML = renderMenuRows(rid);
+      updateSlotChrome(rid);
+    }
+
+    function renderSlots() {
+      const slots = state.slots || [];
+      if (!slots.length) { $('slots').innerHTML = '<p class="muted">No restaurants yet. Tap + Add restaurant.</p>'; return; }
+      $('slots').innerHTML = slots.map((raw) => {
+        const s = state.drafts[raw.id] || cloneSlot(raw);
+        const hours = s.hours || { opens: '11:00', closes: '21:00' };
+        const hoursOn = !!s.hours_on;
+        const initials = (s.logo_text || (s.name || '').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || 'Photo');
+        const listed = s.listed || (String(s.name || '').trim() && (s.menu || []).some((m) => String(m.name || '').trim()));
+        const rolling = Number(s.window_minutes) === 30 && Number(s.prep_minutes) === 0;
+        const closeOnly = Number(s.window_minutes) === 60 && Number(s.prep_minutes) === 30;
+        return `<article class="rest-card${state.slotDirty[s.id] ? ' is-dirty' : ''}" data-rid="${esc(s.id)}" data-sched="${esc(s.id)}">
+          <div class="rest-head">
+            <button type="button" class="rest-logo-btn" data-logo-pick="${esc(s.id)}" aria-label="Add logo">${s.image ? `<img src="${esc(s.image)}" alt="">` : esc(initials)}</button>
+            <div>
+              <input class="rest-name" name="name" maxlength="80" placeholder="Restaurant name" value="${esc(s.name || '')}" autocomplete="off">
+              <p class="rest-status-pill${listed ? ' live' : ''}">${listed ? 'Live on the customer app' : 'Hidden until it has a name and at least one menu item'}</p>
+            </div>
+          </div>
+          <div class="rest-logo-actions">
+            <button type="button" class="find-photo" data-logo-find="${esc(s.id)}">Find photo</button>
+            ${s.image ? `<button type="button" class="find-photo" data-logo-clear="${esc(s.id)}">Remove logo</button>` : ''}
+          </div>
+          <label class="check"><input type="checkbox" name="hours_on"${hoursOn ? ' checked' : ''}> Set opening hours</label>
+          <div class="row-2 hours-row" ${hoursOn ? '' : 'hidden'}>
+            <label>Opens <input type="time" name="opens" value="${esc(hours.opens || '11:00')}"></label>
+            <label>Closes <input type="time" name="closes" value="${esc(hours.closes || '21:00')}"></label>
+          </div>
+          <p class="muted">Pickup schedule</p>
+          <div class="sched-presets">
+            <button type="button" class="${rolling ? 'on' : ''}" data-preset="roll">Every 30 minutes during open hours</button>
+            <button type="button" class="${closeOnly ? 'on' : ''}" data-preset="close">One pickup at close + ${esc(String(s.prep_minutes == null ? 30 : s.prep_minutes))} min</button>
+          </div>
+          <details>
+            <summary>More schedule options</summary>
+            <label>Windows close at <select name="window_offset"><option value="0"${Number(s.window_offset) === 0 ? ' selected' : ''}>:00 (noon, 1:00)</option><option value="30"${Number(s.window_offset) === 30 ? ' selected' : ''}>:30 (12:30, 1:30)</option></select></label>
+            <label>Window length, minutes <input type="number" name="window_minutes" min="15" max="180" step="1" value="${esc(String(s.window_minutes))}"></label>
+            <label>Minutes after close until pickup <input type="number" name="prep_minutes" min="0" max="180" step="5" value="${esc(String(s.prep_minutes))}"></label>
+            <label>Max orders per window <input type="number" name="hourly_cap" min="1" max="200" step="1" value="${esc(String(s.hourly_cap))}"></label>
+          </details>
+          <div class="flex" style="margin:8px 0 4px"><strong>Menu</strong>
+            <button type="button" class="find-photo fill-photos" data-fill-photos="${esc(s.id)}">Fill missing photos</button>
+          </div>
+          <div class="menu-list">${renderMenuRows(s.id)}</div>
+          <button type="button" class="small" data-add-item="${esc(s.id)}">+ Add item</button>
+          <div class="kitchen-box">
+            <div>Kitchen screen: <a href="${esc(s.dashboard_url || '/restaurant.html')}" target="_blank" rel="noopener">Open kitchen</a></div>
+            <div>Login code <span class="code">${esc(s.code || '')}</span> · type it at <a href="/r">/r</a></div>
+            <div class="flex" style="margin-top:8px">
+              <button type="button" class="small secondary" data-print="${esc(s.id)}">Print login card</button>
+              <button type="button" class="small secondary" data-rotate="${esc(s.id)}">New login code</button>
+              <button type="button" class="small secondary" data-open="${esc(s.id)}" ${s.window_open ? 'disabled' : ''}>Open the window now</button>
+            </div>
+          </div>
+          <div class="rest-sticky">
+            <button type="button" class="big-save" data-save="${esc(s.id)}">Save</button>
+            <p class="rest-save-msg" aria-live="polite"></p>
+          </div>
+        </article>`;
+      }).join('');
+    }
+
     async function loadSlots() {
       const id = state.events && state.events.active_event_id;
       $('add-slot').disabled = !id;
       if (!id) { $('slots').innerHTML = '<p class="muted">Activate an event first.</p>'; $('s-rest').textContent = 'No event'; state.slots = []; return; }
       const slots = await api(`/api/admin/events/${encodeURIComponent(id)}/slots`);
       state.slots = slots;
-      const base = `/api/admin/events/${encodeURIComponent(id)}/slots/`;
-      const timeOpts = (val) => {
-        const times = [];
-        for (let h = 0; h < 24; h++) for (const m of [0, 30]) times.push(`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`);
-        const cur = val || '';
-        if (cur && !times.includes(cur)) times.unshift(cur);
-        return times.map((tm) => `<option value="${tm}" ${tm === cur ? 'selected' : ''}>${tm}</option>`).join('');
-      };
-      $('slots').innerHTML = slots.map((s) => {
-        const rolling = s.window_minutes === 30 && s.prep_minutes === 0;
-        const close30 = s.window_minutes === 60 && s.prep_minutes === 30;
-        const hoursSet = Boolean(s.hours && s.hours.opens && s.hours.closes);
-        return `<form class="phone-card" data-sched="${esc(s.id)}">
-          <div class="row-2">
-            <img class="pin-qr" alt="QR for ${esc(s.name || s.id)}" src="${base}${encodeURIComponent(s.id)}/qr.svg?v=${encodeURIComponent((s.setup_url || '').slice(-8))}" />
-            <div>
-              <div class="muted">${s.listed ? '<span class="yes">Live on the customer page</span>' : 'Hidden until named + menu'}${s.window_open ? ' · <span class="badge placed">Window open</span>' : ''}</div>
-              <div class="code-xl">${esc(s.code)}</div>
-              <div class="muted">type at /r · ${s.items} menu item(s)</div>
-            </div>
-          </div>
-          <label>Restaurant name<input name="name" value="${esc(s.name || '')}" required placeholder="Restaurant name" /></label>
-          <label>Logo <input type="file" data-logo="${esc(s.id)}" accept="image/png,image/jpeg,image/webp,image/*" /></label>
-          ${s.image ? `<button type="button" class="small secondary" data-logo-clear="${esc(s.id)}">Remove logo</button>` : ''}
-          ${(s.menu && s.menu.length) ? `<div class="admin-menu-photos">
-            <button type="button" class="fill-photos" data-afill="${esc(s.id)}">Fill missing photos</button>
-            <p class="stock-msg" data-afill-msg="${esc(s.id)}" hidden></p>
-            ${s.menu.map((m, i) => `<div class="amp-row">
-              ${m.image ? `<img src="${esc(m.image)}" alt="">` : `<span class="amp-empty"></span>`}
-              <span class="amp-name">${esc(m.name)}</span>
-              <button type="button" class="find-photo" data-afind="${esc(s.id)}" data-i="${i}">Find photo</button>
-            </div>`).join('')}
-          </div>` : ''}
-          <p class="muted" style="margin:0">Open hours (leave off for all day)</p>
-          <label class="toggle-row"><span>Set opening hours</span><input type="checkbox" name="hours_on" ${hoursSet ? 'checked' : ''} /></label>
-          <div class="row-2">
-            <label>Opens<select name="opens">${timeOpts(s.hours && s.hours.opens)}</select></label>
-            <label>Closes<select name="closes">${timeOpts(s.hours && s.hours.closes)}</select></label>
-          </div>
-          <p class="muted" style="margin:0">Delivery schedule</p>
-          <div class="sched-presets">
-            <button type="button" data-preset="rolling30" class="${rolling ? 'on' : ''}">Every 30 minutes (rolling half-hour pickups)</button>
-            <button type="button" data-preset="close30" class="${close30 ? 'on' : ''}">One pickup at close + 30 minutes</button>
-          </div>
-          <div class="row-2">
-            <label>How often pickups happen (minutes)<input name="window_minutes" type="number" inputmode="numeric" min="15" max="180" step="15" value="${s.window_minutes}" /></label>
-            <label>Pickup delay after the window closes (minutes)<input name="prep_minutes" type="number" inputmode="numeric" min="0" max="180" step="5" value="${s.prep_minutes}" /></label>
-          </div>
-          <label>Windows close at
-            <select name="window_offset" aria-label="When ${esc(s.name || s.id)} order windows close">
-              <option value="0" ${s.window_offset === 0 ? 'selected' : ''}>:00 (on the hour)</option>
-              <option value="30" ${s.window_offset === 30 ? 'selected' : ''}>:30 (half past)</option>
-              ${[0, 30].includes(s.window_offset) ? '' : `<option value="${s.window_offset}" selected>:${String(s.window_offset).padStart(2, '0')}</option>`}
-            </select>
-          </label>
-          <label>Max orders per window<input name="hourly_cap" type="number" inputmode="numeric" min="1" max="500" step="1" value="${s.hourly_cap}" /></label>
-          <button type="submit" class="big-btn">Save schedule</button>
-          <p class="slot-toast" hidden>Saved. New windows will use this schedule.</p>
-          <div class="card-actions">
-            ${s.window_open ? '' : `<button type="button" class="small" data-open="${esc(s.id)}" ${s.listed ? '' : 'disabled'}>Open window</button>`}
-            <a class="btn small" href="${esc(s.setup_url)}" target="_blank">Setup page</a>
-            <a class="btn small" href="${esc(s.dashboard_url)}" target="_blank">Kitchen</a>
-            <button type="button" class="small secondary" data-print="${esc(s.id)}">Print QR</button>
-            <button type="button" class="small secondary" data-rotate="${esc(s.id)}">New login link</button>
-          </div>
-        </form>`;
-      }).join('') || '<p class="muted">No restaurants yet — tap “+ Add restaurant”.</p>';
-      const live = slots.filter((s) => s.listed).length;
+      const ids = new Set(slots.map((s) => s.id));
+      Object.keys(state.drafts).forEach((k) => { if (!ids.has(k)) { delete state.drafts[k]; delete state.slotDirty[k]; } });
+      slots.forEach((s) => {
+        if ((state.slotDirty[s.id] || state.slotSaving[s.id]) && state.drafts[s.id]) {
+          const d = state.drafts[s.id];
+          d.code = s.code;
+          d.setup_url = s.setup_url;
+          d.dashboard_url = s.dashboard_url;
+          d.login_url = s.login_url;
+          d.window_open = s.window_open;
+        } else {
+          state.drafts[s.id] = cloneSlot(s);
+        }
+      });
+      const live = slots.filter((s) => (state.drafts[s.id] || s).listed).length;
       $('s-rest').textContent = `${slots.length} restaurant(s) · ${live} live · ${slots.filter((s) => s.window_open).length} open`;
-      $('store-list').innerHTML = slots.filter((s) => s.listed).map((s) => `<a class="btn small secondary" target="_blank" href="/menu.html?r=${encodeURIComponent(s.id)}">${esc(s.name)} menu</a>`).join(' ');
+      $('store-list').innerHTML = slots.filter((s) => (state.drafts[s.id] || s).listed).map((s) => {
+        const d = state.drafts[s.id] || s;
+        return `<a class="btn small secondary" target="_blank" href="/menu.html?r=${encodeURIComponent(s.id)}">${esc(d.name)} menu</a>`;
+      }).join(' ');
       $('s-store').textContent = `Print sign · ${live} restaurant(s) live`;
+      const active = document.activeElement;
+      const editing = active && $('slots').contains(active) && (active.tagName === 'INPUT' || active.tagName === 'SELECT' || active.tagName === 'TEXTAREA');
+      const sheetOpen = $('item-sheet') && !$('item-sheet').hidden;
+      const busy = Object.values(state.slotDirty).some(Boolean) || Object.values(state.slotSaving).some(Boolean);
+      if ((editing || sheetOpen || busy) && $('slots').querySelector('.rest-card')) {
+        slots.forEach((s) => updateSlotChrome(s.id));
+        return;
+      }
+      renderSlots();
     }
-    const saveSlotMenu = async (slot) => {
-      const ev = encodeURIComponent(state.events.active_event_id);
-      await api(`/api/admin/events/${ev}/slots/${encodeURIComponent(slot.id)}`, { method: 'PUT', body: { menu: slot.menu } });
-      loadSlots();
+
+    function closeItemSheet() {
+      $('item-sheet').hidden = true;
+      $('item-scrim').hidden = true;
+      state.editingItem = null;
+      document.body.style.overflow = '';
+    }
+
+    function openItemSheet(rid, index) {
+      const d = state.drafts[rid];
+      if (!d) return;
+      const item = d.menu[index];
+      if (!item) return;
+      state.editingItem = { rid, index };
+      $('item-sheet-title').textContent = item.name ? 'Edit item' : 'New item';
+      $('is-name').value = item.name || '';
+      $('is-price').value = item.price != null && item.price !== '' ? item.price : '';
+      $('is-cat').value = item.category || '';
+      $('is-desc').value = item.description || '';
+      $('is-sold').checked = item.available === false;
+      const cats = [...new Set((d.menu || []).map((m) => m.category).filter(Boolean))];
+      $('is-cats').innerHTML = cats.map((c) => `<option value="${esc(c)}">`).join('');
+      const img = $('is-photo');
+      if (item.image) { img.src = item.image; img.hidden = false; } else { img.removeAttribute('src'); img.hidden = true; }
+      $('item-sheet').hidden = false;
+      $('item-scrim').hidden = false;
+      document.body.style.overflow = 'hidden';
+      $('is-name').focus();
+    }
+
+    function applyItemSheet() {
+      const ed = state.editingItem;
+      if (!ed) return false;
+      const d = state.drafts[ed.rid];
+      if (!d || !d.menu[ed.index]) return false;
+      const name = $('is-name').value.trim();
+      if (!name) {
+        $('is-name').focus();
+        alert('Type an item name.');
+        return false;
+      }
+      const price = Number($('is-price').value);
+      if (!Number.isFinite(price) || price < 0 || price > 10000) {
+        $('is-price').focus();
+        alert('Enter a price, like 8.50.');
+        return false;
+      }
+      const item = d.menu[ed.index];
+      item.name = name;
+      item.price = Math.round(price * 100) / 100;
+      item.category = $('is-cat').value.trim() || 'Menu';
+      item.description = $('is-desc').value.trim();
+      item.available = !$('is-sold').checked;
+      refreshMenuList(ed.rid);
+      markDirty(ed.rid);
+      return true;
+    }
+
+    $('item-sheet-close').onclick = () => { applyItemSheet(); closeItemSheet(); };
+    $('item-scrim').onclick = () => { applyItemSheet(); closeItemSheet(); };
+    $('is-done').onclick = () => { if (applyItemSheet()) closeItemSheet(); };
+    $('is-delete').onclick = () => {
+      const ed = state.editingItem;
+      if (!ed || !confirm('Delete this item?')) return;
+      const d = state.drafts[ed.rid];
+      if (!d) return;
+      d.menu.splice(ed.index, 1);
+      refreshMenuList(ed.rid);
+      markDirty(ed.rid);
+      closeItemSheet();
     };
-    $('slots').addEventListener('click', (e) => {
-      const find = e.target.closest('[data-afind]');
-      const fill = e.target.closest('[data-afill]');
-      if (find) {
+    $('is-add-photo').onclick = () => {
+      if (!state.editingItem) return;
+      state.fileTarget = { kind: 'item', rid: state.editingItem.rid, index: state.editingItem.index };
+      $('rest-file-item').click();
+    };
+    $('is-find-photo').onclick = () => {
+      const ed = state.editingItem;
+      if (!ed) return;
+      const q = $('is-name').value.trim() || 'food';
+      openStockPhotoPicker({
+        query: q,
+        onPick: async (picked) => {
+          const d = state.drafts[ed.rid];
+          if (!d || !d.menu[ed.index]) return;
+          d.menu[ed.index].image = picked.image;
+          d.menu[ed.index].image_credit = picked.image_credit || null;
+          const img = $('is-photo');
+          img.src = picked.image;
+          img.hidden = false;
+          refreshMenuList(ed.rid);
+          markDirty(ed.rid);
+        },
+      });
+    };
+    $('is-remove-photo').onclick = () => {
+      const ed = state.editingItem;
+      if (!ed) return;
+      const d = state.drafts[ed.rid];
+      if (!d || !d.menu[ed.index]) return;
+      d.menu[ed.index].image = '';
+      d.menu[ed.index].image_credit = null;
+      const img = $('is-photo');
+      img.removeAttribute('src');
+      img.hidden = true;
+      refreshMenuList(ed.rid);
+      markDirty(ed.rid);
+    };
+
+    $('rest-file-logo').addEventListener('change', async (e) => {
+      const inp = e.target;
+      const file = inp.files && inp.files[0];
+      const rid = state.fileTarget && state.fileTarget.kind === 'logo' ? state.fileTarget.rid : null;
+      inp.value = '';
+      if (!file || !rid) return;
+      try {
+        const image = await resizeLogoFile(file);
+        state.drafts[rid].image = image;
+        updateSlotChrome(rid);
+        markDirty(rid);
+        await saveRestaurant(rid);
+      } catch (x) { saveMsg(rid, 'err', x.message); }
+    });
+    $('rest-file-item').addEventListener('change', async (e) => {
+      const inp = e.target;
+      const file = inp.files && inp.files[0];
+      const t = state.fileTarget;
+      inp.value = '';
+      if (!file || !t || t.kind !== 'item') return;
+      try {
+        const image = await resizeItemPhoto(file);
+        const d = state.drafts[t.rid];
+        if (!d || !d.menu[t.index]) return;
+        d.menu[t.index].image = image;
+        d.menu[t.index].image_credit = null;
+        if (state.editingItem && state.editingItem.rid === t.rid && state.editingItem.index === t.index) {
+          const img = $('is-photo');
+          img.src = image;
+          img.hidden = false;
+        }
+        refreshMenuList(t.rid);
+        markDirty(t.rid);
+      } catch (x) { alert(x.message); }
+    });
+
+    $('add-slot').onclick = async () => {
+      const ev = state.events && state.events.active_event_id;
+      if (!ev) return;
+      try {
+        const s = await api(`/api/admin/events/${encodeURIComponent(ev)}/slots`, { method: 'POST' });
+        state.drafts[s.id] = cloneSlot(s);
+        state.slots = (state.slots || []).concat([s]);
+        renderSlots();
+        const input = cardOf(s.id) && cardOf(s.id).querySelector('[name="name"]');
+        if (input) { input.focus(); cardOf(s.id).scrollIntoView({ block: 'start' }); }
+      } catch (e) { alert(e.message); }
+    };
+
+    $('slots').addEventListener('input', (e) => {
+      const card = e.target.closest('[data-rid]');
+      if (!card) return;
+      if (e.target.name === 'hours_on') {
+        const row = card.querySelector('.hours-row');
+        if (row) row.hidden = !e.target.checked;
+      }
+      markDirty(card.dataset.rid);
+    });
+    $('slots').addEventListener('change', (e) => {
+      const card = e.target.closest('[data-rid]');
+      if (!card) return;
+      markDirty(card.dataset.rid);
+    });
+
+    $('slots').onclick = (e) => {
+      const ev = encodeURIComponent(state.events.active_event_id);
+      const card = e.target.closest('[data-rid]');
+      const rid = card && card.dataset.rid;
+      const saveBtn = e.target.closest('[data-save]');
+      if (saveBtn) {
         e.preventDefault();
-        const slot = state.slots.find((s) => s.id === find.dataset.afind);
-        const item = slot && slot.menu[Number(find.dataset.i)];
-        if (!item) return;
+        clearTimeout(state.saveTimers[saveBtn.dataset.save]);
+        saveRestaurant(saveBtn.dataset.save, { quiet: false });
+        return;
+      }
+      const add = e.target.closest('[data-add-item]');
+      if (add) {
+        const d = state.drafts[add.dataset.addItem];
+        if (!d) return;
+        d.menu = d.menu || [];
+        d.menu.push({ id: newItemId(d.menu), name: '', price: '', description: '', category: 'Menu', available: true, image: '', image_credit: null });
+        refreshMenuList(add.dataset.addItem);
+        openItemSheet(add.dataset.addItem, d.menu.length - 1);
+        return;
+      }
+      const edit = e.target.closest('[data-edit-item]');
+      if (edit && !e.target.closest('[data-move]')) {
+        openItemSheet(rid, Number(edit.dataset.editItem));
+        return;
+      }
+      const move = e.target.closest('[data-move]');
+      if (move) {
+        const d = state.drafts[rid];
+        const i = Number(move.dataset.move);
+        const j = i + Number(move.dataset.dir);
+        if (!d || j < 0 || j >= d.menu.length) return;
+        const tmp = d.menu[i]; d.menu[i] = d.menu[j]; d.menu[j] = tmp;
+        refreshMenuList(rid);
+        markDirty(rid);
+        return;
+      }
+      const fill = e.target.closest('[data-fill-photos]');
+      if (fill) {
+        const d = state.drafts[fill.dataset.fillPhotos];
+        if (!d) return;
+        saveMsg(fill.dataset.fillPhotos, 'busy', 'Finding photos…');
+        fillMissingStockPhotos(d.menu, {
+          getName: (item) => item.name,
+          hasPhoto: (item) => !!item.image,
+          setPhoto: async (item, _i, picked) => { item.image = picked.image; item.image_credit = picked.image_credit || null; },
+          onProgress: (_n, _t, text) => saveMsg(fill.dataset.fillPhotos, 'busy', text),
+        }).then((res) => {
+          refreshMenuList(fill.dataset.fillPhotos);
+          if (res.filled) markDirty(fill.dataset.fillPhotos);
+          else saveMsg(fill.dataset.fillPhotos, '', res.total ? 'No photos found.' : 'Every item already has a photo.');
+        });
+        return;
+      }
+      const logoPick = e.target.closest('[data-logo-pick]');
+      if (logoPick) {
+        state.fileTarget = { kind: 'logo', rid: logoPick.dataset.logoPick };
+        $('rest-file-logo').click();
+        return;
+      }
+      const logoFind = e.target.closest('[data-logo-find]');
+      if (logoFind) {
+        const d = state.drafts[logoFind.dataset.logoFind];
         openStockPhotoPicker({
-          query: item.name || '',
+          query: (d && d.name) || 'restaurant logo',
           onPick: async (picked) => {
-            item.image = picked.image;
-            item.image_credit = picked.image_credit || null;
-            await saveSlotMenu(slot);
+            const image = await resizeLogoFromDataUrl(picked.image);
+            d.image = image;
+            updateSlotChrome(d.id);
+            markDirty(d.id);
+            await saveRestaurant(d.id);
           },
         });
         return;
       }
-      if (fill) {
-        e.preventDefault();
-        const slot = state.slots.find((s) => s.id === fill.dataset.afill);
-        if (!slot) return;
-        const msg = document.querySelector(`[data-afill-msg="${CSS.escape(slot.id)}"]`);
-        fillMissingStockPhotos(slot.menu || [], {
-          getName: (m) => (m.name || '').trim(),
-          hasPhoto: (m) => Boolean(m.image),
-          setPhoto: (m, i, picked) => { m.image = picked.image; m.image_credit = picked.image_credit || null; },
-          onProgress: (n, total, text) => { if (msg) { msg.hidden = false; msg.textContent = text; } },
-        }).then((r) => { if (r && r.filled) return saveSlotMenu(slot); });
+      const logoClear = e.target.closest('[data-logo-clear]');
+      if (logoClear && confirm('Remove this logo? The home page will show initials instead.')) {
+        const id = logoClear.dataset.logoClear;
+        state.drafts[id].image = '';
+        updateSlotChrome(id);
+        markDirty(id);
         return;
       }
-    });
-    $('slots').addEventListener('click', (e) => {
       const preset = e.target.closest('[data-preset]');
-      if (!preset) return;
-      e.preventDefault();
-      const form = preset.closest('[data-sched]');
-      form.querySelectorAll('[data-preset]').forEach((b) => b.classList.toggle('on', b === preset));
-      if (preset.dataset.preset === 'rolling30') {
-        form.window_minutes.value = 30;
-        form.prep_minutes.value = 0;
-      } else if (preset.dataset.preset === 'close30') {
-        form.window_minutes.value = 60;
-        form.prep_minutes.value = 30;
+      if (preset && rid) {
+        const d = state.drafts[rid];
+        if (preset.dataset.preset === 'roll') { d.window_minutes = 30; d.prep_minutes = 0; }
+        else { d.window_minutes = 60; d.prep_minutes = d.prep_minutes || 30; }
+        const cardEl = cardOf(rid);
+        if (cardEl) {
+          cardEl.querySelector('[name="window_minutes"]').value = d.window_minutes;
+          cardEl.querySelector('[name="prep_minutes"]').value = d.prep_minutes;
+          cardEl.querySelectorAll('[data-preset]').forEach((b) => b.classList.toggle('on', b === preset));
+        }
+        markDirty(rid);
+        return;
       }
-    });
-    $('slots').addEventListener('submit', (e) => {
-      const f = e.target.closest('[data-sched]'); if (!f) return;
-      e.preventDefault();
-      const ev = encodeURIComponent(state.events.active_event_id);
-      const fd = new FormData(f);
-      const hoursOn = f.querySelector('[name="hours_on"]').checked;
-      const body = {
-        name: String(fd.get('name') || '').trim(),
-        window_offset: Number(fd.get('window_offset')),
-        window_minutes: Number(fd.get('window_minutes')),
-        prep_minutes: Number(fd.get('prep_minutes')),
-        hourly_cap: Number(fd.get('hourly_cap')),
-        hours: hoursOn ? { opens: String(fd.get('opens')), closes: String(fd.get('closes')) } : null,
-      };
-      act(async () => {
-        await api(`/api/admin/events/${ev}/slots/${encodeURIComponent(f.dataset.sched)}`, { method: 'PUT', body });
-        const toast = f.querySelector('.slot-toast');
-        toast.hidden = false;
-        setTimeout(() => { toast.hidden = true; }, 4000);
-      });
-    });
-    $('slots').addEventListener('change', async (e) => {
-      const inp = e.target.closest('[data-logo]'); if (!inp || !inp.files || !inp.files[0]) return;
-      const ev = encodeURIComponent(state.events.active_event_id);
-      try {
-        const image = await resizeLogoFile(inp.files[0]);
-        await api(`/api/admin/events/${ev}/slots/${encodeURIComponent(inp.dataset.logo)}`, { method: 'PUT', body: { image } });
-        loadSlots();
-      } catch (x) { alert(x.message); }
-      inp.value = '';
-    });
-    $('add-slot').onclick = () => act(() => api(`/api/admin/events/${encodeURIComponent(state.events.active_event_id)}/slots`, { method: 'POST' }));
-    $('slots').onclick = (e) => {
-      const b = e.target.closest('button');
-      if (!b) return;
-      const ev = encodeURIComponent(state.events.active_event_id);
-      if (b.dataset.open) act(() => api(`/api/admin/restaurants/${encodeURIComponent(b.dataset.open)}/window/open`, { method: 'POST' }));
-      if (b.dataset.rotate && confirm('Make a new link? The old QR code will stop working.')) act(() => api(`/api/admin/events/${ev}/slots/${encodeURIComponent(b.dataset.rotate)}/rotate`, { method: 'POST' }));
-      if (b.dataset.logoClear && confirm('Remove this logo? The home page will show initials instead.')) {
-        act(() => api(`/api/admin/events/${ev}/slots/${encodeURIComponent(b.dataset.logoClear)}`, { method: 'PUT', body: { image: '' } }));
+      if (e.target.closest('[data-open]')) {
+        const id = e.target.closest('[data-open]').dataset.open;
+        act(() => api(`/api/admin/restaurants/${encodeURIComponent(id)}/window/open`, { method: 'POST' }));
+        return;
       }
-      if (b.dataset.print) {
-        const s = state.slots.find((x) => x.id === b.dataset.print);
-        printCard(s.name || 'Restaurant', `/api/admin/events/${ev}/slots/${encodeURIComponent(s.id)}/qr.svg`, s.code, 'Scan for your restaurant dashboard, or go to', '/r');
+      if (e.target.closest('[data-rotate]') && confirm('Make a new link? The old QR code will stop working.')) {
+        const id = e.target.closest('[data-rotate]').dataset.rotate;
+        act(() => api(`/api/admin/events/${ev}/slots/${encodeURIComponent(id)}/rotate`, { method: 'POST' }));
+        return;
+      }
+      if (e.target.closest('[data-print]')) {
+        const id = e.target.closest('[data-print]').dataset.print;
+        const s = (state.slots || []).find((x) => x.id === id) || state.drafts[id];
+        printCard(s.name || 'Restaurant', `/api/admin/events/${ev}/slots/${encodeURIComponent(id)}/qr.svg`, s.code, 'Scan for your restaurant dashboard, or go to', '/r');
       }
     };
 
