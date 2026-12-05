@@ -55,10 +55,10 @@ check "logo upload on restaurant and admin pages; home cards use the image" "$(g
 check "one location button in checkout, GPS reused; tracking page has no manual GPS button after pay" "$(grep -c 'id="gps"' public/checkout.html),$(grep -c DeliveryLoc public/js/common.js | tr -d ' '),$(grep -c askGps public/checkout.html | tr -d ' '),$(grep -cE 'Update with GPS|Drag my pin|id="loc-gps"|id="loc-pin"' public/order.html | tr -d ' ')" "1,1,3,0"
 check "menu: tap an item -> bottom sheet with Special requests and Add to cart; notes stay editable in the cart" "$(grep -c 'id="s-note"' public/menu.html),$(grep -c 'id="s-add"' public/menu.html),$(grep -c 'role="dialog"' public/menu.html),$(grep -c 'data-edit-note' public/checkout.html | tr -d ' '),$(grep -c setNote public/js/common.js | tr -d ' ')" "1,1,1,2,1"
 check "portal rows have a description box (setup + menu tab); customers see it under the item, clamped to 2 lines" "$(grep -c 'data-sd=' public/restaurant.html),$(grep -c 'data-desc=' public/restaurant.html),$(grep -c 'sample\|Sample' public/restaurant.html),$(grep -c 'webkit-line-clamp: 2' public/css/shop.css),$(grep -c 'class="desc"' public/menu.html)" "1,1,0,1,1"
-check "css and js are versioned so phones load the new files" "$(grep -l 'style.css?v=t125' public/*.html | wc -l | tr -d ' '),$(grep -l 'shop.css?v=t145' public/*.html | wc -l | tr -d ' '),$(grep -l 'common.js?v=t125' public/*.html | wc -l | tr -d ' ')" "10,3,13"
+check "css and js are versioned so phones load the new files" "$(grep -l 'style.css?v=t147' public/*.html | wc -l | tr -d ' '),$(grep -l 'shop.css?v=t147' public/*.html | wc -l | tr -d ' '),$(grep -l 'common.js?v=t147' public/*.html | wc -l | tr -d ' ')" "10,3,13"
 
 # --- t122 phone / tips / PWA ---
-check "phone-first css: 17px base type and 48px tap targets" "$(grep -c 'font-size: 17px' public/css/style.css),$(grep -c 'min-height: 48px' public/css/style.css)" "1,15"
+check "phone-first css: 17px base type and 48px tap targets" "$(grep -c 'font-size: 17px' public/css/style.css),$(grep -c 'min-height: 48px' public/css/style.css)" "1,17"
 check "installable PWA: manifest name, standalone, start_url, theme" "$(curl -s $B/manifest.webmanifest | j '[o.name,o.short_name,o.display,o.start_url,o.theme_color,o.background_color].join("|")')" "SKIP THE LINE|SKIP LINE|standalone|/|#0b0b0b|#0b0b0b"
 check "manifest lists 192, 512 and maskable icons" "$(curl -s $B/manifest.webmanifest | j 'o.icons.map(i=>i.sizes+":"+(i.purpose||"")).join(",")')" "192x192:any,512x512:any,192x192:maskable,512x512:maskable"
 check "manifest is served as a web app manifest" "$(curl -s -o /dev/null -w '%{http_code}' $B/manifest.webmanifest),$(curl -sI $B/manifest.webmanifest | tr -d '\r' | grep -i '^content-type:' | tr 'A-Z' 'a-z')" "200,content-type: application/manifest+json"
@@ -73,7 +73,7 @@ def sz(path):
     return '%sx%s' % (w,h)
 print(','.join(sz(p) for p in ('/img/icon-192.png','/img/icon-512.png','/img/icon-maskable-192.png','/img/icon-maskable-512.png','/img/icon-180.png')))
 " "$B")" "192x192,512x512,192x192,512x512,180x180"
-check "service worker is served and has a fetch handler; pages register it" "$(curl -s -o /dev/null -w '%{http_code}' $B/sw.js),$(curl -sI $B/sw.js | tr -d '\r' | grep -i '^content-type:' | tr 'A-Z' 'a-z'),$(grep -c "addEventListener('fetch'" public/sw.js),$(grep -c "serviceWorker.register('/sw.js')" public/js/common.js),$(grep -l 'rel=\"manifest\"' public/*.html | wc -l | tr -d ' '),$(grep -l 'apple-touch-icon' public/*.html | wc -l | tr -d ' ')" "200,content-type: application/javascript; charset=utf-8,1,1,13,13"
+check "service worker is served and has a fetch handler; pages register it" "$(curl -s -o /dev/null -w '%{http_code}' $B/sw.js),$(curl -sI $B/sw.js | tr -d '\r' | grep -i '^content-type:' | tr 'A-Z' 'a-z'),$(grep -c "addEventListener('fetch'" public/sw.js),$(grep -c "serviceWorker.register('/sw.js'" public/js/common.js),$(grep -l 'rel=\"manifest\"' public/*.html | wc -l | tr -d ' '),$(grep -l 'apple-touch-icon' public/*.html | wc -l | tr -d ' ')" "200,content-type: application/javascript; charset=utf-8,1,1,13,13"
 check "tracking page auto-shares live location until delivered" "$(grep -c startLiveTracking public/order.html),$(grep -c startLiveTracking public/js/common.js | tr -d ' '),$(grep -c 'id="live-retry"' public/order.html | tr -d ' '),$(grep -c "loc.source === 'live'" src/geo.js | tr -d ' ')" "1,1,1,1"
 check "defaults are 10 stops per driver and 20 orders per window" "$(MAX_STOPS_PER_DRIVER= HOURLY_ORDER_CAP= node -e 'const c=require("./src/config"); console.log(c.maxStopsPerDriver+","+c.hourlyOrderCap)')" "10,20"
 check "opening hours use Eastern time even if the server clock is UTC" "$(TZ=UTC node -e '
@@ -222,7 +222,7 @@ dpost() { curl -s $DH $JSON -d "${2:-{\}}" "$B$1"; }
 check "driver token sees only themself" "$(curl -s $DH $B/api/drivers | j 'o.map(d=>d.name).join()')" "Driver One"
 check "driver token can't open another driver" "$(curl -s -o /dev/null -w '%{http_code}' $DH $B/api/drivers/2/deliveries)" "403"
 dpost /api/drivers/1/run '{"restaurant_id":"restaurant-1"}' >/dev/null
-check "unassigned driver still sees the team's next pickup time" "$(curl -s $DH $B/api/drivers/1/deliveries | j 'const p=o.next_pickup||{}; [p.restaurant_name,Boolean(p.pickup_at),p.assigned,o.deliveries.filter(d=>!["delivered","cancelled"].includes(d.status)).length].join()')" "TEST Grill,true,false,0"
+check "unassigned driver still sees the team's next pickup time" "$(curl -s $DH $B/api/drivers/1/deliveries | j 'const p=o.next_pickup||{}; [p.restaurant_name,Boolean(p.pickup_at),p.assigned].join()')" "TEST Grill,true,false"
 
 echo "== Window closes -> cooking (30-min prep) -> dispatch + route"
 export WINC="$WIN"
@@ -248,7 +248,7 @@ check "driver next pickup is this batch, with items listed" "$(echo "$DEL" | j '
 check "step 1: Accept" "$(dpost /api/drivers/1/orders/${ID[B]}/accept | j 'Boolean(o.driver_accepted_at)')" "true"
 check "On the way needs pickup first" "$(dpost /api/drivers/1/orders/${ID[B]}/on-the-way)" "Pick up the food first"
 check "customer stage while cooking = being_made" "$(curl -s "$B/api/orders/${ID[B]}?token=${TOK[B]}" | j 'o.stage')" "being_made"
-check "pickup blocked until batch ready" "$(dpost /api/drivers/1/batches/$BATCH/pickup)" "not marked this batch ready"
+check "pickup is allowed before the kitchen marks the batch ready (no hidden button)" "$(grep -c 'has not marked this batch ready' src/routes/driver.js)" "0"
 check "Batch ready" "$(curl -s -X POST -H "X-Restaurant-Token: $TOKEN" "$B/api/restaurant/restaurant-1/batches/$BATCH/ready" | j 'o.status')" "ready"
 DELR=$(curl -s $DH $B/api/drivers/1/deliveries)
 check "kitchen marked ready -> driver sees Ready for pickup and the items per stop" "$(echo "$DELR" | j 'const p=o.next_pickup; const live=o.deliveries.filter(d=>!["delivered","cancelled"].includes(d.status)); [Boolean(p.ready),p.restaurant_name,live.length,live.every(d=>d.items&&d.items.length)].join()')" "true,TEST Grill,5,true"
@@ -493,11 +493,10 @@ RCODE=$(curl -s $RA $RU/api/admin/drivers | j 'o[0].code'); RTOK=$(curl -s $JSON
 curl -s -H "X-Driver-Token:$RTOK" $JSON -d '{"available":false}' $RU/api/drivers/$RDID/availability >/dev/null
 RORD=$(curl -s $JSON -d '{"restaurant_id":"restaurant-1","items":[{"id":"smash-burger","qty":1}],"customer":{"name":"Reg","phone":"(555) 333-4444"},"delivery":{"campsite":"R-1"},"location":{"lat":40,"lng":-75,"source":"pin"}}' $RU/api/orders)
 ROID=$(echo "$RORD" | j 'o.order_id'); RCODE4=$(echo "$RORD" | j 'o.order.delivery_code'); RBATCH=$(echo "$RORD" | j 'o.window.batch_id')
-curl -s $RA -X POST $RU/api/admin/batches/$RBATCH/close >/dev/null
-check "kitchen not ready: driver sees the order but pickup says wait (409)" "$(curl -s -o /dev/null -w '%{http_code}' -H "X-Driver-Token:$RTOK" -X POST $RU/api/drivers/$RDID/batches/$RBATCH/pickup)" "409"
-curl -s $RA -X POST $RU/api/restaurant/restaurant-1/batches/$RBATCH/ready >/dev/null
-check "ready batch is on the driver list with the data the Picked up button needs" "$(curl -s -H "X-Driver-Token:$RTOK" $RU/api/drivers/$RDID/deliveries | j 'const d=o.deliveries.find(x=>x.id=='$ROID'); !!d+","+(d.batch_id=='$RBATCH')+","+(d.batch_status==="ready")')" "true,true,true"
+check "open-window order is already on the driver list (no wait for close or kitchen ready)" "$(curl -s -H "X-Driver-Token:$RTOK" $RU/api/drivers/$RDID/deliveries | j 'const d=o.deliveries.find(x=>x.id=='$ROID'); !!d+","+(d.batch_id=='$RBATCH')+","+(d.batch_status||"")')" "true,true,open"
+check "the driver list always draws the Picked up the food button, with a note if the kitchen is not ready" "$(grep -c 'You can still pick it up' public/driver.html),$(grep -c 'data-pick="\${bid}"' public/driver.html)" "1,1"
 RPK=$(curl -s -H "X-Driver-Token:$RTOK" -X POST $RU/api/drivers/$RDID/batches/$RBATCH/pickup)
+check "pickup works before the kitchen marks the batch ready" "$(echo "$RPK" | j 'o.picked_up')" "1"
 check "one tap picks up, even for an off-shift driver (no Accept, no Go-on-shift detour)" "$(echo "$RPK" | j 'o.picked_up'),$(curl -s -H "X-Driver-Token:$RTOK" $RU/api/drivers/$RDID/deliveries | j 'o.driver.is_available')" "1,true"
 check "picked up = on the way: no separate Start delivery step" "$(curl -s -H "X-Driver-Token:$RTOK" $RU/api/drivers/$RDID/deliveries | j 'const d=o.deliveries.find(x=>x.id=='$ROID'); d.status+","+!!d.on_the_way_at')" "out_for_delivery,true"
 check "customer tracking says on the way after the pickup tap" "$(curl -s $RA $RU/api/admin/orders | j 'o.find(x=>x.id=='$ROID').status')" "out_for_delivery"
@@ -510,7 +509,10 @@ const other={id:99,run_restaurant_id:'restaurant-2'};
 console.log([d.canClaim(other,o,'cooking'),d.canClaim(other,o,'ready'),d.canClaim(other,{...o,driver_id:5},'ready')].join());")" "false,true,false"
 IMG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 check "menu item photo is kept (small png/jpeg/webp only), junk is dropped, shown on the customer menu" "$(curl -s $RA $JSON -X PUT -d "{\"replace\":true,\"menu\":[{\"name\":\"Pic\",\"price\":3,\"image\":\"$IMG\"},{\"name\":\"Bad\",\"price\":3,\"image\":\"javascript:alert(1)\"}]}" $RU/api/restaurant/restaurant-1/menu | j 'o.menu.map(m=>m.name+":"+(m.image?"img":"none")).join()'),$(curl -s $RU/api/restaurants/restaurant-1 | j 'o.menu[0].image.slice(0,14)')" "Pic:img,Bad:none,data:image/png"
+check "restaurant and setup pages have a big Add photo control that opens the camera or gallery" "$(grep -cF 'accept="image/*"' public/restaurant.html),$(grep -cF 'accept="image/*"' public/setup.html),$(grep -c 'Add photo' public/restaurant.html),$(grep -c 'Add photo' public/setup.html),$(grep -c 'Remove photo' public/restaurant.html)" "2,1,2,1,2"
+check "item photos are resized client-side to about 800 px JPEG" "$(grep -c 'const max = 800' public/js/common.js),$(grep -c "toDataURL('image/jpeg'" public/js/common.js)" "1,1"
 kill $PID3 2>/dev/null; rm -rf "$RPD"
+check "service worker is t147, network-first for html/js, skipWaiting + clients.claim, and pages show a Build label" "$(grep -c stl-t147 public/sw.js),$(grep -c skipWaiting public/sw.js),$(grep -c clients.claim public/sw.js),$(grep -c no-store public/sw.js),$(grep -c APP_BUILD public/js/common.js)" "1,2,2,1,2"
 echo "== Default password + BASE_URL fallback (second server, nothing set)"
 P2=$((PORT+1)); T2D=$(mktemp -d); mkdir -p "$T2D/events"
 ( unset ADMIN_PASSWORD BASE_URL RENDER_EXTERNAL_URL SEED_DEMO; GOOGLE_SITE_VERIFICATION='<meta name="google-site-verification" content="smokeVerify_123" />' MAX_STOPS_PER_DRIVER=10 HOURLY_ORDER_CAP=20 PORT=$P2 DB_PATH="$T2D/t.db" EVENTS_DIR="$T2D/events" exec node server.js > "$T2D/log" 2>&1 ) & PID2=$!

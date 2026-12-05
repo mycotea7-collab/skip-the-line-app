@@ -191,3 +191,6 @@ details[open] summary::before { content: '−'; }
 .sticky-sum b { font-size: 1.25rem; }
 .sticky-action .btn { flex: 1; min-height: 54px; }
 body.has-sticky main { padding-bottom: 96px; }
+
+
+.app-build { position: fixed; right: 8px; bottom: calc(4px + env(safe-area-inset-bottom)); z-index: 80; font-size: 11px; color: #888; background: rgba(255,255,255,.85); padding: 2px 7px; border-radius: 8px; pointer-events: none; }

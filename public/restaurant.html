@@ -24,7 +24,7 @@
   <title>Vendor portal | Skip the Line</title>
   <meta name="description" content="Restaurant staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t125" />
+  <link rel="stylesheet" href="/css/style.css?v=t147" />
 </head>
 <body class="portal">
   <main>
@@ -90,6 +90,7 @@
             <input class="desc" name="description" placeholder="Description (optional)" maxlength="200" autocomplete="off" />
           </form>
           <p id="menu-msg" class="center"></p>
+          <p class="muted photo-note">Add a photo of each dish so it shows on the menu. Photos are saved with the menu. On the free host they are wiped when the site sleeps or updates — the $7 plan keeps them.</p>
         </section>
         <details class="card" id="sales-sec"><summary>Sales</summary><div id="k-sales-copy"></div></details>
         <button type="button" class="secondary block" id="signout">Sign out</button>
@@ -98,7 +99,7 @@
     </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t125"></script>
+  <script src="/js/common.js?v=t147"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token');
@@ -341,13 +342,18 @@
 
     let menu = [];
     const toPrice = (v) => parseFloat(String(v).replace(/[$\s]/g, ''));
+    const photoActions = (m, i, pAttr, cAttr) => `<div class="photo-actions">
+            <label class="photo-btn">${m.image ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" ${pAttr}="${i}" aria-label="${m.image ? 'Change photo' : 'Add photo'}"></label>
+            ${m.image ? `<button type="button" class="photo-remove secondary" ${cAttr}="${i}">Remove photo</button>` : ''}
+          </div>`;
     const rowHtml = (m, i) => `<div class="mrow ${m.available === false ? 'off' : ''}">
-          <button type="button" class="ph ${m.image ? 'has' : ''}" data-photo="${i}" aria-label="${m.image ? 'Change photo' : 'Add photo'}" title="${m.image ? 'Change photo' : 'Add photo'}">${m.image ? `<img src="${esc(m.image)}" alt="" />` : '📷'}</button>
+          ${m.image ? `<img class="photo-preview" src="${esc(m.image)}" alt="">` : `<div class="photo-empty">No photo</div>`}
           <input data-name="${i}" value="${esc(m.name)}" aria-label="Item name" />
           <input data-price="${i}" value="${esc(Number(m.price).toFixed(2))}" inputmode="decimal" aria-label="Price" />
           <button type="button" class="tog ${m.available === false ? '' : 'on'}" data-toggle="${i}" aria-label="${m.available === false ? 'Hidden' : 'Showing'}" title="${m.available === false ? 'Hidden' : 'Showing'}"></button>
           <button type="button" class="x" data-del="${i}" aria-label="Delete">✕</button>
-          <input class="desc" data-desc="${i}" value="${esc(m.description || '')}" placeholder="Description (optional)" maxlength="200" aria-label="Description" /></div>`;
+          <input class="desc" data-desc="${i}" value="${esc(m.description || '')}" placeholder="Description (optional)" maxlength="200" aria-label="Description" />
+          ${photoActions(m, i, 'data-photo', 'data-photo-clear')}</div>`;
     function renderMenu() { $('menu').innerHTML = menu.map(rowHtml).join('') || '<p class="muted center">No items yet</p>'; }
     $('menu').addEventListener('change', (e) => {
       const t = e.target;
@@ -355,18 +361,21 @@
       if (t.dataset.desc !== undefined) { menu[t.dataset.desc].description = t.value.trim(); saveMenu('Saved'); }
       if (t.dataset.price !== undefined) { const p = toPrice(t.value); if (!(p >= 0)) { $('menu-msg').innerHTML = bad('Type a price, e.g. 12.50'); return; } menu[t.dataset.price].price = p; saveMenu('Saved'); }
     });
+    $('menu').addEventListener('change', async (e) => {
+      const inp = e.target.closest('[data-photo]');
+      if (!inp) return;
+      const file = inp.files && inp.files[0]; inp.value = '';
+      if (!file) return;
+      const m = menu[Number(inp.dataset.photo)];
+      try { m.image = await resizeItemPhoto(file); saveMenu(`Photo added to ${m.name}`); }
+      catch (x) { $('menu-msg').innerHTML = bad(x.message); }
+    }, true);
     $('menu').addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
-      if (b.dataset.photo !== undefined) {
-        const i = Number(b.dataset.photo), m = menu[i];
-        if (m.image && confirm(`Remove the photo from ${m.name}? (Cancel lets you pick a new one.)`)) { delete m.image; saveMenu('Photo removed'); return; }
-        const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/png,image/jpeg,image/webp';
-        f.onchange = async () => {
-          const file = f.files && f.files[0]; if (!file) return;
-          try { m.image = await resizeItemPhoto(file); saveMenu(`Photo added to ${m.name}`); } catch (x) { $('menu-msg').innerHTML = bad(x.message); }
-        };
-        f.click();
+      if (b.dataset.photoClear !== undefined) {
+        const m = menu[Number(b.dataset.photoClear)];
+        delete m.image; saveMenu('Photo removed');
         return;
       }
       if (b.dataset.toggle) { const m = menu[Number(b.dataset.toggle)]; m.available = m.available === false; saveMenu(m.available ? `${m.name} showing` : `${m.name} hidden`); }
@@ -484,10 +493,15 @@
     function setupVisible(on) { $('wizard').hidden = !on; $('desk').hidden = on; document.body.classList.toggle('kds', !on && !$('pane-orders').hidden); }
     function renderSetupRows() {
       $('wiz-menu').innerHTML = setupRows.map((m, i) => `<div class="mrow setup-row">
+          ${m.image ? `<img class="photo-preview" src="${esc(m.image)}" alt="">` : `<div class="photo-empty">No photo</div>`}
           <input data-sn="${i}" value="${esc(m.name)}" placeholder="Item name" aria-label="Item name" autocomplete="off" />
           <input data-sp="${i}" value="${esc(m.price)}" placeholder="$" inputmode="decimal" aria-label="Price" autocomplete="off" />
           <button type="button" class="x" data-sdel="${i}" aria-label="Remove">✕</button>
-          <input class="desc" data-sd="${i}" value="${esc(m.description || '')}" placeholder="Description (optional)" maxlength="200" aria-label="Description" autocomplete="off" /></div>`).join('');
+          <input class="desc" data-sd="${i}" value="${esc(m.description || '')}" placeholder="Description (optional)" maxlength="200" aria-label="Description" autocomplete="off" />
+          <div class="photo-actions">
+            <label class="photo-btn">${m.image ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" data-sphoto="${i}" aria-label="${m.image ? 'Change photo' : 'Add photo'}"></label>
+            ${m.image ? `<button type="button" class="photo-remove secondary" data-sphoto-clear="${i}">Remove photo</button>` : ''}
+          </div></div>`).join('');
     }
     function showSetupIfNeeded(r) {
       if (setupOpen || setupSkipped) return;
@@ -495,8 +509,8 @@
       setupOpen = true;
       // A starter restaurant begins blank; a real name keeps its own items.
       $('wiz-name').value = isPlaceholderName(r.name) ? '' : r.name;
-      setupRows = (r.demo ? [] : (r.menu || [])).map((m) => ({ name: m.name, price: Number(m.price).toFixed(2), description: m.description || '' }));
-      while (setupRows.length < 2) setupRows.push({ name: '', price: '', description: '' });
+      setupRows = (r.demo ? [] : (r.menu || [])).map((m) => ({ name: m.name, price: Number(m.price).toFixed(2), description: m.description || '', image: m.image || '' }));
+      while (setupRows.length < 2) setupRows.push({ name: '', price: '', description: '', image: '' });
       setupImage = undefined;
       $('wiz-logo-dot').innerHTML = r.image ? `<img src="${esc(r.image)}" alt="" />` : '+';
       $('wiz-skip').hidden = Boolean(token);
@@ -509,15 +523,25 @@
       if (t.dataset.sp !== undefined) setupRows[t.dataset.sp].price = t.value;
       if (t.dataset.sd !== undefined) setupRows[t.dataset.sd].description = t.value;
     });
+    $('wiz-menu').addEventListener('change', async (e) => {
+      const inp = e.target.closest('[data-sphoto]');
+      if (!inp) return;
+      const file = inp.files && inp.files[0]; inp.value = '';
+      if (!file) return;
+      try { setupRows[Number(inp.dataset.sphoto)].image = await resizeItemPhoto(file); renderSetupRows(); }
+      catch (x) { $('wiz-msg').textContent = x.message; }
+    }, true);
     $('wiz-menu').addEventListener('click', (e) => {
+      const clr = e.target.closest('[data-sphoto-clear]');
+      if (clr) { setupRows[Number(clr.dataset.sphotoClear)].image = ''; renderSetupRows(); return; }
       const b = e.target.closest('[data-sdel]');
       if (!b) return;
       setupRows.splice(Number(b.dataset.sdel), 1);
-      if (!setupRows.length) setupRows.push({ name: '', price: '', description: '' });
+      if (!setupRows.length) setupRows.push({ name: '', price: '', description: '', image: '' });
       renderSetupRows();
     });
     $('wiz-add').onclick = () => {
-      setupRows.push({ name: '', price: '', description: '' });
+      setupRows.push({ name: '', price: '', description: '', image: '' });
       renderSetupRows();
       const ins = $('wiz-menu').querySelectorAll('[data-sn]');
       ins[ins.length - 1].focus();
@@ -544,7 +568,7 @@
       $('wiz-finish').disabled = true; $('wiz-msg').textContent = '';
       try {
         await rapi(`${base()}/profile`, { method: 'PUT', body: setupImage ? { name, image: setupImage } : { name } });
-        await rapi(`${base()}/menu`, { method: 'PUT', body: { replace: true, menu: items.map((m) => ({ name: m.name.trim(), price: toPrice(m.price), description: (m.description || '').trim(), category: 'Menu' })) } });
+        await rapi(`${base()}/menu`, { method: 'PUT', body: { replace: true, menu: items.map((m) => ({ name: m.name.trim(), price: toPrice(m.price), description: (m.description || '').trim(), category: 'Menu', image: m.image || '' })) } });
         setupOpen = false; setupSkipped = true;
         setupVisible(false);
         tab('orders');

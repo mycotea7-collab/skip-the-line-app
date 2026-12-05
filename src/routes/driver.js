@@ -73,17 +73,19 @@ router.get('/:id/deliveries', (req, res) => {
   const rows = db
     .prepare(
       `SELECT o.*, b.pickup_at, b.status AS batch_status FROM orders o LEFT JOIN batches b ON b.id = o.batch_id
-       WHERE o.driver_id = ? AND (o.status IN ('accepted','preparing','out_for_delivery') OR o.updated_at > datetime('now','-12 hours'))
+       WHERE o.driver_id = ? AND (o.status IN ('placed','accepted','preparing','out_for_delivery') OR o.updated_at > datetime('now','-12 hours'))
        ORDER BY CASE WHEN o.status IN ('delivered','cancelled') THEN 1 ELSE 0 END, o.batch_id, o.route_seq, o.id`
     )
     .all(driver.id)
     .map((o) => publicDelivery(o));
-  // Unassigned cooking/ready orders this driver can still see (and take), so a
-  // ready batch is never invisible just because no one on that team was on shift.
+  // Unassigned orders this driver can see (and take), including ones still in
+  // an open window — the pickup button must not wait on a kitchen tap.
   const waiting = db
     .prepare(
       `SELECT o.*, b.pickup_at, b.status AS batch_status FROM orders o JOIN batches b ON b.id = o.batch_id
-       WHERE o.driver_id IS NULL AND o.status IN ('accepted','preparing') AND b.status IN ('cooking','ready')
+       WHERE o.driver_id IS NULL AND o.status IN ('placed','accepted','preparing')
+         AND b.status IN ('open','cooking','ready')
+         AND IFNULL(o.payment_status,'') != 'awaiting_payment'
        ORDER BY b.pickup_at, o.id`
     )
     .all()
@@ -291,13 +293,21 @@ router.post('/:id/location', async (req, res) => {
  */
 router.post('/:id/batches/:batchId/pickup', async (req, res) => {
   const driver = getDriver(req.params.id);
-  const batch = batches.getBatch(Number(req.params.batchId));
+  let batch = batches.getBatch(Number(req.params.batchId));
   if (!driver || !batch) return res.status(404).json({ error: 'Driver or batch not found.' });
-  // Include accepted (not just preparing) and unassigned claimable orders, so one
-  // "Picked up the food" tap is enough — drivers were tapping "Accept — ready for
-  // pickup" and the customer page never moved off "Being made."
+  // Picking up during an open window closes it first so orders move placed -> preparing.
+  if (batch.status === 'open') {
+    batches.closeWindow(batch.id);
+    batch = batches.getBatch(batch.id);
+  }
+  if (batch.status === 'upcoming') {
+    return res.status(409).json({ error: 'This order is for a later window. Pick it up when that window is open or the kitchen is done.' });
+  }
+  // Include placed / accepted / preparing and unassigned claimable orders, so one
+  // "Picked up the food" tap is enough — no hidden accept step, and no wait for
+  // the kitchen to mark the batch ready.
   const candidates = db.prepare(
-    "SELECT * FROM orders WHERE batch_id = ? AND status IN ('accepted','preparing') AND (driver_id = ? OR driver_id IS NULL)"
+    "SELECT * FROM orders WHERE batch_id = ? AND status IN ('placed','accepted','preparing') AND (driver_id = ? OR driver_id IS NULL) AND IFNULL(payment_status,'') != 'awaiting_payment'"
   ).all(batch.id, driver.id);
   const mine = [];
   let claimed = 0;
@@ -314,12 +324,6 @@ router.post('/:id/batches/:batchId/pickup', async (req, res) => {
     claimed += 1;
   }
   if (!mine.length) return res.status(409).json({ error: 'No orders waiting for you in this batch.' });
-  // Ready when the kitchen pressed "Batch ready" - or once the pickup time has
-  // passed, so a driver is never stuck if the kitchen forgets to press it.
-  const pickupTimeReached = Date.now() >= Date.parse(batch.pickup_at);
-  if (batch.status !== 'ready' && !pickupTimeReached && mine.some((o) => !o.ready_for_pickup)) {
-    return res.status(409).json({ error: 'The restaurant has not marked this batch ready yet.' });
-  }
   for (const o of mine) {
     if (!o.driver_id) {
       db.prepare("UPDATE orders SET driver_id = ?, updated_at = datetime('now') WHERE id = ?").run(driver.id, o.id);
@@ -332,8 +336,9 @@ router.post('/:id/batches/:batchId/pickup', async (req, res) => {
   await dispatch.rerouteDriver(batch.id, driver.id); // closest-first from the pickup point
   for (const row of mine) {
     const o = orders.getOrder(row.id);
-    if (o.status === 'accepted') orders.setStatus(o.id, 'preparing', `Picked up by driver #${driver.id}`);
-    const cur = orders.getOrder(row.id);
+    let cur = orders.getOrder(row.id);
+    if (cur.status === 'placed') cur = orders.setStatus(cur.id, 'accepted', `Picked up by driver #${driver.id}`);
+    if (cur.status === 'accepted') cur = orders.setStatus(cur.id, 'preparing', `Picked up by driver #${driver.id}`);
     if (cur.status === 'preparing') orders.setStatus(cur.id, 'out_for_delivery', `Picked up by driver #${driver.id}`);
     // "Picked up" and "on the way" are one step: no separate "Start delivery" tap.
     db.prepare("UPDATE orders SET on_the_way_at = COALESCE(on_the_way_at, ?), updated_at = datetime('now') WHERE id = ? AND status = 'out_for_delivery'").run(new Date().toISOString(), row.id);

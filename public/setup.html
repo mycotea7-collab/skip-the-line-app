@@ -20,7 +20,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Restaurant setup | Skip the Line</title>
-  <link rel="stylesheet" href="/css/style.css?v=t125" />
+  <link rel="stylesheet" href="/css/style.css?v=t147" />
 </head>
 <body>
   <header class="brand"></header>
@@ -46,7 +46,8 @@
 
       <div class="card">
         <h3 style="margin-top:0">Your menu <span class="muted" id="count"></span></h3>
-        <div class="scroll"><table class="list edit" id="menu"></table></div>
+        <div class="scroll" id="menu"></div>
+        <p class="muted photo-note">Add a photo of each dish so it shows on the menu. Photos are saved with the menu. On the free host they are wiped when the site sleeps or updates — the $7 plan keeps them.</p>
         <h3>Add an item by hand</h3>
         <form id="add" class="row" style="flex-wrap:wrap">
           <label>Name<input name="name" required /></label><label>Price ($)<input name="price" inputmode="decimal" required /></label>
@@ -60,7 +61,7 @@
     </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t125"></script>
+  <script src="/js/common.js?v=t147"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token') || '';
@@ -68,22 +69,40 @@
 
     function renderMenu() {
       $('count').textContent = `(${menu.length} item${menu.length === 1 ? '' : 's'})`;
-      $('menu').innerHTML = '<tr><th>Name</th><th>Description</th><th>Price</th><th>Category</th><th>Sold out</th><th></th></tr>' +
-        (menu.map((m, i) => `<tr>
-          <td><input data-i="${i}" data-f="name" value="${esc(m.name)}" /></td>
-          <td><input data-i="${i}" data-f="description" value="${esc(m.description || '')}" /></td>
-          <td><input data-i="${i}" data-f="price" inputmode="decimal" value="${esc(m.price)}" style="width:80px" /></td>
-          <td><input data-i="${i}" data-f="category" value="${esc(m.category || 'Menu')}" /></td>
-          <td><input type="checkbox" data-i="${i}" data-f="soldout" ${m.available === false ? 'checked' : ''} style="width:auto" /></td>
-          <td><button class="small secondary" data-del="${i}">Delete</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">Empty - use the assistant or add items by hand.</td></tr>');
+      $('menu').innerHTML = menu.map((m, i) => `<div class="mrow setup-row">
+          ${m.image ? `<img class="photo-preview" src="${esc(m.image)}" alt="">` : `<div class="photo-empty">No photo</div>`}
+          <input data-i="${i}" data-f="name" value="${esc(m.name)}" placeholder="Item name" aria-label="Item name" />
+          <input data-i="${i}" data-f="price" inputmode="decimal" value="${esc(m.price)}" placeholder="Price" aria-label="Price" />
+          <input data-i="${i}" data-f="category" value="${esc(m.category || 'Menu')}" placeholder="Category" aria-label="Category" />
+          <label class="sold"><input type="checkbox" data-i="${i}" data-f="soldout" ${m.available === false ? 'checked' : ''}> Hidden</label>
+          <button type="button" class="x" data-del="${i}" aria-label="Delete">✕</button>
+          <input class="desc" data-i="${i}" data-f="description" value="${esc(m.description || '')}" placeholder="Description (optional)" maxlength="200" aria-label="Description" />
+          <div class="photo-actions">
+            <label class="photo-btn">${m.image ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" data-photo="${i}" aria-label="${m.image ? 'Change photo' : 'Add photo'}"></label>
+            ${m.image ? `<button type="button" class="photo-remove secondary" data-photo-clear="${i}">Remove photo</button>` : ''}
+          </div>
+        </div>`).join('') || '<p class="muted center">Empty — use the assistant or add items by hand.</p>';
     }
-    $('menu').oninput = $('menu').onchange = (e) => {
+    $('menu').oninput = (e) => {
       const el = e.target, i = Number(el.dataset.i);
       if (!el.dataset.f) return;
       if (el.dataset.f === 'soldout') menu[i].available = !el.checked;
       else menu[i][el.dataset.f] = el.dataset.f === 'price' ? el.value : el.value;
     };
-    $('menu').onclick = (e) => { const b = e.target.closest('[data-del]'); if (b) { menu.splice(Number(b.dataset.del), 1); renderMenu(); } };
+    $('menu').addEventListener('change', async (e) => {
+      const inp = e.target.closest('[data-photo]');
+      if (!inp) return;
+      const file = inp.files && inp.files[0]; inp.value = '';
+      if (!file) return;
+      try { menu[Number(inp.dataset.photo)].image = await resizeItemPhoto(file); renderMenu(); }
+      catch (x) { alert(x.message); }
+    }, true);
+    $('menu').onclick = (e) => {
+      const clr = e.target.closest('[data-photo-clear]');
+      if (clr) { menu[Number(clr.dataset.photoClear)].image = ''; renderMenu(); return; }
+      const b = e.target.closest('[data-del]');
+      if (b) { menu.splice(Number(b.dataset.del), 1); renderMenu(); }
+    };
     $('add').onsubmit = (e) => {
       e.preventDefault();
       const f = new FormData(e.target);

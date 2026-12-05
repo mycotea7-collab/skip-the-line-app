@@ -1,3 +1,4 @@
+const APP_BUILD = 't147';
 /* common.js - helpers shared by all pages: brand header, money formatting,
  * API calls, cart storage. */
 
@@ -210,29 +211,35 @@ function resizeLogoFile(file) {
 }
 
 /**
- * Shrink a menu-item photo to a 224x224 square data URL (jpeg/webp, about 15-40 KB)
- * for the small thumbnail on the customer menu.
+ * Shrink a menu-item photo to about 800 px on the long side, as a JPEG data URL
+ * (usually 40-120 KB) for the customer menu thumbnail and the item sheet.
  */
 function resizeItemPhoto(file) {
   return new Promise((resolve, reject) => {
-    if (!file) return reject(new Error('Pick an image file.'));
-    if (!/^image\/(png|jpeg|jpg|webp)$/i.test(file.type)) return reject(new Error('Use a PNG, JPG, or WebP image.'));
+    if (!file) return reject(new Error('Pick a photo from your camera or gallery.'));
+    if (file.type && !/^image\//i.test(file.type)) return reject(new Error('That file is not a photo. Try the camera or gallery.'));
     const img = new Image();
     const url = URL.createObjectURL(file);
     img.onload = () => {
-      const size = 224;
+      const max = 800;
+      const scale = Math.min(1, max / Math.max(img.width, img.height, 1));
       const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = size;
-      const side = Math.min(img.width, img.height) || size;
-      canvas.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
-      let out = canvas.toDataURL('image/webp', 0.78);
-      if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', 0.78);
-      if (out.length > 85000) out = canvas.toDataURL('image/jpeg', 0.55);
-      if (out.length > 85000) return reject(new Error('That photo is still too large. Try a simpler one.'));
+      const limit = 200000; // keep a 20-item menu well under a few MB
+      let out = '';
+      for (const q of [0.82, 0.7, 0.55, 0.4]) {
+        out = canvas.toDataURL('image/jpeg', q);
+        if (out.length <= limit) break;
+      }
+      if (!out.startsWith('data:image/jpeg') || out.length > limit) {
+        return reject(new Error('That photo is still too large after shrinking. Try a simpler one.'));
+      }
       resolve(out);
     };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not read that image.')); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not read that photo. Try another one from your gallery.')); };
     img.src = url;
   });
 }
@@ -394,6 +401,19 @@ function nowClock() {
 // Let Chrome offer "Add to Home screen" / Install app (HTTPS + this worker + the manifest).
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+      .then((reg) => reg.update())
+      .catch(() => {});
   });
 }
+
+function paintBuild() {
+  if (document.querySelector('.app-build')) return;
+  const el = document.createElement('div');
+  el.className = 'app-build';
+  el.textContent = 'Build ' + APP_BUILD;
+  document.body.appendChild(el);
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', paintBuild);
+else paintBuild();
+

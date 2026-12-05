@@ -226,7 +226,7 @@ const slug = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
  */
 /** Optional item photo: a small png/jpeg/webp data URL (the portal shrinks it first). Anything else is dropped. */
 const ITEM_IMAGE = /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/]+={0,2}$/i;
-const ITEM_IMAGE_MAX_CHARS = 90000; // ~65 KB of image, so a 40-item menu stays well under 3 MB
+const ITEM_IMAGE_MAX_CHARS = 220000; // ~160 KB JPEG (800 px), so a 20-item menu stays well under 4 MB
 function cleanItemImage(v) {
   return typeof v === 'string' && v.length <= ITEM_IMAGE_MAX_CHARS && ITEM_IMAGE.test(v.trim()) ? v.trim() : '';
 }

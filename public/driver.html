@@ -6,9 +6,10 @@
   Earned today + this run, "Today's run" (one restaurant per run; smart routing), one card per stop
   in closest-first order (restaurant, items, stop # + site, status word, payout, ETA), then the
   MAP (you on live GPS + numbered pins + route line).
-  The LIST itself carries the buttons (no hunting): once the kitchen is ready each restaurant block
-  shows ONE big gold "Picked up the food" button (assigns + sends the whole batch out, no accept
-  step); after that every stop card has the 4-digit code box and a big "Delivered" button.
+  The LIST itself carries the buttons (no hunting): each restaurant block with orders shows ONE
+  big gold "Picked up the food" button (assigns + sends the whole batch out, no accept step,
+  and no wait for the kitchen to mark it ready — a short note appears if they have not);
+  after that every stop card has the 4-digit code box and a big "Delivered" button.
   Tap a stop's text -> DETAIL (#o=<id>): "‹ Orders", Customer / Deliver to / Order / Your payout,
   "Get directions" and the same one gold button. Refreshes every 10 s.
 -->
@@ -25,7 +26,7 @@
   <title>Driver | Skip the Line</title>
   <meta name="description" content="Driver staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t125" />
+  <link rel="stylesheet" href="/css/style.css?v=t147" />
 </head>
 <body>
   <main>
@@ -53,7 +54,7 @@
     <a class="link" href="/">‹ Home</a>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t125"></script>
+  <script src="/js/common.js?v=t147"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token'); // the driver's own login (QR code or typed code)
@@ -123,12 +124,15 @@
           <button class="block big-go" data-done="${o.id}">Delivered</button>`;
     // The one big gold button for the order's state. No separate "accept" step:
     // "Picked up the food" assigns the order to this driver and sends it out in one tap.
+    function kitchenNote(o) {
+      return isReady(o) ? '' : `<p class="waiting-kitchen">Kitchen has not marked this ready yet · pickup about ${clock(o.pickup_at)}. You can still pick it up.</p>`;
+    }
     function actionFor(o) {
       const st = stateOf(o).key;
       if (st === 'way') return deliverBox(o);
       if (st === 'done') return '';
-      if (isReady(o) && o.batch_id) return `<button class="block big-go" data-pick="${o.batch_id}">Picked up the food</button>`;
-      return `<p class="waiting-kitchen">Waiting for the kitchen · ready about ${clock(o.pickup_at)}</p>`;
+      if (!o.batch_id) return kitchenNote(o);
+      return `${kitchenNote(o)}<button class="block big-go" data-pick="${o.batch_id}">Picked up the food</button>`;
     }
     const items = (o) => o.items.map((i) => `${i.qty}× ${esc(i.name)}${i.note ? ` <em class="item-note">(${esc(i.note)})</em>` : ''}`).join(', ');
     const itemList = (o) => (o.items || []).map((i) => `<li>${i.qty}× ${esc(i.name)}${i.note ? ` <em class="item-note">${esc(i.note)}</em>` : ''}</li>`).join('');
@@ -228,14 +232,14 @@
               </a>
               ${o.status === 'out_for_delivery' ? deliverBox(o) : ''}
             </div>`;
-          // One big "Picked up the food" button per batch waiting at the restaurant (only when the kitchen is done).
+          // One big "Picked up the food" button per batch, always — even before the kitchen marks it ready.
           const pickupBar = (list) => {
             const waiting = list.filter((o) => o.status !== 'out_for_delivery' && o.batch_id);
             const byBatch = {};
             waiting.forEach((o) => { (byBatch[o.batch_id] || (byBatch[o.batch_id] = [])).push(o); });
-            return Object.entries(byBatch).map(([bid, os]) => isReady(os[0]) || os.some(isReady)
-              ? `<button class="block big-go pickup-go" data-pick="${bid}">Picked up the food${os.length > 1 ? ` (${os.length} orders)` : ''}</button>`
-              : `<p class="waiting-kitchen">Waiting for the kitchen · ready about ${clock(os[0].pickup_at)}</p>`).join('');
+            return Object.entries(byBatch).map(([bid, os]) =>
+              `${kitchenNote(os[0])}<button class="block big-go pickup-go" data-pick="${bid}">Picked up the food${os.length > 1 ? ` (${os.length} orders)` : ''}</button>`
+            ).join('');
           };
           const sections = runs.map((run) => {
             const list = (run.restaurant_id ? byRid[run.restaurant_id] : active) || [];
