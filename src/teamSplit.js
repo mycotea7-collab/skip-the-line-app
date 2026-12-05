@@ -53,6 +53,12 @@ function balancedSizes(count, loads) {
   return sizes;
 }
 
+/** Like balancedSizes, but no driver is given more than `cap - currentLoad`. */
+function cappedSizes(count, loads, cap) {
+  const sizes = balancedSizes(count, loads);
+  return sizes.map((n, i) => Math.min(n, Math.max(0, cap - (loads[i] || 0))));
+}
+
 /** Compass angle of a stop as seen from the start (flattened for latitude). */
 function angle(start, s) {
   const dx = (s.lng - start.lng) * Math.cos((start.lat * Math.PI) / 180);
@@ -60,13 +66,14 @@ function angle(start, s) {
 }
 
 /**
- * Split `stops` ([{id, lat, lng}]) into groups of the given sizes (sizes sum to
- * stops.length). Returns an array of arrays, one per size, same order as `sizes`.
+ * Split `stops` ([{id, lat, lng}]) into groups of the given sizes. If the sizes
+ * sum to less than stops.length, leftover stops are left out (unassigned). Returns
+ * an array of arrays, one per size, same order as `sizes`.
  */
 function splitStops(start, stops, sizes) {
   const n = stops.length;
-  if (sizes.length <= 1) return [[...stops]];
   if (!n) return sizes.map(() => []);
+  if (sizes.length <= 1) return [stops.slice(0, sizes[0] != null ? sizes[0] : n)];
   const sorted = [...stops].sort((a, b) => angle(start, a) - angle(start, b) || distanceM(start, a) - distanceM(start, b) || a.id - b.id);
 
   const cut = (list) => {
@@ -106,4 +113,4 @@ function splitStops(start, stops, sizes) {
   return best;
 }
 
-module.exports = { splitStops, balancedSizes, nnLength };
+module.exports = { splitStops, balancedSizes, cappedSizes, nnLength };

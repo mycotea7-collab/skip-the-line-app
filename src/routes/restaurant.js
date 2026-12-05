@@ -18,6 +18,7 @@ const { db } = require('../db');
 const events = require('../events');
 const batches = require('../batches');
 const orders = require('../orders');
+const demoSeed = require('../demoSeed');
 
 const router = express.Router();
 
@@ -80,7 +81,7 @@ router.get('/:rid/dashboard', (req, res) => {
     .get(s.eventId, s.rid);
   res.json({
     event_id: s.eventId,
-    restaurant: { id: s.r.id, name: s.r.name, tagline: s.r.tagline || '', hourly_cap: batches.hourlyCap(s.r), window_offset: batches.windowOffset(s.r), hours: s.r.hours || null, hours_open: events.hoursState(s.r).open, logo_text: s.r.logo_text || '', listed: events.isListed(s.r), paused: Boolean(s.r.paused), menu: s.r.menu },
+    restaurant: { id: s.r.id, name: s.r.name, tagline: s.r.tagline || '', hourly_cap: batches.hourlyCap(s.r), window_offset: batches.windowOffset(s.r), hours: s.r.hours || null, hours_open: events.hoursState(s.r).open, logo_text: s.r.logo_text || '', listed: events.isListed(s.r), paused: Boolean(s.r.paused), menu: s.r.menu, demo: demoSeed.looksLikeDemo(s.r) },
     window_minutes: config.orderWindowMinutes,
     prep_minutes: config.prepMinutes,
     tip_restaurant_percent: 100 - config.tipDriverPercent,
@@ -134,8 +135,11 @@ router.put('/:rid/menu', (req, res) => {
   const s = scope(req, res);
   if (!s) return;
   try {
-    const saved = events.updateRestaurant(s.eventId, s.rid, { menu: events.normaliseMenu(req.body && req.body.menu) });
-    res.json({ menu: saved.menu, listed: events.isListed(saved) });
+    const menu = demoSeed.menuWithoutLeftoverSamples(s.r, events.normaliseMenu(req.body && req.body.menu));
+    const fields = { menu };
+    if (menu.length !== (s.r.menu || []).length) fields.demo_seeded = false;
+    const saved = events.updateRestaurant(s.eventId, s.rid, fields);
+    res.json({ menu: saved.menu, listed: events.isListed(saved), stripped: (req.body && req.body.menu && req.body.menu.length || 0) - menu.length });
   } catch (e) {
     res.status(e.status || 400).json({ error: e.errors ? e.errors.join(' ') : e.message });
   }
@@ -205,8 +209,9 @@ router.put('/:rid/profile', (req, res) => {
   }
   if (!Object.keys(fields).length && (!req.body || req.body.tagline === undefined)) return res.status(400).json({ error: 'Type your restaurant name.' });
   if (req.body.tagline !== undefined) fields.tagline = String(req.body.tagline || '').trim().slice(0, 100);
+  demoSeed.applyNameSideEffects(s.r, fields);
   const saved = events.updateRestaurant(s.eventId, s.rid, fields);
-  res.json({ name: saved.name, tagline: saved.tagline || '', hourly_cap: batches.hourlyCap(saved), window_offset: batches.windowOffset(saved), hours: saved.hours || null, listed: events.isListed(saved) });
+  res.json({ name: saved.name, tagline: saved.tagline || '', logo_text: saved.logo_text || '', hourly_cap: batches.hourlyCap(saved), window_offset: batches.windowOffset(saved), hours: saved.hours || null, listed: events.isListed(saved), demo: demoSeed.looksLikeDemo(saved) });
 });
 
 /**

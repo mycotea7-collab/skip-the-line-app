@@ -1,5 +1,5 @@
 // team-split-test.js - checks the smart-split heuristic (src/teamSplit.js). Prints one line; run by smoke-test.sh.
-const { splitStops, balancedSizes, nnLength } = require('../src/teamSplit');
+const { splitStops, balancedSizes, cappedSizes, nnLength } = require('../src/teamSplit');
 const start = { lat: 40, lng: -75 };
 const out = [];
 const ids = (g) => g.map((x) => x.map((s) => s.id).sort((a, b) => a - b).join('.')).join('/');
@@ -39,4 +39,6 @@ for (let t = 0; t < 30; t++) {
   if (g.flat().length !== 12 || new Set(g.flat().map((s) => s.id)).size !== 12) lost++;
 }
 out.push(`random worse:${worse} lost:${lost}`);
+// 6. A size smaller than the stop list (the per-driver cap) leaves leftovers unassigned.
+out.push('cap ' + JSON.stringify([cappedSizes(12,[0],10), cappedSizes(20,[0,0],10), cappedSizes(8,[0,0],10)]) + ' ' + splitStops(start, stops, [4])[0].length + '/' + splitStops(start, stops, [3, 3]).flat().length);
 console.log(out.join(' | '));

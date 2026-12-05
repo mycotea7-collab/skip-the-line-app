@@ -15,9 +15,10 @@
  * is this restaurant belongs to its team. When the restaurant has team drivers on shift, the
  * whole batch is split between ALL of them (teamSplit.js: balanced counts, one compact area
  * each, nearest stop first), instead of the "as few drivers as needed" rule above. One team
- * driver on shift gets everything. With no team driver on shift it falls back to the
- * behaviour above (unassigned drivers). Team members ignore MAX_STOPS_PER_DRIVER: the team
- * is expected to carry the whole batch.
+ * driver on shift gets the batch (up to MAX_STOPS_PER_DRIVER, default 10). With no team
+ * driver on shift it falls back to the behaviour above (unassigned drivers). Each team
+ * driver is capped at MAX_STOPS_PER_DRIVER (10); leftover stops stay unassigned so a
+ * 20-order window splits 10 and 10 between two teammates.
  * The split happens when the window closes (drivers see their stops while the food cooks) and
  * re-balances by itself when a team driver goes on/off shift or changes team, as long as the
  * driver hasn't accepted the stop yet. Admin can force a fresh split (resplitBatch).
@@ -30,7 +31,7 @@ const { db } = require('./db');
 const events = require('./events');
 const { addOrderEvent } = require('./orders');
 const routing = require('./routing');
-const { splitStops, balancedSizes } = require('./teamSplit');
+const { splitStops, cappedSizes } = require('./teamSplit');
 
 const ACTIVE = "('accepted','preparing','out_for_delivery')";
 
@@ -130,7 +131,7 @@ async function dispatchBatch(batchId) {
 /** Smart split of `pool` between the restaurant's on-shift team drivers. Returns number assigned. */
 async function dispatchToTeam(batch, pool, team) {
   const start = startPoint(batch, pool);
-  const sizes = balancedSizes(pool.length, team.map((d) => d.active_count));
+  const sizes = cappedSizes(pool.length, team.map((d) => d.active_count), config.maxStopsPerDriver);
   const groups = splitStops(start, pool, sizes);
   let assigned = 0;
   const touched = [];
@@ -148,8 +149,10 @@ async function dispatchToTeam(batch, pool, team) {
     }
   });
   for (const t of touched) await rerouteDriver(batch.id, t.d.id);
+  const leftover = pool.length - assigned;
   const note = `Smart split between ${team.length} team driver${team.length === 1 ? '' : 's'}: ${touched.map((t) => `${t.d.name} ${t.n} stop${t.n === 1 ? '' : 's'}`).join(', ')}. ` +
-    `Each driver gets one area; stops ordered nearest-first (+ 2-opt).`;
+    `Each driver gets one area; stops ordered nearest-first (+ 2-opt).` +
+    (leftover ? ` ${leftover} left unassigned (each driver takes up to ${config.maxStopsPerDriver} stops).` : '');
   db.prepare('UPDATE batches SET route_notes = ? WHERE id = ?').run(note, batch.id);
   return assigned;
 }

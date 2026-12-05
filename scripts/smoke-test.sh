@@ -44,6 +44,15 @@ check "driver page: earnings, Navigate, Today's run, code step" "$(cat public/dr
 check "vendor portal: Orders | Sales | Menu & hours, kitchen card, Totals, hours, order limit, Showing/Hidden" "$(cat public/restaurant.html | grep -oE 'id="tab-orders"|id="tab-sales"|id="tab-menu"|Menu &amp; hours|id="k-orders"|Start cooking all|data-view="totals"|big-totals|Time now|id="h-open"|id="h-close"|Order limit|orders / hour|Showing|Hidden|Sold today|Sign out' | sort -u | wc -l | tr -d ' ')" "17"
 check "owner screen: per-restaurant cards, Owed to vendor, total owed" "$(cat public/admin.html | grep -oE 'Owner<|Sold today|Owed to vendor|Total owed to vendors|/api/admin/owed|Food sales only. Delivery fees and tips are not included.|Back to customer view' | sort -u | wc -l | tr -d ' ')" "7"
 check "admin Drivers: team picker + smart split panel; driver page shows team" "$(grep -cE 'data-team=|id="teams"|data-resplit=|Smart split' public/admin.html | tr -d ' '),$(grep -cE 'id="team-note"|smart routing|Smart routing' public/driver.html | tr -d ' ')" "5,2"
+check "restaurant page: name field first, demo warning, customer-page link; admin can rename; home page refreshes" "$(grep -cE 'id="p-name"|id="demo-note"|Your name on the home page|View the customer home page' public/restaurant.html | tr -d ' '),$(grep -cE 'data-rename=|Orders per window|hourly_order_cap' public/admin.html | tr -d ' '),$(grep -c 'setInterval' public/index.html | tr -d ' ')" "4,2,1"
+check "defaults are 10 stops per driver and 20 orders per window" "$(MAX_STOPS_PER_DRIVER= HOURLY_ORDER_CAP= node -e 'const c=require("./src/config"); console.log(c.maxStopsPerDriver+","+c.hourlyOrderCap)')" "10,20"
+check "opening hours use Eastern time even if the server clock is UTC" "$(TZ=UTC node -e '
+const ev=require("./src/events");
+const t=new Date("2026-12-05T01:10:00Z"); // 8:10 PM Eastern
+const open=ev.hoursState({hours:{opens:"06:00",closes:"23:30"}},t).open;
+const closed=ev.hoursState({hours:{opens:"06:00",closes:"20:00"}},t).open;
+console.log(open+","+closed);
+')" "true,false"
 check "owner screen shows platform revenue and driver payouts" "$(cat public/admin.html | grep -cE 'Platform revenue:|Driver payouts:')" "2"
 check "driver page explains the \$6 fee share" "$(grep -c 'of the' public/driver.html),$(grep -c 'delivery fee, plus' public/driver.html)" "1,1"
 check "v4 look: bundled blackletter font, pills, gold gradient, white cards" "$(curl -s $B/css/style.css | grep -oE "font-family: 'Pirata One'|\.pills \.on|linear-gradient\(180deg, var\(--gold-light\), #d9a52b\)|\.paper \{|table\.plain" | sort -u | wc -l | tr -d ' '),$(curl -s -o /dev/null -w '%{http_code}' $B/fonts/pirata-one-latin.woff2)" "5,200"
@@ -340,7 +349,7 @@ check "admin/driver pages need login" "$(for p in /admin.html /driver.html; do c
 
 echo "== Default password + BASE_URL fallback (second server, nothing set)"
 P2=$((PORT+1)); T2D=$(mktemp -d); mkdir -p "$T2D/events"
-( unset ADMIN_PASSWORD BASE_URL RENDER_EXTERNAL_URL SEED_DEMO; GOOGLE_SITE_VERIFICATION='<meta name="google-site-verification" content="smokeVerify_123" />' PORT=$P2 DB_PATH="$T2D/t.db" EVENTS_DIR="$T2D/events" exec node server.js > "$T2D/log" 2>&1 ) & PID2=$!
+( unset ADMIN_PASSWORD BASE_URL RENDER_EXTERNAL_URL SEED_DEMO; GOOGLE_SITE_VERIFICATION='<meta name="google-site-verification" content="smokeVerify_123" />' MAX_STOPS_PER_DRIVER=10 HOURLY_ORDER_CAP=20 PORT=$P2 DB_PATH="$T2D/t.db" EVENTS_DIR="$T2D/events" exec node server.js > "$T2D/log" 2>&1 ) & PID2=$!
 for i in $(seq 1 50); do curl -s "http://localhost:$P2/api/config" >/dev/null && break; sleep 0.1; done
 check "default password change-me works until one is set" "$(curl -s -o /dev/null -w '%{http_code}' $JSON -d '{"password":"change-me"}' http://localhost:$P2/api/admin-login)" "200"
 check "QR address learned from the browser, not localhost" "$(curl -s -u admin:change-me -H 'Host: skip-test.example.com' http://localhost:$P2/api/admin/settings | j 'o.base_url+" | "+o.base_url_source')" "http://skip-test.example.com | from your browser address"
@@ -348,11 +357,16 @@ check "restaurant QR links use it" "$(curl -s -u admin:change-me http://localhos
 echo "== Demo seed (SEED_DEMO default on): empty starter slots get sample menus, open now"
 check "both demo restaurants listed with items + an open window" "$(curl -s http://localhost:$P2/api/restaurants | j 'o.restaurants.map(r=>r.name+":"+r.listed+":"+r.item_count+":"+r.open+":"+r.closed_hours).join()')" "Demo Grill:true:4:true:false,Demo Tacos:true:4:true:false"
 check "demo menu loads for the menu page" "$(curl -s http://localhost:$P2/api/restaurants/restaurant-1 | j 'o.menu.map(m=>m.name+" "+m.price).join("|")')" "Smash Burger 12|Chicken Sandwich 11|Fries 5|Lemonade 4"
+A2="-u admin:change-me"; U2="http://localhost:$P2"
+check "owner saving a real name updates the home page, replaces the demo logo, drops the sample tagline" "$(curl -s $A2 $JSON -X PUT -d '{"name":"Gilligans"}' $U2/api/restaurant/restaurant-1/profile | j 'o.name+"|"+o.logo_text+"|"+(o.tagline||"")+"|"+o.demo'),$(curl -s $U2/api/restaurants | j 'o.restaurants[0].name+"|"+o.restaurants[0].logo_text+"|"+(o.restaurants[0].tagline||"")')" "Gilligans|GI||false,Gilligans|GI|"
+MENU=$(curl -s $U2/api/restaurants/restaurant-1 | j 'JSON.stringify(o.menu.concat([{name:"Soda",price:2}]))')
+check "adding a real menu item removes leftover unedited sample items" "$(curl -s $A2 $JSON -X PUT -d "{\"menu\":$MENU}" $U2/api/restaurant/restaurant-1/menu | j 'o.menu.map(m=>m.name).join(",")+ " stripped:"+o.stripped')" "Soda stripped:4"
+check "admin can rename a restaurant from Admin → Restaurants" "$(curl -s $A2 $JSON -X PUT -d '{"name":"Taco Stand"}' $U2/api/admin/events/this-weekend/slots/restaurant-2 | j 'o.name'),$(curl -s $U2/api/restaurants | j 'o.restaurants[1].name+"|"+o.restaurants[1].logo_text')" "Taco Stand,Taco Stand|TS"
 check "home page: Restaurant owners / Drivers / Admin buttons" "$(curl -s http://localhost:$P2/ | grep -oE 'href="/r">🍳 Restaurant owners|href="/d">🚚 Drivers|href="/admin">🔑 Admin' | wc -l | tr -d ' ')" "3"
 check "Home link on staff pages" "$(for f in d admin-login driver r restaurant admin; do grep -cE 'href="/">‹ (Home|Back to customer view)' public/$f.html; done | tr '\n' ,)" "1,1,1,1,1,1,"
 echo "== Driver teams + smart split (second server: demo restaurants, drivers added with no team chosen)"
 SP=$(node scripts/team-split-test.js)
-check "splitter: balanced counts, one area per driver, never worse than a plain split" "$SP" "sizes [[3,2],[1,3],[3,2,2],[3],[0,0]] | areas 1.3.5.7.9/2.4.6.8.10 | seven 4/3 | loaded 2/4 | one 10 none 0/0 | three 120.121.122/110.111.112/100.101.102 | random worse:0 lost:0"
+check "splitter: balanced counts, one area per driver, never worse than a plain split" "$SP" "sizes [[3,2],[1,3],[3,2,2],[3],[0,0]] | areas 1.3.5.7.9/2.4.6.8.10 | seven 4/3 | loaded 2/4 | one 10 none 0/0 | three 120.121.122/110.111.112/100.101.102 | random worse:0 lost:0 | cap [[10],[10,10],[4,4]] 4/6"
 A2="-u admin:change-me"; U2="http://localhost:$P2"
 for n in Ann Bo Cy Dee; do curl -s $A2 $JSON -d "{\"name\":\"$n\"}" $U2/api/admin/drivers >/dev/null; done
 check "4 new drivers land 2 + 2 on the two restaurants' teams" "$(curl -s $A2 $U2/api/admin/drivers | j 'o.map(d=>d.name+":"+d.team_restaurant_id).join()')" "Ann:restaurant-1,Bo:restaurant-2,Cy:restaurant-1,Dee:restaurant-2"

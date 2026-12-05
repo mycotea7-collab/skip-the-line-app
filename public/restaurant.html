@@ -50,9 +50,22 @@
     <!-- MENU & HOURS -->
     <div id="pane-menu" hidden>
       <p id="live-note" class="center"></p>
+      <p id="demo-note" class="center" hidden></p>
+      <section class="vsec">
+        <h2>Your name on the home page</h2>
+        <p class="sub">This is the name customers see when they open the app. Save it here or it will still say the demo name.</p>
+        <form id="profile">
+          <input name="name" id="p-name" placeholder="Restaurant name" required />
+          <input name="tagline" id="p-tagline" placeholder="One line about you (optional)" />
+          <button type="submit" class="secondary block">Save name</button>
+          <p id="profile-msg" class="center"></p>
+        </form>
+        <a class="link" href="/" target="_blank">View the customer home page</a>
+        <a class="link" id="ai-link" hidden href="#">Long menu? Paste it into the AI menu assistant</a>
+      </section>
       <section class="vsec">
         <h2>Hours</h2>
-        <p class="sub">Customers can only order while you're open.</p>
+        <p class="sub">Customers can only order while you're open (festival time, Eastern).</p>
         <div class="row"><label>Opens<select id="h-open"></select></label><label>Closes<select id="h-close"></select></label></div>
         <p class="muted" id="hours-msg"></p>
       </section>
@@ -71,16 +84,6 @@
           <button type="submit">+ Add</button>
         </form>
         <p id="menu-msg" class="center"></p>
-      </section>
-      <section class="vsec">
-        <h2>Your name</h2>
-        <form id="profile">
-          <input name="name" id="p-name" placeholder="Restaurant name" required />
-          <input name="tagline" id="p-tagline" placeholder="One line about you (optional)" />
-          <button type="submit" class="secondary block">Save name</button>
-          <p id="profile-msg" class="center"></p>
-        </form>
-        <a class="link" id="ai-link" hidden href="#">Long menu? Paste it into the AI menu assistant</a>
       </section>
     </div>
     <a class="link" href="/">‹ Back to customer view</a>
@@ -233,7 +236,8 @@
       try {
         const r = await rapi(`${base()}/menu`, { method: 'PUT', body: { menu } });
         menu = r.menu; renderMenu();
-        $('menu-msg').innerHTML = `<span class="ok-text">✓ ${esc(msg)}</span>`;
+        const extra = r.stripped ? ` Sample items you hadn't renamed were removed so they don't mix with yours.` : '';
+        $('menu-msg').innerHTML = `<span class="ok-text">✓ ${esc(msg)}${extra}</span>`;
         load();
       } catch (x) { $('menu-msg').innerHTML = `<span class="error">${esc(x.message)}</span>`; }
     }
@@ -262,7 +266,7 @@
       e.preventDefault();
       try {
         await rapi(`${base()}/profile`, { method: 'PUT', body: { name: $('p-name').value, tagline: $('p-tagline').value } });
-        $('profile-msg').innerHTML = '<span class="ok-text">✓ Name saved. Customers see it now.</span>';
+        $('profile-msg').innerHTML = '<span class="ok-text">✓ Name saved. Customers now see “' + esc($('p-name').value.trim()) + '” on the home page.</span> <a class="link" href="/" target="_blank">View the customer page</a>';
         load();
       } catch (x) { $('profile-msg').innerHTML = `<span class="error">${esc(x.message)}</span>`; }
     };
@@ -278,6 +282,14 @@
         if (token) localStorage.setItem('restaurantLogin', JSON.stringify({ name: r.name, redirect: location.pathname + location.search }));
         const busy = document.activeElement && $('pane-menu').contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
         if (!busy) { menu = r.menu.map((m) => ({ ...m })); renderMenu(); $('p-name').value = r.name || ''; $('p-tagline').value = r.tagline || ''; $('cap').value = r.hourly_cap; }
+        const demo = $('demo-note');
+        if (r.demo) {
+          demo.hidden = false;
+          demo.innerHTML = `<span class="error">The customer home page still shows this restaurant as “${esc(r.name || 'a demo name')}”. Type your real name above and tap Save name.</span>`;
+        } else {
+          demo.hidden = true;
+          demo.textContent = '';
+        }
         if (document.activeElement !== $('h-open') && document.activeElement !== $('h-close')) renderHours(r.hours);
         const live = data.slots.reduce((n, sl) => n + sl.orders.filter((o) => ['placed', 'accepted', 'preparing'].includes(o.status)).length, 0);
         $('tab-orders').textContent = live ? `Orders (${live})` : 'Orders';

@@ -126,6 +126,25 @@ router.put('/events/:id/slots/:rid/window-offset', (req, res) => {
   res.json({ id: saved.id, window_offset: batches.windowOffset(saved) });
 });
 
+/** Organizer can set a restaurant's public name (and tagline) from Admin → Restaurants. */
+router.put('/events/:id/slots/:rid', (req, res) => {
+  const current = events.getRestaurant(req.params.id, req.params.rid);
+  if (!current) return res.status(404).json({ error: 'Slot not found.' });
+  const demoSeed = require('../demoSeed');
+  const fields = {};
+  if (req.body && req.body.name !== undefined) {
+    const name = String(req.body.name || '').trim().slice(0, 60);
+    if (!name) return res.status(400).json({ error: 'Type the restaurant name.' });
+    fields.name = name;
+  }
+  if (req.body && req.body.tagline !== undefined) fields.tagline = String(req.body.tagline || '').trim().slice(0, 100);
+  if (req.body && req.body.logo_text !== undefined) fields.logo_text = String(req.body.logo_text || '').trim().slice(0, 4);
+  if (!Object.keys(fields).length) return res.status(400).json({ error: 'Type the restaurant name.' });
+  demoSeed.applyNameSideEffects(current, fields);
+  const saved = events.updateRestaurant(req.params.id, req.params.rid, fields);
+  res.json({ id: saved.id, name: saved.name, tagline: saved.tagline || '', logo_text: saved.logo_text || '', listed: events.isListed(saved) });
+});
+
 router.post('/events/:id/slots/:rid/rotate', (req, res) => {
   if (!events.getRestaurant(req.params.id, req.params.rid)) return res.status(404).json({ error: 'Slot not found.' });
   tokens.rotate(req.params.id, req.params.rid);
@@ -451,6 +470,8 @@ router.get('/settings', (req, res) => {
     order_window_minutes: config.orderWindowMinutes,
     prep_minutes: config.prepMinutes,
     max_stops_per_driver: config.maxStopsPerDriver,
+    hourly_order_cap: config.hourlyOrderCap,
+    tz: config.tz,
     driver_speed_kmh: config.driverSpeedKmh,
     stop_minutes: config.stopMinutes,
     eta_change_minutes: config.etaChangeMinutes,

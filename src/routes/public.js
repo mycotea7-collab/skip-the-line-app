@@ -28,6 +28,8 @@ const payments = require('../payments');
 
 const router = express.Router();
 
+router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+
 router.get('/config', (req, res) => {
   res.json({
     delivery_fee_cents: config.deliveryFeeCents,
@@ -41,6 +43,8 @@ router.get('/config', (req, res) => {
     max_tip_cents: config.maxTipCents,
     order_window_minutes: config.orderWindowMinutes,
     prep_minutes: config.prepMinutes,
+    hourly_order_cap: config.hourlyOrderCap,
+    max_stops_per_driver: config.maxStopsPerDriver,
   });
 });
 

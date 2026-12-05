@@ -224,7 +224,11 @@
       const base = `/api/admin/events/${encodeURIComponent(id)}/slots/`;
       $('slots').innerHTML = '<tr><th>QR</th><th>Restaurant</th><th>Login code</th><th>Menu</th><th>Order window</th><th>Links</th></tr>' + (slots.map((s) => `
         <tr><td><img class="qr" alt="QR for ${esc(s.id)}" src="${base}${encodeURIComponent(s.id)}/qr.svg?v=${encodeURIComponent(s.setup_url.slice(-8))}" /></td>
-          <td><strong>${esc(s.name || '(empty slot)')}</strong><div class="muted">${esc(s.id)} · ${s.listed ? '<span class="yes">Live</span>' : 'Hidden until named + menu'}${s.has_pin ? ' · 📍 pin set' : ''}</div></td>
+          <td><form data-rename="${esc(s.id)}" class="row" style="margin:0;gap:6px;align-items:center">
+              <input name="name" value="${esc(s.name || '')}" placeholder="Restaurant name" aria-label="Name for ${esc(s.id)}" style="min-width:10em" />
+              <button type="submit" class="small secondary">Save name</button>
+            </form>
+            <div class="muted">${esc(s.id)} · ${s.listed ? '<span class="yes">Live</span>' : 'Hidden until named + menu'}${s.has_pin ? ' · 📍 pin set' : ''}</div></td>
           <td><span class="countdown" style="font-size:20px">${esc(s.code)}</span><div class="muted">type at /r</div></td>
           <td>${s.items} item(s)</td>
           <td>${s.window_open ? '<span class="badge placed">Open</span>' : `<button class="small" data-open="${esc(s.id)}" ${s.listed ? '' : 'disabled'}>Open window</button>`}
@@ -250,6 +254,12 @@
     $('slots').addEventListener('change', (e) => {
       const sel = e.target.closest('[data-woff]'); if (!sel) return;
       act(() => api(`/api/admin/events/${encodeURIComponent(state.events.active_event_id)}/slots/${encodeURIComponent(sel.dataset.woff)}/window-offset`, { method: 'PUT', body: { window_offset: Number(sel.value) } }));
+    });
+    $('slots').addEventListener('submit', (e) => {
+      const f = e.target.closest('[data-rename]'); if (!f) return;
+      e.preventDefault();
+      const name = (new FormData(f).get('name') || '').toString().trim();
+      act(() => api(`/api/admin/events/${encodeURIComponent(state.events.active_event_id)}/slots/${encodeURIComponent(f.dataset.rename)}`, { method: 'PUT', body: { name } }));
     });
     $('add-slot').onclick = () => act(() => api(`/api/admin/events/${encodeURIComponent(state.events.active_event_id)}/slots`, { method: 'POST' }));
     $('slots').onclick = (e) => {
@@ -466,6 +476,7 @@
         <dt>Order window</dt><dd>${s.order_window_minutes} min (ORDER_WINDOW_MINUTES)</dd>
         <dt>Prep time</dt><dd>${s.prep_minutes} min before pickup (PREP_MINUTES)</dd>
         <dt>Stops per driver</dt><dd>up to ${s.max_stops_per_driver} (MAX_STOPS_PER_DRIVER)</dd>
+        <dt>Orders per window</dt><dd>up to ${s.hourly_order_cap} per restaurant (HOURLY_ORDER_CAP). Two team drivers can take ${s.max_stops_per_driver} each.</dd>
         <dt>ETA assumptions</dt><dd>${s.driver_speed_kmh} km/h straight-line (DRIVER_SPEED_KMH) + ${s.stop_minutes} min per handoff (STOP_MINUTES)</dd>
         <dt>Text rules</dt><dd>re-text when ETA moves ≥ ${s.eta_change_minutes} min or stop # changes · "driver is close" within ${s.close_alert_meters} m or next stop ≤ ${s.close_alert_minutes} min, once per order</dd>
         <dt>ZIP check</dt><dd>${s.zone_check ? 'ON: ' + esc(s.delivery_zips.join(', ')) : 'Off (campsite + map pin delivery)'} (ZONE_CHECK)</dd>

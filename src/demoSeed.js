@@ -48,7 +48,7 @@ function run() {
     const name = (r.name || '').trim();
     if ((r.menu || []).length || (name && name !== d.defaultName)) continue; // real data: never overwrite
     events.updateRestaurant(ev.id, r.id, {
-      name: d.name, logo_text: d.logo_text, tagline: d.tagline, hours: null, paused: false,
+      name: d.name, logo_text: d.logo_text, tagline: d.tagline, hours: null, paused: false, demo_seeded: true,
       window_offset: r.window_offset ?? d.window_offset, // Demo Grill closes on the hour, Demo Tacos at half past
       menu: events.normaliseMenu(d.menu),
     });
@@ -64,4 +64,68 @@ function run() {
   return seeded;
 }
 
-module.exports = { run, enabled, DEMO };
+
+function logoFromName(name) {
+  const words = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return words.map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+}
+
+function isSampleName(name) {
+  const n = (name || '').trim();
+  return !n || /^Restaurant \d+$/.test(n) || Object.values(DEMO).some((d) => d.name === n);
+}
+
+function isSampleTagline(tagline) {
+  return (tagline || '').trim() === 'Sample menu - rename me at /r';
+}
+
+function looksLikeDemo(r) {
+  return isSampleName(r && r.name);
+}
+
+/** Sample item ids and original names for a starter slot (empty for non-demo restaurants). */
+function sampleItems(restaurantId) {
+  const d = DEMO[restaurantId];
+  return d ? events.normaliseMenu(d.menu) : [];
+}
+
+/**
+ * Once the owner adds their own item, drop leftover sample items they have not renamed.
+ * Items they already renamed (same id, new name) stay.
+ */
+function menuWithoutLeftoverSamples(restaurant, menu) {
+  if (!(restaurant && (restaurant.demo_seeded || isSampleName(restaurant.name))) || !Array.isArray(menu)) return menu;
+  const samples = sampleItems(restaurant.id);
+  if (!samples.length) return menu;
+  const orig = new Map(samples.map((m) => [m.id, m.name]));
+  if (!menu.some((m) => !orig.has(m.id))) return menu; // still only sample items
+  return menu.filter((m) => !orig.has(m.id) || String(m.name || '').trim() !== orig.get(m.id));
+}
+
+/**
+ * Side effects when the owner (or admin) saves a real name: replace the demo logo
+ * letters, drop the stock "rename me" tagline, and clear the demo flag.
+ */
+function applyNameSideEffects(current, fields) {
+  if (fields.name === undefined || fields.name === current.name) return fields;
+  const demoLogo = (DEMO[current.id] || {}).logo_text;
+  if (!current.logo_text || current.logo_text === demoLogo) fields.logo_text = logoFromName(fields.name);
+  if (fields.tagline === undefined && isSampleTagline(current.tagline)) fields.tagline = '';
+  // Keep the seeded flag while unedited sample items remain, so adding a real
+  // item later can drop those leftovers. Clear it once none are left.
+  const leftovers = leftoverSampleCount(current, current.menu);
+  fields.demo_seeded = leftovers > 0;
+  return fields;
+}
+
+function leftoverSampleCount(restaurant, menu) {
+  const samples = sampleItems(restaurant && restaurant.id);
+  if (!samples.length || !Array.isArray(menu)) return 0;
+  const orig = new Map(samples.map((m) => [m.id, m.name]));
+  return menu.filter((m) => orig.has(m.id) && String(m.name || '').trim() === orig.get(m.id)).length;
+}
+
+module.exports = { run, enabled, DEMO, logoFromName, isSampleName, isSampleTagline, looksLikeDemo, sampleItems, menuWithoutLeftoverSamples, applyNameSideEffects };
+

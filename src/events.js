@@ -18,8 +18,8 @@
  *   paused: true   // optional: "Stop taking orders" from the restaurant dashboard
  *   hourly_cap: 20 // optional: max orders per 1-hour window (default HOURLY_ORDER_CAP)
  *   window_offset: 30 // optional: minutes past the hour its windows close on (restaurant-1 = 0, restaurant-2 = 30)
- *   hours: { opens: "07:00", closes: "14:00" } // optional opening hours (server local
- *          time, 24h). Outside them customers see "Closed" and orders are refused.
+ *   hours: { opens: "07:00", closes: "14:00" } // optional opening hours in config.tz
+ *          (default America/New_York, 24h). Outside them customers see "Closed" and orders are refused.
  *          No hours = open whenever a window is running. closes < opens = past midnight.
  *
  * Restaurants are an open list per weekend (never hardcoded in code).
@@ -102,13 +102,23 @@ function hhmmLabel(hhmm) {
   return `${h % 12 || 12}:${hhmm.slice(3)} ${h < 12 ? 'AM' : 'PM'}`;
 }
 /**
- * Opening hours check (server local time - set TZ on the host, e.g. America/New_York).
+ * Minutes past midnight for `now` in a named time zone (e.g. America/New_York).
+ * Opening hours then don't depend on the host's TZ (Render often has none).
+ */
+function minutesInZone(now, tz = config.tz) {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: 'numeric', hourCycle: 'h23', hour12: false }).formatToParts(now);
+  const n = (type) => Number(parts.find((p) => p.type === type).value);
+  return n('hour') * 60 + n('minute');
+}
+
+/**
+ * Opening hours check in the festival time zone (config.tz, default America/New_York).
  * Returns { set, open, opens, closes, label }. No hours set = always open.
  */
 function hoursState(r, now = new Date()) {
   const h = r && r.hours;
   if (!h) return { set: false, open: true, opens: null, closes: null, label: '' };
-  const m = now.getHours() * 60 + now.getMinutes();
+  const m = minutesInZone(now);
   const o = minutesOf(h.opens);
   const c = minutesOf(h.closes);
   const open = o < c ? m >= o && m < c : m >= o || m < c; // closes < opens = runs past midnight
@@ -253,6 +263,7 @@ function ensureStarterEvent() {
 module.exports = {
   ensureStarterEvent,
   hoursState,
+  minutesInZone,
   HHMM,
   normaliseMenu,
   validateEvent,

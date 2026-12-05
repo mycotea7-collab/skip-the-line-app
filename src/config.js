@@ -95,7 +95,12 @@ const config = {
   orderWindowMinutes: Number(process.env.ORDER_WINDOW_MINUTES) || 60,
   prepMinutes: Number(process.env.PREP_MINUTES) || 30,
   // ASSUMPTION: one driver carries at most this many stops from a batch.
-  maxStopsPerDriver: Number(process.env.MAX_STOPS_PER_DRIVER) || 6,
+  // 10 per driver, 20 per restaurant window (2 team drivers x 10).
+  maxStopsPerDriver: Number(process.env.MAX_STOPS_PER_DRIVER) || 10,
+  // Opening hours ("6:00 AM–11:30 PM") use this zone, not the host clock.
+  // Render's free plan often has no TZ (or UTC); the festival is Eastern unless
+  // FESTIVAL_TZ is set.
+  tz: (process.env.FESTIVAL_TZ && String(process.env.FESTIVAL_TZ).trim()) || 'America/New_York',
 
   // ETA estimate on the customer status page.
   // ASSUMPTION: average driver speed around the grounds (golf cart / truck on

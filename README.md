@@ -170,7 +170,7 @@ restaurant you tapped. Pill tabs **Orders | Sales | Menu & hours** and **Sign ou
 - **Menu & hours:**
   - **Hours** - Opens / Closes. Outside them the front page and menu say **Closed** and
     orders are refused (server-checked). "Any time" = no hours. Hours use the server's
-    local time, so set `TZ` on Render (e.g. `TZ=America/New_York`). Closing earlier than
+    Eastern time (default; set `FESTIVAL_TZ` to change). Closing earlier than
     opening means past midnight.
   - **Order limit** - − 20 + orders / hour (default `HOURLY_ORDER_CAP`). A full hour sends
     new orders to the next hour.
@@ -226,7 +226,7 @@ confirm). The admin orders list also shows each order's delivery code
 | `MAX_TIP` | 100 | custom tip cap ($) |
 | `ZONE_CHECK` / `DELIVERY_ZIPS` | off / placeholders | optional ZIP check for street addresses |
 | `ORDER_WINDOW_MINUTES` / `PREP_MINUTES` | 60 / 30 | batch timing |
-| `MAX_STOPS_PER_DRIVER` | 6 | stops per driver per batch |
+| `MAX_STOPS_PER_DRIVER` | 10 | stops per driver per batch (20 per restaurant window with two team drivers) |
 | `HOURLY_ORDER_CAP` | 20 | default orders per hour per restaurant (each restaurant can change its own) |
 | `OWNER_CUT_PERCENT` | 0 | owner's cut of food sales in the "Owed to each restaurant" view |
 | `DRIVER_SPEED_KMH` / `STOP_MINUTES` | 15 / 3 | ETA assumptions |
@@ -347,7 +347,7 @@ the live app. The festival QR code can point at either the landing page or strai
 - US phone numbers (10 digits) for texts.
 - Maps use free OpenStreetMap tiles and need internet on the phone.
 - Scheduled window times are in the server's local time (Render uses UTC unless you
-  set `TZ`, e.g. `TZ=America/New_York`).
+  opening hours use Eastern time even if `TZ` is unset).
 - Late orders go in the next hour slot. After a restaurant's first window, windows keep
   rolling hourly until it taps "Stop taking orders"; empty hours are skipped (the next
   slot starts the hour the next order arrives).
@@ -357,7 +357,7 @@ the live app. The festival QR code can point at either the landing page or strai
 - Orders placed before a restaurant's first window are pre-orders for its next
   scheduled `window_starts` time (no schedule = "not open yet"). Opening a window by
   hand brings the pre-orders into it.
-- Up to 6 stops per driver per batch. AI is optional everywhere.
+- Up to 10 stops per driver per batch, and 20 orders per restaurant window. AI is optional everywhere.
 - Driver payout per order = $6 of the $10 delivery fee (platform keeps $4, `PLATFORM_DELIVERY_CUT`) + 70% of the tip.
 - The code text is sent even if the customer unticks ETA updates (it's the confirmation).
 - A driver can tap Picked up once the batch is marked ready **or** the pickup time has
@@ -367,7 +367,7 @@ the live app. The festival QR code can point at either the landing page or strai
 - Owner cut is 0% until you set `OWNER_CUT_PERCENT`.
 - Track-by-code looks at orders from the last 3 days.
 - Driver "Today's run" = "Any restaurant" unless the driver picks one.
-- Opening hours are per restaurant, in the server's local time; none set = open whenever
+- Opening hours are per restaurant, in Eastern time (`FESTIVAL_TZ`, default America/New_York); none set = open whenever
   a window is open. Hours block new orders only; orders already in are still cooked and
   delivered.
 - "Hidden" menu items are left off the customer menu (they used to show as "Sold out").
@@ -375,7 +375,9 @@ the live app. The festival QR code can point at either the landing page or strai
 ## Home-page staff buttons and demo data
 
 - At the bottom of the home page, under the customer ordering, there are three buttons: **Restaurant owners** (/r), **Drivers** (/d) and **Admin** (/admin). Every staff page has a "‹ Home" or "‹ Back to customer view" link back to /.
-- **Demo seed (`SEED_DEMO`, on by default).** On startup, a starter slot that still has its default name ("Restaurant 1"/"Restaurant 2") and no menu items becomes **Demo Grill** / **Demo Tacos**, with 4 sample items each, no opening-hours limit and an open order window, so you can test the whole flow at once. A restaurant with any item or a custom name is never touched. On Render's free plan the data resets on every sleep or redeploy, so the demo comes back each time. Set `SEED_DEMO=0` for a real event.
+- **Demo seed (`SEED_DEMO`, on by default).** On startup, a starter slot that still has its default name ("Restaurant 1"/"Restaurant 2") and no menu items becomes **Demo Grill** / **Demo Tacos**, with 4 sample items each, no opening-hours limit and an open order window, so you can test the whole flow at once. A restaurant with any item or a custom name is never touched. On Render's free plan the data resets on every sleep or redeploy, so the demo (and any menu or name you typed) comes back each time unless you add a persistent disk or move to the paid plan. Set `SEED_DEMO=0` for a real event.
+- **Your name on the home page** is set on the restaurant page (Menu & hours, at the top) or in Admin → Restaurants. Saving a real name replaces the demo logo letters. Adding your own menu item removes leftover unedited sample items so they don't mix with yours.
+- **Opening hours** are in Eastern time (`FESTIVAL_TZ`, default America/New_York), even if the server clock is UTC. Still set `TZ=America/New_York` on Render so logs and window labels match.
 - **Admin password.** /admin uses `ADMIN_PASSWORD`. If it isn't set, the password is `change-me` (the sign-in page warns you), and anyone who taps the Admin button could get in. **Set your own `ADMIN_PASSWORD` in Render → Environment.**
 
 ## Staggered order windows (:00 / :30)
@@ -395,7 +397,7 @@ Every window still ends with 30 minutes of cooking and then one driver pickup (7
 With four drivers you can run two teams of two: two drivers handle one restaurant's deliveries, two handle the other's.
 
 - **Assign teams:** Admin -> Drivers -> the **Team** column (or the Team box when adding a driver). New drivers are placed automatically on the restaurant with the fewest drivers, so adding four in a row gives 2 + 2. Choose "Any restaurant" for a driver who should help wherever needed.
-- **Smart split:** when a restaurant's window closes, its orders are divided evenly among its on-shift team drivers by area (each driver gets one cluster of campsites), then each driver's stops are ordered nearest-first with a 2-opt tidy-up (`src/teamSplit.js`, `src/routing.js`). No paid AI is used. The team ignores the per-driver stop cap.
+- **Smart split:** when a restaurant's window closes, its orders are divided evenly among its on-shift team drivers by area (each driver gets one cluster of campsites), then each driver's stops are ordered nearest-first with a 2-opt tidy-up (`src/teamSplit.js`, `src/routing.js`). No paid AI is used. Each team driver is capped at 10 stops, so a full window of 20 splits 10 and 10.
 - **Drivers** see only their own stops, in order, with Get directions links. **Admin** sees everyone's split under Drivers -> "Smart split" and can press **Re-split** while a batch is cooking/ready.
 - Going on/off shift or changing a driver's team re-deals orders the driver has not accepted yet. A restaurant with no team driver on shift falls back to drivers with no team.
 - Pay is unchanged: $6 of each $10 delivery fee to the driver, $4 to the platform.
