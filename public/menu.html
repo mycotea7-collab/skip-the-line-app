@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Menu | Skip the Line</title>
   <meta name="description" content="Restaurant menu on Skip the Line, festival food delivered to your campsite." />
-  <link rel="stylesheet" href="/css/shop.css?v=t163" />
+  <link rel="stylesheet" href="/css/shop.css?v=t164" />
 </head>
 <body class="shop">
   <header class="bar"><div class="wrap"><a class="back" href="/" aria-label="Back to restaurants">‹</a><a class="brand-name" href="/">Skip the Line</a><span class="fee" id="fee-pill">$10 delivery</span></div></header>
@@ -52,7 +52,7 @@
     </div>
   </div>
 
-  <script src="/js/common.js?v=t163"></script>
+  <script src="/js/common.js?v=t164"></script>
   <script>
     const rid = param('r') || '';
     const $ = (id) => document.getElementById(id);
@@ -63,17 +63,18 @@
     const qtyIn = (id) => cart.lines.filter((l) => l.id === id).reduce((n, l) => n + l.qty, 0);
 
     function render() {
-      restaurant.menu = restaurant.menu.filter((m) => m.available !== false); // "Hidden" items stay off the menu
+      // Sold-out items (available === false) stay on the menu, greyed out with a "Sold out" pill, and can't be added.
       const cats = [];
       restaurant.menu.forEach((m) => { if (!cats.includes(catOf(m))) cats.push(catOf(m)); });
       const open = restaurant.open;
       const row = (m) => {
+        const sold = m.available === false;
         const q = qtyIn(m.id);
-        const btn = open ? `<button class="add ${q ? 'qty' : ''}" type="button" tabindex="-1" aria-label="${q ? q + ' in cart. ' : ''}Add ${esc(m.name)}">${q ? q : '+'}</button>` : '';
+        const btn = sold ? '<span class="sold-pill">Sold out</span>' : open ? `<button class="add ${q ? 'qty' : ''}" type="button" tabindex="-1" aria-label="${q ? q + ' in cart. ' : ''}Add ${esc(m.name)}">${q ? q : '+'}</button>` : '';
         const side = m.image
           ? `<div class="side"><img class="thumb" src="${esc(m.image)}" alt="" loading="lazy" />${btn}</div>`
           : `<div class="side">${btn}</div>`;
-        return `<div class="item ${m.image ? 'has-img' : ''} ${open ? '' : 'off'}" data-item="${esc(m.id)}" ${open ? 'role="button" tabindex="0"' : ''}>
+        return `<div class="item ${m.image ? 'has-img' : ''} ${open ? '' : 'off'} ${sold ? 'soldout' : ''}" ${sold ? 'aria-label="' + esc(m.name) + ', sold out"' : `data-item="${esc(m.id)}"`} ${open && !sold ? 'role="button" tabindex="0"' : ''}>
           <div class="txt"><div class="nm">${esc(m.name)}</div>${m.description ? `<p class="desc">${esc(m.description)}</p>` : ''}<div class="pr">${money(Math.round(m.price * 100))}</div></div>${side}</div>`;
       };
       $('menu').innerHTML = cats.map((c) => `<h2 class="cat ${cats.length > 1 ? '' : 'single'}" id="${slugOf(c)}">${esc(c)}</h2>`
@@ -124,7 +125,7 @@
     // ---- bottom sheet ----
     function openSheet(id) {
       const m = restaurant.menu.find((x) => x.id === id);
-      if (!m || !restaurant.open) return;
+      if (!m || m.available === false || !restaurant.open) return;
       sheetItem = m; sheetQty = 1;
       $('s-name').textContent = m.name;
       $('s-desc').textContent = m.description || '';
@@ -174,7 +175,7 @@
       const w = r.open ? r.window : null;
       const bits = [];
       if (!r.listed) bits.push('<b>Menu coming soon</b>');
-      else if (r.paused) bits.push('<b>Sold out for now</b>');
+      else if (r.paused) bits.push('<b>Not taking orders right now</b>');
       else if (r.closed_hours) bits.push(`<b>Closed</b> · opens ${esc(r.hours.label.split('-')[0])}`);
       else if (!r.open) bits.push('<b>Not taking orders yet</b>');
       else {
@@ -192,6 +193,9 @@
         $('window').innerHTML = `Open ${esc(r.hours.label)}`;
       }
       cart = Cart.load(rid, r.eventId);
+      // An item that sold out since it was added can't stay in the cart.
+      const soldIds = new Set(r.menu.filter((m) => m.available === false).map((m) => m.id));
+      if (cart.lines.some((l) => soldIds.has(l.id))) { cart.lines = cart.lines.filter((l) => !soldIds.has(l.id)); Cart.save(cart); }
       render();
     }).catch((e) => {
       $('name').textContent = 'Restaurant not available';

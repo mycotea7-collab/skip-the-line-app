@@ -15,7 +15,7 @@ const events = require('./events');
 
 const DEMO = {
   'restaurant-1': {
-    defaultName: 'Restaurant 1', window_offset: 0, name: 'Demo Grill', logo_text: 'DG', tagline: 'Sample menu - rename me at /r',
+    defaultName: 'Restaurant 1', window_offset: 0, name: 'Demo Grill', logo_text: 'DG', tagline: 'Sample menu - rename me at /r', cuisine: 'American · Burgers',
     menu: [
       { name: 'Smash Burger', price: 12, category: 'Mains' },
       { name: 'Chicken Sandwich', price: 11, category: 'Mains' },
@@ -24,7 +24,7 @@ const DEMO = {
     ],
   },
   'restaurant-2': {
-    defaultName: 'Restaurant 2', window_offset: 30, name: 'Demo Tacos', logo_text: 'DT', tagline: 'Sample menu - rename me at /r',
+    defaultName: 'Restaurant 2', window_offset: 30, name: 'Demo Tacos', logo_text: 'DT', tagline: 'Sample menu - rename me at /r', cuisine: 'Mexican · Tacos',
     menu: [
       { name: 'Taco Trio', price: 11, category: 'Mains' },
       { name: 'Burrito', price: 12, category: 'Mains' },
@@ -48,7 +48,7 @@ function run() {
     const name = (r.name || '').trim();
     if ((r.menu || []).length || (name && name !== d.defaultName)) continue; // real data: never overwrite
     events.updateRestaurant(ev.id, r.id, {
-      name: d.name, logo_text: d.logo_text, tagline: d.tagline, hours: null, paused: false, demo_seeded: true,
+      name: d.name, logo_text: d.logo_text, tagline: d.tagline, cuisine: d.cuisine || '', hours: null, paused: false, demo_seeded: true,
       window_offset: r.window_offset ?? d.window_offset, // Demo Grill closes on the hour, Demo Tacos at half past
       menu: events.normaliseMenu(d.menu),
     });
@@ -79,6 +79,11 @@ function isSampleName(name) {
 
 function isSampleTagline(tagline) {
   return (tagline || '').trim() === 'Sample menu - rename me at /r';
+}
+
+function isSampleCuisine(cuisine) {
+  const c = (cuisine || '').trim();
+  return Boolean(c) && Object.values(DEMO).some((d) => d.cuisine === c);
 }
 
 function looksLikeDemo(r) {
@@ -117,6 +122,7 @@ function applyNameSideEffects(current, fields) {
   // The portal form used to send the stock tagline back along with the new name: never keep it for a real name.
   const realName = !isSampleName(fields.name);
   if ((fields.tagline === undefined && isSampleTagline(current.tagline)) || (realName && isSampleTagline(fields.tagline))) fields.tagline = '';
+  if (realName && fields.cuisine === undefined && isSampleCuisine(current.cuisine)) fields.cuisine = '';
   // Keep the seeded flag while unedited sample items remain, so adding a real
   // item later can drop those leftovers. Clear it once none are left.
   const leftovers = leftoverSampleCount(current, current.menu);
@@ -131,5 +137,5 @@ function leftoverSampleCount(restaurant, menu) {
   return menu.filter((m) => orig.has(m.id) && String(m.name || '').trim() === orig.get(m.id)).length;
 }
 
-module.exports = { run, enabled, DEMO, logoFromName, isSampleName, isSampleTagline, looksLikeDemo, sampleItems, menuWithoutLeftoverSamples, applyNameSideEffects };
+module.exports = { run, enabled, DEMO, logoFromName, isSampleName, isSampleTagline, isSampleCuisine, looksLikeDemo, sampleItems, menuWithoutLeftoverSamples, applyNameSideEffects };
 

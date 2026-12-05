@@ -20,7 +20,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Restaurant setup | Skip the Line</title>
-  <link rel="stylesheet" href="/css/style.css?v=t163" />
+  <link rel="stylesheet" href="/css/style.css?v=t164" />
 </head>
 <body>
   <header class="brand"></header>
@@ -63,7 +63,7 @@
     </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t163"></script>
+  <script src="/js/common.js?v=t164"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token') || '';
@@ -76,7 +76,7 @@
           <input data-i="${i}" data-f="name" value="${esc(m.name)}" placeholder="Item name" aria-label="Item name" />
           <input data-i="${i}" data-f="price" inputmode="decimal" value="${esc(m.price)}" placeholder="Price" aria-label="Price" />
           <input data-i="${i}" data-f="category" value="${esc(m.category || 'Menu')}" placeholder="Category" aria-label="Category" />
-          <label class="sold"><input type="checkbox" data-i="${i}" data-f="soldout" ${m.available === false ? 'checked' : ''}> Hidden</label>
+          <label class="sold"><input type="checkbox" data-i="${i}" data-f="soldout" ${m.available === false ? 'checked' : ''}> Sold out</label>
           <button type="button" class="x" data-del="${i}" aria-label="Delete">✕</button>
           <input class="desc" data-i="${i}" data-f="description" value="${esc(m.description || '')}" placeholder="Description (optional)" maxlength="200" aria-label="Description" />
           <div class="photo-actions">

@@ -9,7 +9,7 @@
  *   POST /api/restaurant/:rid/orders/:oid/cancel cancel one order (before pickup)
  *   PUT  /api/restaurant/:rid/menu               { menu }   add / edit items + prices, sold-out per item
  *   POST /api/restaurant/:rid/sales              { paused } "Stop taking orders" (cap off sales) / resume
- *   PUT  /api/restaurant/:rid/profile            { name, tagline, hourly_cap, hours }  (window times: organizer only)  rename / orders-per-hour limit / opening hours
+ *   PUT  /api/restaurant/:rid/profile            { name, tagline, cuisine, hourly_cap, hours }  (window times: organizer only)  rename / orders-per-hour limit / opening hours
  *   GET  /api/restaurant/:rid/sales              items sold + dollars per day (to settle up with the owner)
  */
 const express = require('express');
@@ -95,7 +95,7 @@ router.get('/:rid/dashboard', (req, res) => {
     .get(s.eventId, s.rid);
   res.json({
     event_id: s.eventId,
-    restaurant: { id: s.r.id, name: s.r.name, tagline: s.r.tagline || '', hourly_cap: batches.hourlyCap(s.r), window_offset: batches.windowOffset(s.r), hours: s.r.hours || null, hours_open: events.hoursState(s.r).open, logo_text: s.r.logo_text || '', listed: events.isListed(s.r), paused: Boolean(s.r.paused), menu: s.r.menu, image: s.r.image || '', demo: demoSeed.looksLikeDemo(s.r) },
+    restaurant: { id: s.r.id, name: s.r.name, tagline: s.r.tagline || '', cuisine: s.r.cuisine || '', hourly_cap: batches.hourlyCap(s.r), window_offset: batches.windowOffset(s.r), hours: s.r.hours || null, hours_open: events.hoursState(s.r).open, logo_text: s.r.logo_text || '', listed: events.isListed(s.r), paused: Boolean(s.r.paused), menu: s.r.menu, image: s.r.image || '', demo: demoSeed.looksLikeDemo(s.r) },
     window_minutes: batches.windowMinutes(s.r),
     prep_minutes: batches.prepMinutes(s.r),
     tip_restaurant_percent: settings.live().tip_restaurant_percent,
@@ -247,6 +247,7 @@ router.put('/:rid/profile', (req, res) => {
     else return res.status(400).json({ error: 'Pick an opening and a closing time (they must be different).' });
   }
   if (req.body && req.body.tagline !== undefined) fields.tagline = String(req.body.tagline || '').trim().slice(0, 100);
+  if (req.body && req.body.cuisine !== undefined) fields.cuisine = String(req.body.cuisine || '').replace(/[<>]/g, '').trim().slice(0, 40);
   if (req.body && req.body.image !== undefined) {
     try { fields.image = validateLogo(req.body.image); }
     catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
@@ -254,11 +255,11 @@ router.put('/:rid/profile', (req, res) => {
   if (!Object.keys(fields).length) return res.status(400).json({ error: 'Type your restaurant name.' });
   demoSeed.applyNameSideEffects(s.r, fields);
   const saved = events.updateRestaurant(s.eventId, s.rid, fields);
-  res.json({ name: saved.name, tagline: saved.tagline || '', logo_text: saved.logo_text || '', image: saved.image || '', hourly_cap: batches.hourlyCap(saved), window_offset: batches.windowOffset(saved), hours: saved.hours || null, listed: events.isListed(saved), demo: demoSeed.looksLikeDemo(saved) });
+  res.json({ name: saved.name, tagline: saved.tagline || '', cuisine: saved.cuisine || '', logo_text: saved.logo_text || '', image: saved.image || '', hourly_cap: batches.hourlyCap(saved), window_offset: batches.windowOffset(saved), hours: saved.hours || null, listed: events.isListed(saved), demo: demoSeed.looksLikeDemo(saved) });
 });
 
 /**
- * Cap off sales: { paused: true } = "Stop taking orders" - customers see "Sold out for now"
+ * Cap off sales: { paused: true } = "Stop taking orders" - customers see "Not taking orders right now"
  * and new orders are refused, even inside an open window. { paused: false } resumes.
  * Orders already placed are not affected.
  */

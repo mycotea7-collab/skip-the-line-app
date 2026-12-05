@@ -24,7 +24,7 @@
   <title>Vendor portal | Skip the Line</title>
   <meta name="description" content="Restaurant staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t163" />
+  <link rel="stylesheet" href="/css/style.css?v=t164" />
 </head>
 <body class="portal">
   <main>
@@ -69,7 +69,7 @@
         <section class="card set">
           <div class="su-head">
             <label class="logo-pick" title="Change logo"><div class="logo-dot" id="logo-dot">?</div><input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp" hidden /></label>
-            <div class="grow"><input name="name" id="p-name" placeholder="Restaurant name" autocomplete="off" /><input name="tagline" id="p-tagline" placeholder="Tagline (optional)" autocomplete="off" /></div>
+            <div class="grow"><input name="name" id="p-name" placeholder="Restaurant name" autocomplete="off" /><input name="cuisine" id="p-cuisine" placeholder="Cuisine, e.g. Pizza (shown on your card)" maxlength="40" autocomplete="off" /><input name="tagline" id="p-tagline" placeholder="Tagline (optional)" autocomplete="off" /></div>
             <button type="button" class="small secondary" id="logo-remove" hidden title="Remove logo">✕ Logo</button>
           </div>
           <div class="row3">
@@ -83,7 +83,7 @@
           <p id="profile-msg" class="muted" hidden></p>
         </section>
         <section class="card set">
-          <div class="mhead"><span>Item</span><span>Price</span><span>On</span><span></span></div>
+          <div class="mhead"><span>Item</span><span>Price</span><span>Stock</span><span></span></div>
           <button type="button" class="fill-photos" id="fill-photos">Fill missing photos</button>
           <p class="stock-msg" id="fill-msg" hidden></p>
           <div id="menu"></div>
@@ -103,7 +103,7 @@
     </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t163"></script>
+  <script src="/js/common.js?v=t164"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token');
@@ -157,7 +157,8 @@
     // ---------- ORDERS (one hour at a time) ----------
     let selSlot = null, view = param('tab') === 'totals' ? 'totals' : 'orders';
     const pickSlot = () => data.slots.find((x) => x.id === selSlot)
-      || data.slots.find((x) => x.status === 'open') || data.slots.find((x) => ['cooking', 'ready'].includes(x.status)) || data.slots[0];
+      || data.slots.find((x) => x.status === 'open') || data.slots.find((x) => ['cooking', 'ready'].includes(x.status))
+      || [...data.slots].reverse().find((x) => x.status === 'upcoming') || data.slots[0];
     const withWindow = (o, slot) => {
       const s = slot || pickSlot() || {};
       const r = (data && data.restaurant) || {};
@@ -243,25 +244,30 @@
       renderTop();
     }
 
+    // "Pause ordering" switch: shown on Orders and Prep. On = paused; customers see "Not taking orders right now".
+    function pauseRow(r) {
+      return `<div class="pause-row ${r.paused ? 'is-paused' : ''}">
+          <div><b>Pause ordering</b><small>${r.paused ? 'Paused. Customers see "Not taking orders right now".' : 'Turn on to stop new orders. Orders already placed are not affected.'}</small></div>
+          <button type="button" class="tog ${r.paused ? 'on' : ''}" data-pause role="switch" aria-checked="${r.paused ? 'true' : 'false'}" aria-label="Pause ordering"></button>
+        </div>`;
+    }
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pause]');
+      if (!b || !data) return;
+      const stop = !data.restaurant.paused;
+      act(() => rapi(`${base()}/sales`, { method: 'POST', body: { paused: stop } }));
+    });
     function renderTop() {
       const r = data.restaurant;
       const x = pickSlot();
       const cancellable = x ? x.orders.filter((o) => ['placed', 'accepted', 'preparing'].includes(o.status)) : [];
       const open = data.slots.find((s) => s.status === 'open');
-      $('top').innerHTML = `${r.paused ? '<p class="error">Orders stopped (customers see "Sold out")</p>' : ''}
-        ${!r.hours_open ? '<p class="error">Outside your hours (customers see "Closed")</p>' : ''}
-        <div class="actions">
-          ${open ? '' : `<button id="open-win" ${r.listed ? '' : 'disabled'}>Open ${data.window_minutes}-min window</button>`}
-          <button class="secondary" id="pause">${r.paused ? '▶ Resume orders' : '⏸ Stop orders'}</button>
-        </div>
+      $('top').innerHTML = `${!r.hours_open ? '<p class="error">Outside your hours (customers see "Closed")</p>' : ''}
+        ${pauseRow(r)}
+        ${open ? '' : `<div class="actions"><button id="open-win" ${r.listed ? '' : 'disabled'}>Open ${data.window_minutes}-min window</button></div>`}
         ${cancellable.length ? `<div class="row"><select id="cancel-pick">${cancellable.map((o) => `<option value="${o.id}">#${o.id} ${esc(o.customer_name)}</option>`).join('')}</select><button class="secondary" id="cancel-btn">Cancel order</button></div>` : ''}`;
       const ow = $('open-win');
       if (ow) ow.onclick = () => act(() => rapi(`${base()}/window/open`, { method: 'POST' }));
-      $('pause').onclick = () => {
-        const stop = !r.paused;
-        if (stop && !confirm('Stop taking orders? Customers will see "Sold out for now".')) return;
-        act(() => rapi(`${base()}/sales`, { method: 'POST', body: { paused: stop } }));
-      };
       if ($('cancel-btn')) $('cancel-btn').onclick = () => confirm('Cancel this order?') && act(() => rapi(`${base()}/orders/${$('cancel-pick').value}/cancel`, { method: 'POST' }));
     }
     $('k-orders').onclick = (e) => {
@@ -291,16 +297,25 @@
         const merged = {};
         (row.notes || []).forEach((n) => { merged[n.note] = (merged[n.note] || 0) + n.qty; });
         const notes = Object.entries(merged).map(([t, q]) => `<div class="req">${q}× ${esc(t)}</div>`).join('');
-        return `<div class="prep-row"><div><b>${esc(row.name)}</b>${notes}</div><b class="prep-qty">${row.qty}</b></div>`;
+        return `<div class="prep-row"><div><b class="prep-name">${esc(row.name)}</b>${notes}</div><b class="prep-qty">×${row.qty}</b></div>`;
       }).join('') || '<p class="foot">Nothing to make yet</p>';
       const tickets = live.map((o) => `<div class="ticket-card">
           <div class="ptitle">#${o.id} · ${esc(o.customer_name)}${o.campsite ? ' · ' + esc(o.campsite) : ''}</div>
           <ul class="ticket-items">${o.items.map((i) => `<li>${itemLine(i)}</li>`).join('')}</ul>
           ${o.notes ? `<div class="req">${esc(o.notes)}</div>` : ''}
         </div>`).join('');
-      $('k-prep').innerHTML = `<div class="kline">${range(x)} · ${live.length}/${data.restaurant.hourly_cap} ${stateChip(x)}</div>
+      const chips = data.slots.length > 1 ? `<div class="chips">${data.slots.slice(0, 8).map((s) => `<button type="button" class="chip small ${s.id === x.id ? 'on' : ''}" data-prepslot="${s.id}">${clock(s.opens_at)} · ${s.order_count}</button>`).join('')}</div>` : '';
+      const totalQty = (x.prep_list || []).reduce((n, row) => n + row.qty, 0);
+      $('k-prep').innerHTML = `${pauseRow(data.restaurant)}
+        <div class="smallcaps">Prep list · ${x.status === 'upcoming' ? 'next window' : 'this window'}</div>
+        <div class="kline">${range(x)} · ${live.length}/${data.restaurant.hourly_cap} ${stateChip(x)}</div>
+        ${chips}<div class="prep-total">${totalQty} item${totalQty === 1 ? '' : 's'} across ${live.length} order${live.length === 1 ? '' : 's'}</div>
         ${totals}${tickets ? `<div class="smallcaps">Tickets</div>${tickets}` : ''}`;
     }
+    $('k-prep').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-prepslot]');
+      if (b) { selSlot = Number(b.dataset.prepslot); renderAll(); }
+    });
     const isPicked = (o) => Boolean(o.picked_up_at) || ['out_for_delivery', 'delivered'].includes(o.status);
     function renderPickup() {
       const x = pickSlot();
@@ -384,7 +399,7 @@
           ${m.image ? `<img class="photo-preview" src="${esc(m.image)}" alt="">` : `<div class="photo-empty">No photo</div>`}
           <input data-name="${i}" value="${esc(m.name)}" aria-label="Item name" />
           <input data-price="${i}" value="${esc(Number(m.price).toFixed(2))}" inputmode="decimal" aria-label="Price" />
-          <button type="button" class="tog ${m.available === false ? '' : 'on'}" data-toggle="${i}" aria-label="${m.available === false ? 'Hidden' : 'Showing'}" title="${m.available === false ? 'Hidden' : 'Showing'}"></button>
+          <button type="button" class="stockbtn ${m.available === false ? 'out' : ''}" data-toggle="${i}" aria-pressed="${m.available === false ? 'true' : 'false'}" aria-label="${esc(m.name)}: ${m.available === false ? 'sold out, tap to put back' : 'in stock, tap to mark sold out'}">${m.available === false ? 'Sold out' : 'In stock'}</button>
           <button type="button" class="x" data-del="${i}" aria-label="Delete">✕</button>
           <input class="desc" data-desc="${i}" value="${esc(m.description || '')}" placeholder="Description (optional)" maxlength="200" aria-label="Description" />
           ${photoActions(m, i, 'data-photo', 'data-photo-clear', 'data-find')}</div>`;
@@ -420,7 +435,7 @@
         });
         return;
       }
-      if (b.dataset.toggle) { const m = menu[Number(b.dataset.toggle)]; m.available = m.available === false; saveMenu(m.available ? `${m.name} showing` : `${m.name} hidden`); }
+      if (b.dataset.toggle) { const m = menu[Number(b.dataset.toggle)]; m.available = m.available === false; saveMenu(m.available ? `${m.name} back in stock` : `${m.name} marked sold out`); }
       if (b.dataset.del && confirm(`Delete ${menu[Number(b.dataset.del)].name}?`)) { const [gone] = menu.splice(Number(b.dataset.del), 1); saveMenu(`Deleted ${gone.name}`); }
     });
     async function saveMenu(msg) {
@@ -468,12 +483,12 @@
     // Name + tagline save as soon as you leave the box (no Save button).
     async function saveProfile() {
       try {
-        await rapi(`${base()}/profile`, { method: 'PUT', body: { name: $('p-name').value, tagline: $('p-tagline').value } });
+        await rapi(`${base()}/profile`, { method: 'PUT', body: { name: $('p-name').value, tagline: $('p-tagline').value, cuisine: $('p-cuisine').value } });
         say('profile-msg', ok('Saved'));
         load();
       } catch (x) { say('profile-msg', bad(x.message)); }
     }
-    $('p-name').onchange = saveProfile; $('p-tagline').onchange = saveProfile;
+    $('p-name').onchange = saveProfile; $('p-tagline').onchange = saveProfile; $('p-cuisine').onchange = saveProfile;
 
     // ---------- load + tabs ----------
     async function load() {
@@ -485,9 +500,9 @@
         document.title = `${r.name || 'Vendor portal'} | Skip the Line`;
         if (token) localStorage.setItem('restaurantLogin', JSON.stringify({ name: r.name, redirect: location.pathname + location.search }));
         const busy = document.activeElement && $('pane-menu').contains(document.activeElement) && ['INPUT', 'SELECT'].includes(document.activeElement.tagName);
-        if (!busy) { menu = r.menu.map((m) => ({ ...m })); renderMenu(); $('p-name').value = r.name || ''; $('p-tagline').value = r.tagline || ''; $('cap').value = r.hourly_cap; renderHours(r.hours); }
+        if (!busy) { menu = r.menu.map((m) => ({ ...m })); renderMenu(); $('p-name').value = r.name || ''; $('p-tagline').value = r.tagline || ''; $('p-cuisine').value = r.cuisine || ''; $('cap').value = r.hourly_cap; renderHours(r.hours); }
         showLogo(r.image, r.name || r.logo_text || '?');
-        say('live-note', !r.listed ? bad('Add at least one menu item so customers can order') : r.paused ? bad('Orders stopped - resume on Orders') : '');
+        say('live-note', !r.listed ? bad('Add at least one menu item so customers can order') : r.paused ? bad('Ordering is paused - turn it back on in Prep or Orders') : '');
         renderAll();
         if (!$('pane-menu').hidden) loadSales();
         showSetupIfNeeded(r);

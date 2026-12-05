@@ -79,7 +79,10 @@ function publicRestaurant(eventId, r) {
     item_count: (r.menu || []).filter((m) => m.available !== false).length,
     logo_text: r.logo_text || '',
     tagline: (r.tagline && !(demoSeed.isSampleTagline(r.tagline) && !demoSeed.isSampleName(r.name))) ? r.tagline : '',
+    cuisine: (r.cuisine && !(demoSeed.isSampleCuisine(r.cuisine) && !demoSeed.isSampleName(r.name))) ? r.cuisine : '',
     image: r.image || '',
+    all_sold_out: (r.menu || []).length > 0 && (r.menu || []).every((m) => m.available === false),
+    sold_out_count: (r.menu || []).filter((m) => m.available === false).length,
     open: Boolean(w), // can order now (false when paused / not started yet)
     paused: Boolean(r.paused),
     fulfillment: events.fulfillmentOf(r),
@@ -156,7 +159,7 @@ router.post('/orders', async (req, res, next) => {
     if (!ev || !restaurant || !events.isListed(restaurant)) {
       return res.status(400).json({ error: 'That restaurant is not taking orders right now.' });
     }
-    if (restaurant.paused) return res.status(409).json({ error: `${restaurant.name} has stopped taking orders for now (sold out).` });
+    if (restaurant.paused) return res.status(409).json({ error: `${restaurant.name}: Not taking orders right now.` });
     const hours = events.hoursState(restaurant);
     if (!hours.open) return res.status(409).json({ error: `${restaurant.name} is closed right now. Hours: ${hours.label}.` });
     // Missed the window? The order is not refused - it joins the next hour slot.

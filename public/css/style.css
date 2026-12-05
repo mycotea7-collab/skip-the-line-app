@@ -746,7 +746,6 @@ main > p.muted,
 #menu .item.soldout { opacity: .7; }
 
 /* t114u: kitchen prep / pickup rows */
-  background: rgba(0, 0, 0, 0.75); color: var(--gold); border: 2px solid var(--gold); box-shadow: none; }
 .prep-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid #e6e6e6; text-align: left; }
 .prep-qty { font-size: 1.6rem; line-height: 1; }
 .ticket-card { border: 1px solid #ddd; border-radius: 12px; padding: 10px 12px; margin: 8px 0; text-align: left; }
@@ -1819,3 +1818,19 @@ button.print-rcpt, .print-rcpt { font-weight: 800; }
 .counter-box .pickup-items { margin: 8px 0; padding-left: 1.2em; font-size: 1.05rem; font-weight: 700; }
 .counter-pay { margin: 8px 0 4px; font-size: 1.35rem; font-weight: 800; text-align: center; color: var(--gold); }
 .in-person-box { background: #161616; }
+
+/* t164: pause-ordering switch, sold-out stock button, prep list "x8" rows */
+.pause-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; margin: 8px 0; border: 1px solid rgba(128,128,128,.45); border-radius: 12px; text-align: left; }
+.pause-row b { display: block; font-size: 1rem; }
+.pause-row small { display: block; opacity: .75; font-size: .82rem; line-height: 1.25; margin-top: 2px; }
+.pause-row .tog { flex: none; }
+.pause-row.is-paused { border-color: #c0392b; background: rgba(192,57,43,.1); }
+.pause-row.is-paused b { color: #c0392b; }
+.mrow { grid-template-columns: 96px 1fr 70px 76px 36px; }
+.mhead { grid-template-columns: 1fr 70px 76px 36px; }
+@media (max-width: 420px) { .mrow { grid-template-columns: 76px 1fr 58px 68px 30px; } .mrow .photo-preview, .mrow .photo-empty { width: 76px; height: 76px; } .mrow .stockbtn { font-size: .7rem; padding: 4px 2px; } }
+.mrow .stockbtn { min-height: 40px; padding: 4px 6px; border-radius: 999px; font-size: .78rem; font-weight: 700; background: #e3f4e8; color: #1b7f3b; border: 1px solid #b7dfc2; }
+.mrow .stockbtn.out { background: #fde7e4; color: #b3261e; border-color: #f3b8b2; }
+.prep-name { font-size: 1.1rem; }
+.prep-qty { font-size: 1.5rem; white-space: nowrap; }
+.prep-total { color: #555; font-size: .88rem; margin: 2px 0 4px; }
