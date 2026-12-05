@@ -19,6 +19,7 @@ const events = require('../events');
 const batches = require('../batches');
 const orders = require('../orders');
 const demoSeed = require('../demoSeed');
+const { validateLogo } = require('../logo');
 
 const router = express.Router();
 
@@ -81,7 +82,7 @@ router.get('/:rid/dashboard', (req, res) => {
     .get(s.eventId, s.rid);
   res.json({
     event_id: s.eventId,
-    restaurant: { id: s.r.id, name: s.r.name, tagline: s.r.tagline || '', hourly_cap: batches.hourlyCap(s.r), window_offset: batches.windowOffset(s.r), hours: s.r.hours || null, hours_open: events.hoursState(s.r).open, logo_text: s.r.logo_text || '', listed: events.isListed(s.r), paused: Boolean(s.r.paused), menu: s.r.menu, demo: demoSeed.looksLikeDemo(s.r) },
+    restaurant: { id: s.r.id, name: s.r.name, tagline: s.r.tagline || '', hourly_cap: batches.hourlyCap(s.r), window_offset: batches.windowOffset(s.r), hours: s.r.hours || null, hours_open: events.hoursState(s.r).open, logo_text: s.r.logo_text || '', listed: events.isListed(s.r), paused: Boolean(s.r.paused), menu: s.r.menu, image: s.r.image || '', demo: demoSeed.looksLikeDemo(s.r) },
     window_minutes: config.orderWindowMinutes,
     prep_minutes: config.prepMinutes,
     tip_restaurant_percent: 100 - config.tipDriverPercent,
@@ -207,11 +208,15 @@ router.put('/:rid/profile', (req, res) => {
     else if (h && events.HHMM.test(h.opens || '') && events.HHMM.test(h.closes || '') && h.opens !== h.closes) fields.hours = { opens: h.opens, closes: h.closes };
     else return res.status(400).json({ error: 'Pick an opening and a closing time (they must be different).' });
   }
-  if (!Object.keys(fields).length && (!req.body || req.body.tagline === undefined)) return res.status(400).json({ error: 'Type your restaurant name.' });
-  if (req.body.tagline !== undefined) fields.tagline = String(req.body.tagline || '').trim().slice(0, 100);
+  if (req.body && req.body.tagline !== undefined) fields.tagline = String(req.body.tagline || '').trim().slice(0, 100);
+  if (req.body && req.body.image !== undefined) {
+    try { fields.image = validateLogo(req.body.image); }
+    catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+  }
+  if (!Object.keys(fields).length) return res.status(400).json({ error: 'Type your restaurant name.' });
   demoSeed.applyNameSideEffects(s.r, fields);
   const saved = events.updateRestaurant(s.eventId, s.rid, fields);
-  res.json({ name: saved.name, tagline: saved.tagline || '', logo_text: saved.logo_text || '', hourly_cap: batches.hourlyCap(saved), window_offset: batches.windowOffset(saved), hours: saved.hours || null, listed: events.isListed(saved), demo: demoSeed.looksLikeDemo(saved) });
+  res.json({ name: saved.name, tagline: saved.tagline || '', logo_text: saved.logo_text || '', image: saved.image || '', hourly_cap: batches.hourlyCap(saved), window_offset: batches.windowOffset(saved), hours: saved.hours || null, listed: events.isListed(saved), demo: demoSeed.looksLikeDemo(saved) });
 });
 
 /**

@@ -46,7 +46,10 @@
       return api('/api/restaurants').then((data) => {
         if (data.event && data.event.name) document.getElementById('subtitle').textContent = `${data.event.name}${data.event.dates ? ' · ' + data.event.dates : ''}`;
         const html = data.restaurants.map((r) => {
-          const inner = `<div class="logo-dot">${esc(initials(r))}</div>
+          const dot = r.image
+            ? `<div class="logo-dot"><img src="${esc(r.image)}" alt="" /></div>`
+            : `<div class="logo-dot">${esc(initials(r))}</div>`;
+          const inner = `${dot}
             <div class="info"><div class="name">${esc(r.name)}</div>${r.tagline ? `<div class="sub">${esc(r.tagline)}</div>` : ''}${status(r)}</div>`;
           // Every card is a link, even before the restaurant adds its menu (that page says "Menu coming soon").
           return `<a class="store ${r.listed ? '' : 'soon'}" href="/menu.html?r=${encodeURIComponent(r.id)}">${inner}<span class="chev">›</span></a>`;

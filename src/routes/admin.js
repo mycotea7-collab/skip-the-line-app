@@ -35,6 +35,7 @@ const batches = require('../batches');
 const orders = require('../orders');
 const dispatch = require('../dispatch');
 const notifications = require('../notifications');
+const { validateLogo } = require('../logo');
 
 const router = express.Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -100,7 +101,7 @@ router.get('/events/:id/slots', (req, res) => {
     const { token, code } = tokens.getOrCreateRow(ev.id, r.id);
     const open = batches.getOpenBatch(ev.id, r.id);
     return {
-      id: r.id, name: r.name, listed: events.isListed(r), items: r.menu.length,
+      id: r.id, name: r.name, listed: events.isListed(r), items: r.menu.length, image: r.image || '',
       has_pin: Number.isFinite(r.lat), window_open: Boolean(open), window_offset: batches.windowOffset(r), code, login_url: restaurantLoginUrl(token), setup_url: setupUrl(token),
       dashboard_url: `${config.baseUrl}/restaurant.html?r=${encodeURIComponent(r.id)}&token=${encodeURIComponent(token)}`,
     };
@@ -139,10 +140,14 @@ router.put('/events/:id/slots/:rid', (req, res) => {
   }
   if (req.body && req.body.tagline !== undefined) fields.tagline = String(req.body.tagline || '').trim().slice(0, 100);
   if (req.body && req.body.logo_text !== undefined) fields.logo_text = String(req.body.logo_text || '').trim().slice(0, 4);
+  if (req.body && req.body.image !== undefined) {
+    try { fields.image = validateLogo(req.body.image); }
+    catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+  }
   if (!Object.keys(fields).length) return res.status(400).json({ error: 'Type the restaurant name.' });
   demoSeed.applyNameSideEffects(current, fields);
   const saved = events.updateRestaurant(req.params.id, req.params.rid, fields);
-  res.json({ id: saved.id, name: saved.name, tagline: saved.tagline || '', logo_text: saved.logo_text || '', listed: events.isListed(saved) });
+  res.json({ id: saved.id, name: saved.name, tagline: saved.tagline || '', logo_text: saved.logo_text || '', image: saved.image || '', listed: events.isListed(saved) });
 });
 
 router.post('/events/:id/slots/:rid/rotate', (req, res) => {

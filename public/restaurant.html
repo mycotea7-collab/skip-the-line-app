@@ -60,6 +60,18 @@
           <button type="submit" class="secondary block">Save name</button>
           <p id="profile-msg" class="center"></p>
         </form>
+        <h3 style="margin:18px 0 6px;font-size:1.05rem">Your logo</h3>
+        <p class="sub">This picture goes in the circle on the customer home page. If you don't add one, we use your initials.</p>
+        <div class="logo-pick">
+          <div class="logo-dot" id="logo-dot">?</div>
+          <div>
+            <input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp" />
+            <div class="row" style="margin-top:8px">
+              <button type="button" class="small secondary" id="logo-remove" hidden>Remove logo</button>
+            </div>
+          </div>
+        </div>
+        <p id="logo-msg" class="muted">On the free hosting plan, logos are wiped if the site sleeps or is updated.</p>
         <a class="link" href="/" target="_blank">View the customer home page</a>
         <a class="link" id="ai-link" hidden href="#">Long menu? Paste it into the AI menu assistant</a>
       </section>
@@ -262,6 +274,31 @@
       e.target.reset(); e.target.elements.name.focus();
       saveMenu(`Added ${name}`);
     };
+
+    function showLogo(image, name) {
+      const dot = $('logo-dot');
+      const initials = (name || '?').trim().split(/\s+/).filter(Boolean);
+      const letters = !initials.length ? '?' : initials.length === 1 ? initials[0].slice(0, 2).toUpperCase() : initials.map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+      dot.innerHTML = image ? `<img src="${esc(image)}" alt="" />` : esc(letters);
+      $('logo-remove').hidden = !image;
+    }
+    async function saveLogo(image, okText) {
+      try {
+        const r = await rapi(`${base()}/profile`, { method: 'PUT', body: { image } });
+        showLogo(r.image, r.name || $('p-name').value);
+        $('logo-msg').innerHTML = `<span class="ok-text">✓ ${esc(okText)}</span>`;
+      } catch (x) { $('logo-msg').innerHTML = `<span class="error">${esc(x.message)}</span>`; }
+    }
+    $('logo-file').onchange = async (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      $('logo-msg').textContent = 'Resizing…';
+      try { await saveLogo(await resizeLogoFile(file), 'Logo saved. Customers see it on the home page.'); }
+      catch (x) { $('logo-msg').innerHTML = `<span class="error">${esc(x.message)}</span>`; }
+    };
+    $('logo-remove').onclick = () => { if (confirm('Remove your logo? The home page will show your initials instead.')) saveLogo('', 'Logo removed.'); };
+
     $('profile').onsubmit = async (e) => {
       e.preventDefault();
       try {
@@ -282,6 +319,7 @@
         if (token) localStorage.setItem('restaurantLogin', JSON.stringify({ name: r.name, redirect: location.pathname + location.search }));
         const busy = document.activeElement && $('pane-menu').contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
         if (!busy) { menu = r.menu.map((m) => ({ ...m })); renderMenu(); $('p-name').value = r.name || ''; $('p-tagline').value = r.tagline || ''; $('cap').value = r.hourly_cap; }
+        showLogo(r.image, r.name || r.logo_text || '?');
         const demo = $('demo-note');
         if (r.demo) {
           demo.hidden = false;

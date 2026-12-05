@@ -10,6 +10,7 @@ const express = require('express');
 const events = require('../events');
 const tokens = require('../tokens');
 const { proposeItems } = require('../menuAssistant');
+const { validateLogo } = require('../logo');
 
 const router = express.Router();
 
@@ -35,7 +36,7 @@ router.get('/', (req, res) => {
   const ev = events.loadEvent(s.event_id);
   res.json({
     event: { id: ev.id, name: ev.name || '', dates: ev.dates || '' },
-    restaurant: { id: s.r.id, name: s.r.name, logo_text: s.r.logo_text || '', tagline: s.r.tagline || '', lat: s.r.lat ?? null, lng: s.r.lng ?? null, menu: s.r.menu },
+    restaurant: { id: s.r.id, name: s.r.name, logo_text: s.r.logo_text || '', tagline: s.r.tagline || '', image: s.r.image || '', lat: s.r.lat ?? null, lng: s.r.lng ?? null, menu: s.r.menu },
     listed: events.isListed(s.r),
     ai: Boolean(require('../config').openaiApiKey),
   });
@@ -59,6 +60,7 @@ router.put('/', (req, res, next) => {
       fields.lng = lng;
     }
     if (b.menu !== undefined) fields.menu = events.normaliseMenu(b.menu);
+    if (b.image !== undefined) fields.image = validateLogo(b.image);
     const saved = events.updateRestaurant(s.event_id, s.restaurant_id, fields); // validates (throws 400 with .errors)
     res.json({ restaurant: saved, listed: events.isListed(saved) });
   } catch (e) {

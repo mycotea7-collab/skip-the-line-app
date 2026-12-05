@@ -4,8 +4,8 @@
     1. Cart      - change amounts / remove, subtotal + flat $10 delivery
     2. Tip       - OPTIONAL: No tip (default) / $2 / $5 / $10 / Custom.
                    Split 70% to the driver, 30% to the kitchen (TIP_DRIVER_PERCENT).
-    3. Location  - REQUIRED: "Share my location" (GPS, shows accuracy) or tap/drag a pin,
-                   plus campsite / site number and an optional note.
+    3. Location  - REQUIRED: one GPS share (auto on this step, reused if they go back),
+                   or tap/drag a pin; "Try GPS again" if permission was denied.
     4. Pay       - name, phone, text updates (on by default), totals, Place order
   Then -> "Track your order" (order.html: live map + ETA + time strip).
   Time strip on every step: Now · Cooking starts · Driver pickup (live countdowns).
@@ -49,10 +49,10 @@
     <!-- STEP 3: LOCATION (required) -->
     <section class="card step" data-step="3" hidden>
       <h2>Share your location</h2>
-      <p class="muted">Campsites don't have street addresses, so your driver comes to your pin.</p>
+      <p class="muted">Campsites don't have street addresses, so your driver comes to your pin. We'll use this pin for the rest of checkout.</p>
       <button class="block gps-btn" id="gps" type="button">📍 Share my location</button>
       <p id="gps-status" class="muted center"></p>
-      <p class="muted center">...or tap the map to drop a pin, then drag it to your exact spot.</p>
+      <p class="muted center">You can drag the pin or tap the map if it's off. If GPS was denied, drop a pin or try again.</p>
       <div class="map" id="map"></div>
       <label>Campsite / site number<input id="campsite" placeholder="e.g. B-42" autocomplete="off" /></label>
       <label>Location note (optional)<input id="location_note" placeholder="e.g. Blue tent by the water station" /></label>
@@ -148,13 +148,22 @@
     $('custom-tip').oninput = () => { tipCents = Math.max(0, Math.round((parseFloat($('custom-tip').value) || 0) * 100)); requote(); };
 
     // ---- Step 3: location ----
+    let gpsTried = false;
+    function updateGpsButton() {
+      const btn = $('gps');
+      if (loc && loc.source === 'gps') { btn.textContent = '📍 Use GPS again'; btn.className = 'block secondary gps-btn'; }
+      else if (loc) { btn.textContent = '📍 Use GPS instead'; btn.className = 'block secondary gps-btn'; }
+      else { btn.textContent = '📍 Share my location'; btn.className = 'block gps-btn'; }
+    }
     function setLoc(lat, lng, accuracy, source) {
       loc = { lat: +lat.toFixed(6), lng: +lng.toFixed(6), accuracy_m: accuracy ?? null, source };
+      DeliveryLoc.save(loc);
       $('loc-next').disabled = false;
       $('loc-err').textContent = '';
       $('gps-status').innerHTML = `<div class="shared-ok">${source === 'gps'
         ? `<span class="ok-text">✓ Location shared (±${accuracy} m).</span> Drag the pin if it's off.`
         : '<span class="ok-text">✓ Pin dropped.</span> Drag it to fine-tune.'}</div>`;
+      updateGpsButton();
       if (map) {
         if (!marker) {
           marker = L.marker([loc.lat, loc.lng], { draggable: true, icon: pinIcon('📍', 'me') }).addTo(map);
@@ -163,21 +172,30 @@
         map.setView([loc.lat, loc.lng], Math.max(map.getZoom(), 17));
       }
     }
+    async function askGps() {
+      $('gps-status').textContent = 'Finding you...';
+      try { const p = await getGps(); setLoc(p.lat, p.lng, p.accuracy_m, 'gps'); }
+      catch (e) {
+        if (!loc) $('gps-status').innerHTML = `<span class="error">${esc(e.message)}</span>`;
+        updateGpsButton();
+      }
+    }
     async function initMap() {
-      if (map) return setTimeout(() => map.invalidateSize(), 50);
+      if (map) { setTimeout(() => map.invalidateSize(), 50); return; }
       const area = restaurant.event_location;
       try {
         map = await makeMap('map', area || { lat: 39.5, lng: -98.35 }, area ? 15 : 4);
         if (area && area.radius_km) L.circle([area.lat, area.lng], { radius: area.radius_km * 1000, color: '#d4af37', weight: 1, fillOpacity: 0.03 }).addTo(map);
         map.on('click', (e) => setLoc(e.latlng.lat, e.latlng.lng, null, 'pin'));
-        if (loc) setLoc(loc.lat, loc.lng, loc.accuracy_m, loc.source);
       } catch (e) { $('map').innerHTML = `<p class="muted center">${esc(e.message)} Use the location button.</p>`; }
+      if (!loc) {
+        const saved = DeliveryLoc.load();
+        if (saved) setLoc(saved.lat, saved.lng, saved.accuracy_m, saved.source);
+      } else setLoc(loc.lat, loc.lng, loc.accuracy_m, loc.source);
+      if (!loc && !gpsTried) { gpsTried = true; await askGps(); }
+      updateGpsButton();
     }
-    $('gps').onclick = async () => {
-      $('gps-status').textContent = 'Finding you...';
-      try { const p = await getGps(); setLoc(p.lat, p.lng, p.accuracy_m, 'gps'); }
-      catch (e) { $('gps-status').innerHTML = `<span class="error">${esc(e.message)}</span>`; }
-    };
+    $('gps').onclick = () => askGps();
 
     // ---- Step 4: pay ----
     function renderReview() {

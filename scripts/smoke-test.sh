@@ -45,6 +45,8 @@ check "vendor portal: Orders | Sales | Menu & hours, kitchen card, Totals, hours
 check "owner screen: per-restaurant cards, Owed to vendor, total owed" "$(cat public/admin.html | grep -oE 'Owner<|Sold today|Owed to vendor|Total owed to vendors|/api/admin/owed|Food sales only. Delivery fees and tips are not included.|Back to customer view' | sort -u | wc -l | tr -d ' ')" "7"
 check "admin Drivers: team picker + smart split panel; driver page shows team" "$(grep -cE 'data-team=|id="teams"|data-resplit=|Smart split' public/admin.html | tr -d ' '),$(grep -cE 'id="team-note"|smart routing|Smart routing' public/driver.html | tr -d ' ')" "5,2"
 check "restaurant page: name field first, demo warning, customer-page link; admin can rename; home page refreshes" "$(grep -cE 'id="p-name"|id="demo-note"|Your name on the home page|View the customer home page' public/restaurant.html | tr -d ' '),$(grep -cE 'data-rename=|Orders per window|hourly_order_cap' public/admin.html | tr -d ' '),$(grep -c 'setInterval' public/index.html | tr -d ' ')" "4,2,1"
+check "logo upload on restaurant and admin pages; home cards use the image" "$(grep -cE 'id="logo-file"|id="logo-dot"|resizeLogoFile' public/restaurant.html | tr -d ' '),$(grep -cE 'data-logo=|data-logo-clear=' public/admin.html | tr -d ' '),$(grep -c 'r.image' public/index.html | tr -d ' '),$(grep -c 'logo-dot img' public/css/style.css | tr -d ' ')" "3,2,2,2"
+check "one location button in checkout, GPS reused, pin can be adjusted" "$(grep -c 'id="gps"' public/checkout.html),$(grep -c DeliveryLoc public/js/common.js | tr -d ' '),$(grep -c askGps public/checkout.html | tr -d ' '),$(grep -cE 'Update with GPS|Drag my pin' public/order.html | tr -d ' ')" "1,1,3,1"
 check "defaults are 10 stops per driver and 20 orders per window" "$(MAX_STOPS_PER_DRIVER= HOURLY_ORDER_CAP= node -e 'const c=require("./src/config"); console.log(c.maxStopsPerDriver+","+c.hourlyOrderCap)')" "10,20"
 check "opening hours use Eastern time even if the server clock is UTC" "$(TZ=UTC node -e '
 const ev=require("./src/events");
@@ -287,6 +289,17 @@ check "tracking page after paying" "$(curl -s $B/order.html | grep -c 'Track you
 check "vendor portal has Orders, Sales and Menu & hours panes" "$(curl -s "$B/restaurant.html?r=restaurant-1&token=$TOKEN" | grep -oE 'id="pane-orders"|id="pane-sales"|id="pane-menu"|\+ Add<' | tr '\n' ,)" "id=\"pane-orders\",id=\"pane-sales\",id=\"pane-menu\",+ Add<,"
 echo "== Rename a restaurant (e.g. Restaurant 2 -> its real name)"
 check "restaurant renames itself" "$(curl -s -X PUT -H "X-Restaurant-Token: $TOKEN2" $JSON -d '{"name":"  TEST Renamed  ","tagline":"tacos"}' $B/api/restaurant/restaurant-2/profile | j 'o.name+","+o.tagline')" "TEST Renamed,tacos"
+PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+check "restaurant can upload a small PNG logo" "$(curl -s -X PUT -H "X-Restaurant-Token: $TOKEN2" $JSON -d "{\"image\":\"$PNG\"}" $B/api/restaurant/restaurant-2/profile | j 'o.image.startsWith("data:image/png")'),$(curl -s $B/api/restaurants | j 'o.restaurants.find(r=>r.id==="restaurant-2").image.startsWith("data:image/png")')" "true,true"
+check "bad logo type refused" "$(curl -s -X PUT -H "X-Restaurant-Token: $TOKEN2" $JSON -d '{"image":"data:image/gif;base64,R0lGODlhAQABAAAAACw="}' $B/api/restaurant/restaurant-2/profile)" "PNG, JPG, or WebP"
+check "oversized logo refused" "$(B="$B" TOKEN2="$TOKEN2" node -e '
+const http=require("http");
+const data=JSON.stringify({image:"data:image/png;base64,"+"A".repeat(300000)});
+const u=new URL(process.env.B+"/api/restaurant/restaurant-2/profile");
+const req=http.request({hostname:u.hostname,port:u.port,path:u.pathname,method:"PUT",headers:{"Content-Type":"application/json","Content-Length":Buffer.byteLength(data),"X-Restaurant-Token":process.env.TOKEN2}},res=>{let s="";res.on("data",d=>s+=d);res.on("end",()=>process.stdout.write(s));});
+req.end(data);
+')" "200 KB or smaller"
+check "admin can clear a logo; initials remain the fallback" "$(curl -s $AUTH $JSON -X PUT -d '{"image":""}' $B/api/admin/events/$(curl -s $AUTH $B/api/admin/events | j 'o.active_event_id')/slots/restaurant-2 | j 'o.image||"cleared"'),$(curl -s $B/api/restaurants | j '(o.restaurants.find(r=>r.id==="restaurant-2").image||"") || "none"')" "cleared,none"
 check "front page shows the new name (menu coming soon)" "$(curl -s $B/api/restaurants | j 'const r=o.restaurants.find(x=>x.id==="restaurant-2"); r.name+","+r.listed')" "TEST Renamed,false"
 check "restaurant card opens before it has a menu (no dead buttons)" "$(curl -s -o /dev/null -w '%{http_code}' $B/api/restaurants/restaurant-2),$(curl -s $B/api/restaurants/restaurant-2 | j 'o.listed+","+o.menu.length+","+o.open'),$(grep -c 'class="store off"' public/index.html),$(grep -c 'Menu coming soon' public/menu.html)" "200,false,0,false,0,1"
 check "empty name refused" "$(curl -s -X PUT -H "X-Restaurant-Token: $TOKEN2" $JSON -d '{"name":" "}' $B/api/restaurant/restaurant-2/profile)" "Type your restaurant name"

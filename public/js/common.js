@@ -51,6 +51,56 @@ const Cart = {
   lines(cart) { return Object.entries(cart.items).filter(([, q]) => q > 0).map(([id, qty]) => ({ id, qty })); },
 };
 
+/** Delivery pin for this visit: share GPS once, reuse through checkout (and keep a way to adjust). */
+const DeliveryLoc = {
+  key: 'stl-delivery-loc',
+  load() {
+    try {
+      const l = JSON.parse(sessionStorage.getItem(this.key) || '');
+      if (l && Number.isFinite(+l.lat) && Number.isFinite(+l.lng)) return { lat: +l.lat, lng: +l.lng, accuracy_m: l.accuracy_m ?? null, source: l.source || 'pin' };
+    } catch {}
+    return null;
+  },
+  save(loc) {
+    if (!loc || !Number.isFinite(+loc.lat) || !Number.isFinite(+loc.lng)) return sessionStorage.removeItem(this.key);
+    sessionStorage.setItem(this.key, JSON.stringify({ lat: +loc.lat, lng: +loc.lng, accuracy_m: loc.accuracy_m ?? null, source: loc.source || 'pin' }));
+  },
+  clear() { sessionStorage.removeItem(this.key); },
+};
+
+/**
+ * Shrink a logo file to a 256×256 square data URL (png/jpeg/webp, under ~200 KB)
+ * so it fits the home-page circle.
+ */
+function resizeLogoFile(file) {
+  return new Promise((resolve, reject) => {
+    if (!file) return reject(new Error('Pick an image file.'));
+    if (!/^image\/(png|jpeg|jpg|webp)$/i.test(file.type)) return reject(new Error('Use a PNG, JPG, or WebP image.'));
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const side = Math.min(img.width, img.height) || size;
+      const sx = (img.width - side) / 2;
+      const sy = (img.height - side) / 2;
+      ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      const tryOut = (type, q) => canvas.toDataURL(type, q);
+      let out = tryOut('image/webp', 0.85);
+      if (!out.startsWith('data:image/webp')) out = tryOut('image/jpeg', 0.85);
+      if (out.length > 270000) out = tryOut('image/jpeg', 0.7);
+      if (out.length > 270000) out = tryOut('image/jpeg', 0.5);
+      if (out.length > 270000) return reject(new Error('That image is still too large after resizing. Try a simpler photo.'));
+      resolve(out);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not read that image.')); };
+    img.src = url;
+  });
+}
+
 const STATUS_LABELS = {
   placed: 'Order placed', accepted: 'Accepted', preparing: 'Preparing',
   out_for_delivery: 'Out for delivery', delivered: 'Delivered', cancelled: 'Cancelled',

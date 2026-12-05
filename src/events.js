@@ -27,6 +27,7 @@
 const fs = require('fs');
 const path = require('path');
 const config = require('./config');
+const { validateLogo } = require('./logo');
 const { getSetting, setSetting } = require('./db');
 
 const EVENTS_DIR = path.resolve(config.eventsDir);
@@ -85,6 +86,10 @@ function validateEvent(ev) {
     if (r.hours !== undefined && r.hours !== null) {
       const ok = r.hours && HHMM.test(r.hours.opens || '') && HHMM.test(r.hours.closes || '') && r.hours.opens !== r.hours.closes;
       if (!ok) errors.push(`${where}.hours must look like {"opens":"07:00","closes":"14:00"} (different times).`);
+    }
+    if (r.image) {
+      try { validateLogo(r.image); }
+      catch (e) { errors.push(`${where}.image: ${e.message}`); }
     }
     const menu = r.menu === undefined ? [] : r.menu;
     if (!Array.isArray(menu)) return errors.push(`${where}.menu must be an array.`);

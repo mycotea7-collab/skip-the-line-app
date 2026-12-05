@@ -228,6 +228,13 @@
               <input name="name" value="${esc(s.name || '')}" placeholder="Restaurant name" aria-label="Name for ${esc(s.id)}" style="min-width:10em" />
               <button type="submit" class="small secondary">Save name</button>
             </form>
+            <div class="logo-pick" style="margin-top:8px">
+              <div class="logo-dot">${s.image ? `<img src="${esc(s.image)}" alt="" />` : esc((s.name || s.id).split(/\s+/).map((w)=>w[0]).join('').slice(0,2).toUpperCase())}</div>
+              <div>
+                <label class="muted">Logo <input type="file" data-logo="${esc(s.id)}" accept="image/png,image/jpeg,image/webp" /></label>
+                ${s.image ? `<button type="button" class="small secondary" data-logo-clear="${esc(s.id)}">Remove</button>` : ''}
+              </div>
+            </div>
             <div class="muted">${esc(s.id)} · ${s.listed ? '<span class="yes">Live</span>' : 'Hidden until named + menu'}${s.has_pin ? ' · 📍 pin set' : ''}</div></td>
           <td><span class="countdown" style="font-size:20px">${esc(s.code)}</span><div class="muted">type at /r</div></td>
           <td>${s.items} item(s)</td>
@@ -261,6 +268,16 @@
       const name = (new FormData(f).get('name') || '').toString().trim();
       act(() => api(`/api/admin/events/${encodeURIComponent(state.events.active_event_id)}/slots/${encodeURIComponent(f.dataset.rename)}`, { method: 'PUT', body: { name } }));
     });
+    $('slots').addEventListener('change', async (e) => {
+      const inp = e.target.closest('[data-logo]'); if (!inp || !inp.files || !inp.files[0]) return;
+      const ev = encodeURIComponent(state.events.active_event_id);
+      try {
+        const image = await resizeLogoFile(inp.files[0]);
+        await api(`/api/admin/events/${ev}/slots/${encodeURIComponent(inp.dataset.logo)}`, { method: 'PUT', body: { image } });
+        loadSlots();
+      } catch (x) { alert(x.message); }
+      inp.value = '';
+    });
     $('add-slot').onclick = () => act(() => api(`/api/admin/events/${encodeURIComponent(state.events.active_event_id)}/slots`, { method: 'POST' }));
     $('slots').onclick = (e) => {
       const b = e.target.closest('button');
@@ -268,6 +285,9 @@
       const ev = encodeURIComponent(state.events.active_event_id);
       if (b.dataset.open) act(() => api(`/api/admin/restaurants/${encodeURIComponent(b.dataset.open)}/window/open`, { method: 'POST' }));
       if (b.dataset.rotate && confirm('Make a new link? The old QR code will stop working.')) act(() => api(`/api/admin/events/${ev}/slots/${encodeURIComponent(b.dataset.rotate)}/rotate`, { method: 'POST' }));
+      if (b.dataset.logoClear && confirm('Remove this logo? The home page will show initials instead.')) {
+        act(() => api(`/api/admin/events/${ev}/slots/${encodeURIComponent(b.dataset.logoClear)}`, { method: 'PUT', body: { image: '' } }));
+      }
       if (b.dataset.print) {
         const s = state.slots.find((x) => x.id === b.dataset.print);
         printCard(s.name || 'Restaurant', `/api/admin/events/${ev}/slots/${encodeURIComponent(s.id)}/qr.svg`, s.code, 'Scan for your restaurant dashboard, or go to', '/r');
