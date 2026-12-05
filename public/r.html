@@ -12,27 +12,23 @@
   <title>Vendor portal | Skip the Line</title>
   <meta name="description" content="Staff sign-in for festival restaurants on Skip the Line." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t114" />
+  <link rel="stylesheet" href="/css/style.css?v=t115" />
 </head>
 <body>
   <main>
     <h1 class="caps">Vendor portal</h1>
-    <p class="sub">Sign in to manage your menu and orders</p>
-    <p class="staff-note">Skip the Line festival food delivery. Staff only: restaurants, drivers and the festival organizer sign in here with the code they were given.</p>
+    <p class="staff-note">Skip the Line festival food delivery · staff sign-in</p>
     <div id="again" hidden></div>
     <form class="card" id="form" style="text-align:left">
-      <label>Restaurant</label>
       <div class="chips" id="chips"></div>
-      <label for="code">Restaurant code</label>
-      <input id="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Your restaurant code" maxlength="12" />
+      <label for="code">Restaurant code</label><input id="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Your restaurant code" maxlength="12" />
       <button class="block" type="submit">Sign in</button>
       <p class="error" id="err"></p>
     </form>
-    <p class="muted">Your restaurant code is on the card the festival organizer gave you. Lost it? Ask the organizer for a new one.</p>
     <a class="link" href="/">‹ Back to customer view</a>
   </main>
-  <footer class="site-foot">Skip the Line · festival food delivery · Questions? Ask the festival organizer · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t114"></script>
+  <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
+  <script src="/js/common.js?v=t115"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     let picked = null;

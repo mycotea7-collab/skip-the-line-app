@@ -141,7 +141,9 @@ router.put('/:rid/menu', (req, res) => {
   const s = scope(req, res);
   if (!s) return;
   try {
-    const menu = demoSeed.menuWithoutLeftoverSamples(s.r, events.normaliseMenu(req.body && req.body.menu));
+    const clean = events.normaliseMenu(req.body && req.body.menu);
+    // The setup screen sends the whole menu with replace:true - never drop anything the owner typed.
+    const menu = req.body && req.body.replace === true ? clean : demoSeed.menuWithoutLeftoverSamples(s.r, clean);
     const fields = { menu };
     if (menu.length !== (s.r.menu || []).length) fields.demo_seeded = false;
     const saved = events.updateRestaurant(s.eventId, s.rid, fields);

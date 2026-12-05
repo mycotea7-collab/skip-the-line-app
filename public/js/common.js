@@ -223,14 +223,14 @@ async function renderBrand() {
   const h = document.querySelector('header.brand');
   if (!h) return;
   const back = h.dataset.back ? `<a class="back" href="${esc(h.dataset.back)}">‹ ${esc(h.dataset.backLabel || 'Back')}</a>` : '';
-  h.innerHTML = `${back}<a class="logo" href="/">Skip the Line</a>
-    <div class="tagline">Festival food delivered to your campsite</div>
-    <span class="pill" id="fee-pill">Flat $10 delivery</span>`;
+  const tag = h.dataset.tagline ? '<div class="tagline">Festival food delivered to your campsite</div>' : '';
+  h.innerHTML = `${back}<a class="logo" href="/">Skip the Line</a>${tag}
+    <span class="pill" id="fee-pill">$10 delivery</span>`;
   // (The old wood-plank divider was dropped for a cleaner look.)
   try {
     const cfg = await api('/api/config');
     const fee = cfg.delivery_fee_cents % 100 ? money(cfg.delivery_fee_cents) : '$' + cfg.delivery_fee_cents / 100;
-    document.getElementById('fee-pill').textContent = `Flat ${fee} delivery`;
+    document.getElementById('fee-pill').textContent = `${fee} delivery`;
   } catch {}
 }
 document.addEventListener('DOMContentLoaded', renderBrand);
@@ -309,6 +309,13 @@ function windowSentence(w) {
     : w.next_slot ? 'The last window closed, so this order joins the next one -'
     : 'This order joins';
   return `${lead} the ${clock(w.opens_at)}-${clock(w.closes_at)} window, with pickup about ${clock(w.pickup_at)} and delivery after that.`;
+}
+
+/** Short window line: "9:00-10:00 PM window · pickup ~10:30 PM" (next window when this one is full/closed). */
+function windowShort(w) {
+  if (!w) return '';
+  const next = w.reason === 'full' || w.status === 'upcoming' || w.next_slot;
+  return `${next ? 'Next window ' : 'Window '}${clock(w.opens_at)}-${clock(w.closes_at)} · pickup ~${clock(w.pickup_at)}`;
 }
 
 /* ---------- Time strip: Now · Cooking starts · Driver pickup ----------

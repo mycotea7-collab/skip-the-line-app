@@ -10,25 +10,23 @@
   <title>Drivers | Skip the Line</title>
   <meta name="description" content="Staff sign-in for Skip the Line delivery drivers." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t114" />
+  <link rel="stylesheet" href="/css/style.css?v=t115" />
 </head>
 <body>
   <header class="brand"></header>
   <main>
     <h1>🚚 Drivers</h1>
-    <p class="staff-note">Skip the Line festival food delivery. Staff only: restaurants, drivers and the festival organizer sign in here with the code they were given.</p>
-    <p class="muted">Scan your driver QR code, or type your driver code.</p>
+    <p class="staff-note">Skip the Line festival food delivery · staff sign-in</p>
     <div class="card" id="again" hidden></div>
     <form class="card" id="form">
       <label>Driver code<input id="code" class="code-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="D7K2QP" maxlength="12" /></label>
       <button class="block" type="submit">Go</button>
       <p class="error" id="err"></p>
     </form>
-    <p class="muted center">Lost your code? Ask the festival organizer for a new one.</p>
     <a class="link" href="/">‹ Home</a>
   </main>
-  <footer class="site-foot">Skip the Line · festival food delivery · Questions? Ask the festival organizer · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t114"></script>
+  <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
+  <script src="/js/common.js?v=t115"></script>
   <script>
     const KEY = 'driverLogin';
     const saved = JSON.parse(localStorage.getItem(KEY) || 'null');

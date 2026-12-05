@@ -11,23 +11,22 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Track your order | Skip the Line</title>
   <meta name="description" content="Find and track your Skip the Line festival food order with your order code." />
-  <link rel="stylesheet" href="/css/style.css?v=t114" />
+  <link rel="stylesheet" href="/css/style.css?v=t115" />
 </head>
 <body>
   <header class="brand" data-back="/" data-back-label="Restaurants"></header>
   <main>
     <h1>Track your order</h1>
     <form class="card" id="f">
-      <label>4-digit order code<input id="code" class="code-input" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="0000" autocomplete="one-time-code" required /></label>
-      <label>Phone number you ordered with<input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(555) 555-5555" required /></label>
+      <label>4-digit code<input id="code" class="code-input" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="0000" autocomplete="one-time-code" required /></label>
+      <label>Phone you ordered with<input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(555) 555-5555" required /></label>
       <button class="block big-btn" type="submit">Find my order</button>
       <p class="error center" id="err"></p>
-      <p class="muted center">Your code is on your order screen and in the text we sent you.</p>
     </form>
-    <a class="btn secondary block" id="last" href="#" hidden>Open the last order from this phone</a>
+    <a class="btn secondary block" id="last" href="#" hidden>Open my last order</a>
   </main>
-  <footer class="site-foot">Skip the Line · festival food delivery · Questions? Ask the festival organizer · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t114"></script>
+  <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
+  <script src="/js/common.js?v=t115"></script>
   <script>
     const last = localStorage.getItem('lastOrder');
     if (last && last.startsWith('/order.html?')) { const a = document.getElementById('last'); a.hidden = false; a.href = last; }

@@ -48,6 +48,8 @@ router.get('/config', (req, res) => {
   });
 });
 
+const demoSeed = require('../demoSeed');
+
 /** Public summary of a restaurant (never includes tokens or private fields). */
 function publicRestaurant(eventId, r) {
   // The window a new order would join right now (current hour, next hour slot, or a pre-order window).
@@ -60,7 +62,7 @@ function publicRestaurant(eventId, r) {
     listed: events.isListed(r), // has a name + at least one item (otherwise "Menu coming soon")
     item_count: (r.menu || []).filter((m) => m.available !== false).length,
     logo_text: r.logo_text || '',
-    tagline: r.tagline || '',
+    tagline: (r.tagline && !(demoSeed.isSampleTagline(r.tagline) && !demoSeed.isSampleName(r.name))) ? r.tagline : '',
     image: r.image || '',
     open: Boolean(w), // can order now (false when paused / not started yet)
     paused: Boolean(r.paused),

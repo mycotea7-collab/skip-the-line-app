@@ -20,7 +20,7 @@
   <title>Admin hub | Skip the Line</title>
   <meta name="description" content="Organizer staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t114" />
+  <link rel="stylesheet" href="/css/style.css?v=t115" />
   <style>
     .pills .s { display: none; }
     .hub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 20px; }
@@ -39,6 +39,7 @@
     .yes { color: var(--ok); font-weight: bold; } .no { color: var(--warn); font-weight: bold; }
     textarea.json { font-family: monospace; font-size: 12px; min-height: 260px; }
     .flex { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    a.top { display: none; }
     @media print { body * { visibility: hidden; } #print-area, #print-area * { visibility: visible; } #print-area { position: absolute; inset: 0; text-align: center; color: #000; background: #fff; } }
   </style>
 </head>
@@ -166,10 +167,10 @@
       <dl class="kv" id="settings-body"></dl>
     </section>
   </main>
-  <footer class="site-foot">Skip the Line · festival food delivery · Questions? Ask the festival organizer · <a href="/about.html">About</a></footer>
+  <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <div id="print-area" hidden></div>
 
-  <script src="/js/common.js?v=t114"></script>
+  <script src="/js/common.js?v=t115"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     let state = { events: null, slots: [], map: null };
@@ -514,6 +515,22 @@
     }
     refresh();
     setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 15000);
+  </script>
+  <script>
+    // Collapsible sections: tap a heading to fold/unfold; hub links open their section.
+    (function () {
+      const secs = [...document.querySelectorAll('section.card[id]')];
+      const open = (sec) => { sec.classList.remove('closed'); window.dispatchEvent(new Event('resize')); };
+      secs.forEach((sec) => { if (sec.id !== 'orders') sec.classList.add('closed'); });
+      secs.forEach((sec) => sec.querySelector('h2').addEventListener('click', (e) => {
+        if (e.target.closest('button, a, input, select')) return;
+        sec.classList.contains('closed') ? open(sec) : sec.classList.add('closed');
+      }));
+      const fromHash = () => { const sec = secs.find((x) => '#' + x.id === location.hash); if (sec) { open(sec); sec.scrollIntoView(); } };
+      window.addEventListener('hashchange', fromHash);
+      document.getElementById('hub').addEventListener('click', (e) => { const a = e.target.closest('a[href^="#"]'); if (a) setTimeout(fromHash, 0); });
+      fromHash();
+    })();
   </script>
 </body>
 </html>

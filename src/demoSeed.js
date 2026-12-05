@@ -99,9 +99,11 @@ function menuWithoutLeftoverSamples(restaurant, menu) {
   if (!(restaurant && (restaurant.demo_seeded || isSampleName(restaurant.name))) || !Array.isArray(menu)) return menu;
   const samples = sampleItems(restaurant.id);
   if (!samples.length) return menu;
-  const orig = new Map(samples.map((m) => [m.id, m.name]));
+  const orig = new Map(samples.map((m) => [m.id, m]));
+  // An item only counts as a leftover sample if name, price and description are all still the stock ones.
+  const stock = (m) => orig.has(m.id) && String(m.name || '').trim() === orig.get(m.id).name && Number(m.price) === orig.get(m.id).price && String(m.description || '').trim() === orig.get(m.id).description;
   if (!menu.some((m) => !orig.has(m.id))) return menu; // still only sample items
-  return menu.filter((m) => !orig.has(m.id) || String(m.name || '').trim() !== orig.get(m.id));
+  return menu.filter((m) => !stock(m));
 }
 
 /**
@@ -112,7 +114,9 @@ function applyNameSideEffects(current, fields) {
   if (fields.name === undefined || fields.name === current.name) return fields;
   const demoLogo = (DEMO[current.id] || {}).logo_text;
   if (!current.logo_text || current.logo_text === demoLogo) fields.logo_text = logoFromName(fields.name);
-  if (fields.tagline === undefined && isSampleTagline(current.tagline)) fields.tagline = '';
+  // The portal form used to send the stock tagline back along with the new name: never keep it for a real name.
+  const realName = !isSampleName(fields.name);
+  if ((fields.tagline === undefined && isSampleTagline(current.tagline)) || (realName && isSampleTagline(fields.tagline))) fields.tagline = '';
   // Keep the seeded flag while unedited sample items remain, so adding a real
   // item later can drop those leftovers. Clear it once none are left.
   const leftovers = leftoverSampleCount(current, current.menu);

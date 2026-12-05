@@ -12,27 +12,23 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Skip the Line | Festival Food Delivered to Your Campsite</title>
   <meta name="description" content="Skip the Line: order food from festival restaurants and get it delivered to your campsite. Flat $10 delivery." />
-  <link rel="stylesheet" href="/css/style.css?v=t114" />
+  <link rel="stylesheet" href="/css/style.css?v=t115" />
 </head>
 <body>
-  <header class="brand"></header>
+  <header class="brand" data-tagline="1"></header>
   <main>
-    <h1 id="title">Pick a restaurant</h1>
+    <h1 class="sr-only" id="title">Pick a restaurant</h1>
     <p class="lead" id="subtitle" hidden></p>
     <div class="stores" id="list"></div>
-    <a class="link" href="/order-lookup.html">Already ordered? Track your order</a>
-    <!-- Staff doors (Michael asked for these on the home page): restaurant owners, drivers, admin. -->
+    <a class="link" href="/order-lookup.html">📦 Track your order</a>
     <section class="staff" aria-label="Staff sign-in">
-      <h2>Restaurant owners · Drivers · Admin</h2>
-      <div class="staff-btns">
-        <a class="btn secondary block" href="/r">🍳 Restaurant owners</a>
-        <a class="btn secondary block" href="/d">🚚 Drivers</a>
-        <a class="btn secondary block" href="/admin">🔑 Admin</a>
-      </div>
+      <a class="btn secondary" href="/r">🍳 Restaurant owners</a>
+      <a class="btn secondary" href="/d">🚚 Drivers</a>
+      <a class="btn secondary" href="/admin">🔑 Admin</a>
     </section>
   </main>
-  <footer class="site-foot">Skip the Line · festival food delivery · Questions? Ask the festival organizer · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t114"></script>
+  <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
+  <script src="/js/common.js?v=t115"></script>
   <script>
     const initials = (r) => (r.logo_text || r.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2)).toUpperCase();
     function pill(cls, text) { return `<span class="pill store-pill ${cls}">${text}</span>`; }
