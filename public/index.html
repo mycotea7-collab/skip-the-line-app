@@ -1,13 +1,11 @@
 <!doctype html>
 <!--
   index.html - FRONT PAGE = THE STOREFRONT. The customer QR code points here.
-  Phone-first delivery-app style: a hero line ("Skip the line. We'll bring the food." +
-  flat delivery fee), a search box, then large restaurant cards (photo or logo, name, cuisine,
-  open/closed + the next order window, and a "View menu" button).
-  "Track my order" and the staff sign-ins (/r, /d, /admin) are small links in the footer.
-  Tap a card -> its menu (menu.html) -> bottom sheet -> cart bar -> checkout.
-  No venue-specific wording here: ordering works at festivals and for local delivery, and
-  windows close at :00 and :30.
+  A compact list of restaurant rows (logo, name, open/closed or next-wave line, $10 fee),
+  a search box on top, then "Track your order" and the staff links at the bottom.
+  Tap a row -> its menu (menu.html) -> bottom sheet -> cart bar -> checkout.
+  Restaurants, drivers and the owner have their own addresses (/r, /d, /admin)
+  that are never linked prominently from here.
 -->
 <html lang="en">
 <head>
@@ -19,67 +17,47 @@
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/img/icon-180.png" />
-  <title>Skip the Line | Skip the line. We'll bring the food.</title>
-  <meta name="description" content="Skip the Line: order from local restaurants and get it delivered by e-bike. Flat $10 delivery." />
-  <link rel="stylesheet" href="/css/shop.css?v=t164" />
+  <title>Skip the Line | Festival Food Delivered to Your Campsite</title>
+  <meta name="description" content="Skip the Line: order food from festival restaurants and get it delivered to your campsite. Flat $10 delivery." />
+  <link rel="stylesheet" href="/css/shop.css?v=t165" />
 </head>
 <body class="shop">
   <header class="bar"><div class="wrap"><a class="brand-name" href="/">Skip the Line</a><span class="fee" id="fee-pill">$10 delivery</span></div></header>
   <main class="wrap">
-    <section class="hero">
-      <h1 id="title">Skip the line. We'll bring the food.</h1>
-      <p class="hero-sub"><b id="hero-fee">$10 flat delivery</b> · batches go out every :00 and :30</p>
-    </section>
-    <div class="search"><input id="q" type="search" placeholder="Search restaurants or cuisine" aria-label="Search restaurants" autocomplete="off" enterkeyhint="search" /></div>
+    <h1 class="sr-only" id="title">Pick a restaurant</h1>
+    <div class="search"><input id="q" type="search" placeholder="Search restaurants" aria-label="Search restaurants" autocomplete="off" enterkeyhint="search" /></div>
     <div class="eventline" id="subtitle" hidden></div>
-    <div class="cards" id="list"></div>
-    <p class="track-line">Already ordered? <a class="track" href="/order-lookup.html">Track my order</a></p>
-  </main>
-  <footer class="site-foot">
-    <nav class="foot-links" aria-label="More">
-      <a href="/order-lookup.html">Track my order</a>
-      <a href="/r">Restaurant sign-in</a>
-      <a href="/d">Driver sign-in</a>
+    <div class="stores" id="list"></div>
+    <div class="links"><a class="track" href="/order-lookup.html">📦 Track your order</a></div>
+    <section class="staff" aria-label="Staff sign-in">
+      <a href="/r">Restaurant owners</a>
+      <a href="/d">Drivers</a>
       <a href="/admin">Admin</a>
-      <a href="/about.html">About</a>
-    </nav>
-    <div>Skip the Line · local food delivery</div>
-  </footer>
-  <script src="/js/common.js?v=t164"></script>
+    </section>
+  </main>
+  <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
+  <script src="/js/common.js?v=t165"></script>
   <script>
     let all = [], feeText = '$10';
     const initials = (r) => (r.logo_text || r.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2)).toUpperCase();
-    // One status per card: a colored pill + one line with the next order window.
     function status(r) {
       const fee = `${feeText} delivery`;
-      if (!r.listed) return r.all_sold_out
-        ? { pill: 'Sold out right now', cls: 'wait', line: 'Check back soon' }
-        : { pill: 'Menu coming soon', cls: 'wait', line: '' };
-      if (r.paused) return { pill: 'Not taking orders right now', cls: 'wait', line: fee };
-      if (r.closed_hours) return { pill: 'Closed', cls: 'wait', line: `Opens ${esc(r.hours.label.split('-')[0])} · ${fee}` };
-      if (!r.open) return { pill: 'Closed', cls: 'wait', line: `${r.next_window ? `Next window ${clock(r.next_window)} · ` : ''}${fee}` };
+      if (!r.listed) return `<div class="status wait store-pill">Menu coming soon</div>`;
+      if (r.paused) return `<div class="status wait store-pill">Not taking orders right now</div><div class="meta">${fee}</div>`;
+      if (r.closed_hours) return `<div class="status wait store-pill">Closed · opens ${esc(r.hours.label.split('-')[0])}</div><div class="meta">${fee}</div>`;
+      if (!r.open) return `<div class="status wait store-pill">${r.next_window ? `Closed · opens ${clock(r.next_window)}` : 'Closed'}</div><div class="meta">${fee}</div>`;
       const w = r.window || {};
-      const pre = w.status === 'upcoming';
-      return { pill: pre ? 'Pre-order' : 'Open now', cls: 'ok',
-        line: `${w.closes_at ? `${r.window && r.window.next_slot ? 'Next window' : 'Order by'} ${clock(w.closes_at)}` : ''}${w.pickup_at ? ` · pickup ~${clock(w.pickup_at)}` : ''} · ${fee}`.replace(/^ · /, '') };
+      const pre = w.status === 'upcoming' ? 'Pre-order' : 'Open';
+      return `<div class="status ok store-pill">${pre}${w.pickup_at ? ` · pickup ${clock(w.pickup_at)}` : ''}</div><div class="meta">${fee}</div>`;
     }
     function draw() {
       const q = document.getElementById('q').value.trim().toLowerCase();
-      const rows = all.filter((r) => !q || `${r.name} ${r.cuisine || ''} ${r.tagline || ''}`.toLowerCase().includes(q));
+      const rows = all.filter((r) => !q || `${r.name} ${r.tagline || ''}`.toLowerCase().includes(q));
       document.getElementById('list').innerHTML = rows.map((r) => {
-        const st = status(r);
-        const art = r.image ? `<img src="${esc(r.image)}" alt="" loading="lazy" />` : `<span>${esc(initials(r))}</span>`;
-        const sub = [r.cuisine, r.tagline && !/^Sample menu/.test(r.tagline) ? r.tagline : ''].filter(Boolean).join(' · ');
-        // The whole card is a link, even before the restaurant adds its menu (that page says "Menu coming soon").
-        return `<a class="card-store ${r.listed ? '' : 'soon'}" href="/menu.html?r=${encodeURIComponent(r.id)}" aria-label="${esc(r.name)}, ${esc(st.pill)}. View menu">
-          <div class="art ${r.image ? 'has-img' : ''}">${art}</div>
-          <div class="body">
-            <div class="name">${esc(r.name)}</div>
-            ${sub ? `<div class="sub">${esc(sub)}</div>` : ''}
-            <div class="status ${st.cls} store-pill">${esc(st.pill)}</div>
-            ${st.line ? `<div class="meta">${st.line}</div>` : ''}
-            <span class="view-btn">View menu</span>
-          </div></a>`;
+        const logo = r.image ? `<div class="logo"><img src="${esc(r.image)}" alt="" loading="lazy" /></div>` : `<div class="logo">${esc(initials(r))}</div>`;
+        // Every row is a link, even before the restaurant adds its menu (that page says "Menu coming soon").
+        return `<a class="store ${r.listed ? '' : 'soon'}" href="/menu.html?r=${encodeURIComponent(r.id)}">${logo}
+          <div class="info"><div class="name">${esc(r.name)}</div>${r.tagline ? `<div class="sub">${esc(r.tagline)}</div>` : ''}${status(r)}</div><span class="chev" aria-hidden="true">›</span></a>`;
       }).join('') || (all.length ? '<div class="none">No restaurants match that search.</div>'
         : '<div class="none"><b>Coming soon</b><br>Restaurants haven\'t been added yet. Check back soon!</div>');
     }
@@ -88,7 +66,6 @@
         if (cfg) {
           feeText = cfg.delivery_fee_cents % 100 ? money(cfg.delivery_fee_cents) : '$' + cfg.delivery_fee_cents / 100;
           document.getElementById('fee-pill').textContent = `${feeText} delivery`;
-          document.getElementById('hero-fee').textContent = `${feeText} flat delivery`;
         }
         const sub = document.getElementById('subtitle');
         if (data.event && data.event.name) {
