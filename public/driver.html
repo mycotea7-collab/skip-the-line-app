@@ -25,7 +25,7 @@
   <title>Driver | Skip the Line</title>
   <meta name="description" content="Driver staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t122" />
+  <link rel="stylesheet" href="/css/style.css?v=t124" />
 </head>
 <body>
   <main>
@@ -53,7 +53,7 @@
     <a class="link" href="/">‹ Home</a>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t122"></script>
+  <script src="/js/common.js?v=t124"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token'); // the driver's own login (QR code or typed code)
@@ -119,12 +119,17 @@
     // The one gold button for the order's state.
     function actionFor(o) {
       const st = stateOf(o).key;
+      const kitchenReady = o.batch_status === 'ready' || o.ready_for_pickup || (o.pickup_at && Date.now() >= Date.parse(o.pickup_at));
+      // One gold button when the food is ready: "Picked up the food" also assigns/accepts.
+      // The old "Accept — ready for pickup" label looked like pickup but left the
+      // customer stuck on "Being made."
+      if ((st === 'claim' || st === 'new' || st === 'accepted') && kitchenReady && o.batch_id) {
+        return `<button class="block" data-pick="${o.batch_id}">Picked up the food</button>`;
+      }
       if (st === 'claim') return `<button class="block" data-accept="${o.id}">Take this order</button>${data && data.driver && !data.driver.is_available ? '<p class="muted">Go on shift first.</p>' : ''}`;
-      if (st === 'new') return `<button class="block" data-accept="${o.id}">${o.ready_for_pickup || o.batch_status === 'ready' ? 'Accept — ready for pickup' : 'Accept order'}</button>`;
+      if (st === 'new') return `<button class="block" data-accept="${o.id}">Accept order</button>`;
       if (st === 'accepted') {
-        const ready = o.batch_status === 'ready' || o.ready_for_pickup || Date.now() >= Date.parse(o.pickup_at);
-        return ready ? `<button class="block" data-pick="${o.batch_id}">Picked up the food</button>`
-          : `<button class="block" disabled>Picked up the food</button><p class="muted">The kitchen has it ready about ${clock(o.pickup_at)}.</p>`;
+        return `<button class="block" disabled>Picked up the food</button><p class="muted">The kitchen has it ready about ${clock(o.pickup_at)}.</p>`;
       }
       if (st === 'picked') return `<button class="block" data-way="${o.id}">Start delivery</button>`;
       if (st === 'way') return `<p style="margin:16px 0 8px;font-weight:700">Ask the customer for their 4-digit code</p>

@@ -291,7 +291,23 @@ router.post('/:id/batches/:batchId/pickup', async (req, res) => {
   const driver = getDriver(req.params.id);
   const batch = batches.getBatch(Number(req.params.batchId));
   if (!driver || !batch) return res.status(404).json({ error: 'Driver or batch not found.' });
-  const mine = db.prepare("SELECT * FROM orders WHERE batch_id = ? AND driver_id = ? AND status = 'preparing'").all(batch.id, driver.id);
+  // Include accepted (not just preparing) and unassigned claimable orders, so one
+  // "Picked up the food" tap is enough — drivers were tapping "Accept — ready for
+  // pickup" and the customer page never moved off "Being made."
+  const candidates = db.prepare(
+    "SELECT * FROM orders WHERE batch_id = ? AND status IN ('accepted','preparing') AND (driver_id = ? OR driver_id IS NULL)"
+  ).all(batch.id, driver.id);
+  const mine = [];
+  let claimed = 0;
+  for (const o of candidates) {
+    if (o.driver_id === driver.id) { mine.push(o); continue; }
+    if (!dispatch.canClaim(driver, o)) continue;
+    if (!driver.is_available) return res.status(409).json({ error: 'Go on shift to take this order.' });
+    const room = config.maxStopsPerDriver - activeCount(driver.id) - claimed;
+    if (room < 1) return res.status(409).json({ error: 'You already have 10 stops.' });
+    mine.push(o);
+    claimed += 1;
+  }
   if (!mine.length) return res.status(409).json({ error: 'No orders waiting for you in this batch.' });
   // Ready when the kitchen pressed "Batch ready" - or once the pickup time has
   // passed, so a driver is never stuck if the kitchen forgets to press it.
@@ -299,8 +315,22 @@ router.post('/:id/batches/:batchId/pickup', async (req, res) => {
   if (batch.status !== 'ready' && !pickupTimeReached && mine.some((o) => !o.ready_for_pickup)) {
     return res.status(409).json({ error: 'The restaurant has not marked this batch ready yet.' });
   }
+  for (const o of mine) {
+    if (!o.driver_id) {
+      db.prepare("UPDATE orders SET driver_id = ?, updated_at = datetime('now') WHERE id = ?").run(driver.id, o.id);
+      orders.addOrderEvent(o.id, o.status, `Driver assigned: ${driver.name} (#${driver.id}) — picked up`);
+    }
+    if (!o.driver_accepted_at) {
+      db.prepare('UPDATE orders SET driver_accepted_at = ? WHERE id = ?').run(new Date().toISOString(), o.id);
+    }
+  }
   await dispatch.rerouteDriver(batch.id, driver.id); // closest-first from the pickup point
-  for (const o of mine) orders.setStatus(o.id, 'out_for_delivery', `Picked up by driver #${driver.id}`);
+  for (const row of mine) {
+    const o = orders.getOrder(row.id);
+    if (o.status === 'accepted') orders.setStatus(o.id, 'preparing', `Picked up by driver #${driver.id}`);
+    const cur = orders.getOrder(row.id);
+    if (cur.status === 'preparing') orders.setStatus(cur.id, 'out_for_delivery', `Picked up by driver #${driver.id}`);
+  }
   batches.refreshStatus(batch.id);
   const etas = await alerts.onPickup(driver.id, batch);
   res.json({

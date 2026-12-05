@@ -16,6 +16,7 @@ async function api(url, options = {}) {
   // Resolve against location.origin (which never contains user:pass@), so calls
   // still work if a dashboard was opened via a URL with credentials in it.
   const res = await fetch(new URL(url, location.origin), {
+    cache: 'no-store',
     ...options,
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     body: options.body && typeof options.body !== 'string' ? JSON.stringify(options.body) : options.body,

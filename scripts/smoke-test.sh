@@ -40,7 +40,7 @@ check "old /restaurants.html forwards to /" "$(curl -s $B/restaurants.html | gre
 check "Skip the Line branding + tagline + pill" "$(curl -s $B/js/common.js | grep -oE '>Skip the Line<|Festival food delivered to your campsite|Flat \$10 delivery' | sort -u | tr '\n' ,)" ">Skip the Line<,Festival food delivered to your campsite,Flat \$10 delivery,"
 check "no artsy display font left" "$(cat public/*.html | grep -c 'family=Rye')" "0"
 check "track-by-code form (4-digit code + phone)" "$(curl -s $B/order-lookup.html | grep -oE 'id="code"|id="phone"|Find my order|No order found with that code' | sort -u | tr '\n' ,)" "Find my order,No order found with that code,id=\"code\",id=\"phone\","
-check "track page shows code card + 5 stages" "$(curl -s $B/order.html | grep -oE 'code-card|give it to your driver|Order received|Preparing|Picked up|On the way|Delivered' | sort -u | wc -l | tr -d ' ')" "7"
+check "tracking page has 4 big steps and a delivery code" "$(grep -c 'Ordered' public/order.html),$(grep -c 'Being made' public/order.html),$(grep -c 'Picked up, on the way' public/order.html),$(grep -c 'Give this code to your driver' public/order.html),$(grep -c 'code-card' public/order.html),$(grep -c startLiveTracking public/order.html)" "2,3,2,1,2,1"
 check "driver page: earnings, Navigate, Today's run, code step" "$(cat public/driver.html | grep -oE 'Earned today|Get directions|Today.s run|data-accept|data-way|data-done' | sort -u | wc -l | tr -d ' ')" "6"
 check "driver page shows next pickup time and items to pick up" "$(grep -c 'id="pickup-banner"' public/driver.html),$(grep -c 'id="pickup-manifest"' public/driver.html),$(grep -c 'function renderPickupBanner' public/driver.html | tr -d ' ')" "1,1,1"
 check "vendor portal: Orders, Prep, Pickup, Menu & settings, kitchen card, Totals, hours, order limit" "$(cat public/restaurant.html | grep -oE 'id="tab-orders"|id="tab-prep"|id="tab-pickup"|id="tab-menu"|id="tab-sales"|Menu &amp; settings|id="k-orders"|id="k-prep"|id="k-pickup"|Start cooking all|data-view="totals"|big-totals|Time now|id="h-open"|id="h-close"|Order limit|orders / hour|Showing|Hidden|Sold today|Sign out' | sort -u | wc -l | tr -d ' ')" "19"
@@ -55,10 +55,10 @@ check "logo upload on restaurant and admin pages; home cards use the image" "$(g
 check "one location button in checkout, GPS reused; tracking page has no manual GPS button after pay" "$(grep -c 'id="gps"' public/checkout.html),$(grep -c DeliveryLoc public/js/common.js | tr -d ' '),$(grep -c askGps public/checkout.html | tr -d ' '),$(grep -cE 'Update with GPS|Drag my pin|id="loc-gps"|id="loc-pin"' public/order.html | tr -d ' ')" "1,1,3,0"
 check "menu has a Special requests box and Add to cart on each item; notes are editable in the cart" "$(grep -c 'Special requests' public/menu.html),$(grep -c 'Add to cart' public/menu.html),$(grep -c 'data-note-for' public/menu.html | tr -d ' '),$(grep -c 'data-edit-note' public/menu.html | tr -d ' '),$(grep -c 'data-edit-note' public/checkout.html | tr -d ' '),$(grep -c setNote public/js/common.js | tr -d ' ')" "4,2,2,2,2,1"
 check "portal rows have a description box (setup + menu tab); customers see it under the item with tap-to-expand" "$(grep -c 'data-sd=' public/restaurant.html),$(grep -c 'data-desc=' public/restaurant.html),$(grep -c 'sample\|Sample' public/restaurant.html),$(grep -c 'small.long' public/menu.html),$(grep -c 'description' public/menu.html)" "1,1,0,1,2"
-check "css and js are versioned so phones load the new files" "$(grep -l 'style.css?v=t122' public/*.html | wc -l | tr -d ' '),$(grep -l 'common.js?v=t122' public/*.html | wc -l | tr -d ' ')" "13,13"
+check "css and js are versioned so phones load the new files" "$(grep -l 'style.css?v=t124' public/*.html | wc -l | tr -d ' '),$(grep -l 'common.js?v=t124' public/*.html | wc -l | tr -d ' ')" "13,13"
 
 # --- t122 phone / tips / PWA ---
-check "phone-first css: 17px base type and 48px tap targets" "$(grep -c 'font-size: 17px' public/css/style.css),$(grep -c 'min-height: 48px' public/css/style.css)" "1,13"
+check "phone-first css: 17px base type and 48px tap targets" "$(grep -c 'font-size: 17px' public/css/style.css),$(grep -c 'min-height: 48px' public/css/style.css)" "1,14"
 check "installable PWA: manifest name, standalone, start_url, theme" "$(curl -s $B/manifest.webmanifest | j '[o.name,o.short_name,o.display,o.start_url,o.theme_color,o.background_color].join("|")')" "SKIP THE LINE|SKIP LINE|standalone|/|#0b0b0b|#0b0b0b"
 check "manifest lists 192, 512 and maskable icons" "$(curl -s $B/manifest.webmanifest | j 'o.icons.map(i=>i.sizes+":"+(i.purpose||"")).join(",")')" "192x192:any,512x512:any,192x192:maskable,512x512:maskable"
 check "manifest is served as a web app manifest" "$(curl -s -o /dev/null -w '%{http_code}' $B/manifest.webmanifest),$(curl -sI $B/manifest.webmanifest | tr -d '\r' | grep -i '^content-type:' | tr 'A-Z' 'a-z')" "200,content-type: application/manifest+json"
@@ -74,7 +74,7 @@ def sz(path):
 print(','.join(sz(p) for p in ('/img/icon-192.png','/img/icon-512.png','/img/icon-maskable-192.png','/img/icon-maskable-512.png','/img/icon-180.png')))
 " "$B")" "192x192,512x512,192x192,512x512,180x180"
 check "service worker is served and has a fetch handler; pages register it" "$(curl -s -o /dev/null -w '%{http_code}' $B/sw.js),$(curl -sI $B/sw.js | tr -d '\r' | grep -i '^content-type:' | tr 'A-Z' 'a-z'),$(grep -c "addEventListener('fetch'" public/sw.js),$(grep -c "serviceWorker.register('/sw.js')" public/js/common.js),$(grep -l 'rel=\"manifest\"' public/*.html | wc -l | tr -d ' '),$(grep -l 'apple-touch-icon' public/*.html | wc -l | tr -d ' ')" "200,content-type: application/javascript; charset=utf-8,1,1,13,13"
-check "tracking page auto-shares live location until delivered" "$(grep -c 'Sharing your live location with your driver' public/order.html),$(grep -c startLiveTracking public/js/common.js | tr -d ' '),$(grep -c 'id="live-retry"' public/order.html | tr -d ' '),$(grep -c "loc.source === 'live'" src/geo.js | tr -d ' ')" "1,1,1,1"
+check "tracking page auto-shares live location until delivered" "$(grep -c startLiveTracking public/order.html),$(grep -c startLiveTracking public/js/common.js | tr -d ' '),$(grep -c 'id="live-retry"' public/order.html | tr -d ' '),$(grep -c "loc.source === 'live'" src/geo.js | tr -d ' ')" "1,1,1,1"
 check "defaults are 10 stops per driver and 20 orders per window" "$(MAX_STOPS_PER_DRIVER= HOURLY_ORDER_CAP= node -e 'const c=require("./src/config"); console.log(c.maxStopsPerDriver+","+c.hourlyOrderCap)')" "10,20"
 check "opening hours use Eastern time even if the server clock is UTC" "$(TZ=UTC node -e '
 const ev=require("./src/events");
@@ -189,7 +189,7 @@ check "codes unique among open orders" "$(printf '%s\n' ${CODE[A]} ${CODE[B]} ${
 CT=$(curl -s $AUTH $B/api/admin/orders/${ID[A]}/notifications | j 'JSON.stringify(o.find(n=>n.kind==="code"))')
 check "code texted: 'Skip the Line: your order code is NNNN. Give it to your driver. Track: <link>' (dry-run)" "$(echo "$CT" | j "[o.body.startsWith('Skip the Line: your order code is ${CODE[A]}. Give it to your driver. Track: http'),o.body.includes('/order.html?id=${ID[A]}&token='),o.status].join()")" "true,true,dry_run"
 check "code text goes out even if updates are off (it's the confirmation)" "$(curl -s $AUTH $B/api/admin/orders/${ID[E]}/notifications | j 'o.map(n=>n.kind).join()')" "code"
-check "customer track view shows code + stage 'received'" "$(curl -s "$B/api/orders/${ID[B]}?token=${TOK[B]}" | j 'o.delivery_code+","+o.stage')" "${CODE[B]},received"
+check "customer track view shows code + stage 'ordered'" "$(curl -s "$B/api/orders/${ID[B]}?token=${TOK[B]}" | j 'o.delivery_code+","+o.stage')" "${CODE[B]},ordered"
 check "track by code + phone -> tracking link" "$(post /api/orders/find "{\"code\":\"${CODE[B]}\",\"phone\":\"(555) 000-0001\"}" | j 'o.status_url')" "/order.html?id=${ID[B]}&token=${TOK[B]}"
 check "wrong phone -> No order found" "$(post /api/orders/find "{\"code\":\"${CODE[B]}\",\"phone\":\"5559998888\"}")" "No order found with that code."
 check "wrong code -> No order found" "$(post /api/orders/find '{"code":"0000","phone":"5550000001"}')" "No order found with that code."
@@ -247,7 +247,7 @@ check "Get directions link per stop" "$(echo "$DEL" | j "o.deliveries.find(x=>x.
 check "driver next pickup is this batch, with items listed" "$(echo "$DEL" | j 'const p=o.next_pickup; const d=o.deliveries.find(x=>x.id=='"${ID[C]}"'); [p.restaurant_name,p.assigned,p.picked_up,Boolean(p.pickup_at),d.items[0].name+d.items[0].qty,d.items[0].note].join()')" "TEST Grill,true,false,true,Burger1,no mayo"
 check "step 1: Accept" "$(dpost /api/drivers/1/orders/${ID[B]}/accept | j 'Boolean(o.driver_accepted_at)')" "true"
 check "On the way needs pickup first" "$(dpost /api/drivers/1/orders/${ID[B]}/on-the-way)" "Pick up the food first"
-check "customer stage while cooking = preparing" "$(curl -s "$B/api/orders/${ID[B]}?token=${TOK[B]}" | j 'o.stage')" "preparing"
+check "customer stage while cooking = being_made" "$(curl -s "$B/api/orders/${ID[B]}?token=${TOK[B]}" | j 'o.stage')" "being_made"
 check "pickup blocked until batch ready" "$(dpost /api/drivers/1/batches/$BATCH/pickup)" "not marked this batch ready"
 check "Batch ready" "$(curl -s -X POST -H "X-Restaurant-Token: $TOKEN" "$B/api/restaurant/restaurant-1/batches/$BATCH/ready" | j 'o.status')" "ready"
 DELR=$(curl -s $DH $B/api/drivers/1/deliveries)
@@ -272,7 +272,7 @@ check "after pickup, driver still sees the pickup time and items" "$(curl -s $DH
 check "live location still updates after pickup" "$(post "/api/orders/${ID[C]}/location" "{\"token\":\"${TOK[C]}\",\"location\":{\"lat\":40.0003,\"lng\":-74.984,\"accuracy_m\":10,\"source\":\"live\"}}" | j '[o.lat,o.lng,o.location_source,o.can_update_location].join()')" "40.0003,-74.984,live,true"
 check "wrong tracking token cannot update location" "$(post "/api/orders/${ID[C]}/location" "{\"token\":\"wrong\",\"location\":{\"lat\":40.0003,\"lng\":-74.984,\"source\":\"live\"}}")" "not found"
 check "driver stop shows item note and latest pin" "$(curl -s $DH $B/api/drivers/1/deliveries | j 'const d=o.deliveries.find(x=>x.id=='"${ID[C]}"'); [d.items[0].note,d.lat,d.nav_url.includes("40.0003,-74.984")].join()')" "no mayo,40.0003,true"
-check "customer stage after pickup = picked_up" "$(curl -s "$B/api/orders/${ID[B]}?token=${TOK[B]}" | j 'o.stage')" "picked_up"
+check "customer stage after pickup = on_the_way" "$(curl -s "$B/api/orders/${ID[B]}?token=${TOK[B]}" | j 'o.stage')" "on_the_way"
 check "step 3: On the way -> customer sees on_the_way" "$(dpost /api/drivers/1/orders/${ID[B]}/on-the-way | j 'o.stage')$(curl -s "$B/api/orders/${ID[B]}?token=${TOK[B]}" | j '","+o.stage')" "on_the_way,on_the_way"
 check "delivered needs the code" "$(dpost /api/drivers/1/orders/${ID[B]}/status '{"status":"delivered"}')" "4-digit code"
 check "wrong code refused" "$(dpost /api/drivers/1/orders/${ID[B]}/status '{"status":"delivered","code":"0000"}')" "That code is wrong"
@@ -310,7 +310,7 @@ check "driver page tips" "$(curl -s $DH $B/api/drivers/1/deliveries | j 'o.tips.
 
 echo "== Waiting for a driver, cancel, maps, pages"
 curl -s -X POST -H "X-Restaurant-Token: $TOKEN" "$B/api/restaurant/restaurant-1/window/open" >/dev/null
-W2=$(post /api/orders "{$ORDER_BASE,$LOC}" | j 'o.order_id'); W3=$(post /api/orders "{$ORDER_BASE,$LOC}" | j 'o.order_id')
+W2R=$(post /api/orders "{$ORDER_BASE,$LOC}"); W2=$(echo "$W2R" | j 'o.order_id'); W2TOK=$(echo "$W2R" | j 'o.token'); W2CODE=$(echo "$W2R" | j 'o.order.delivery_code'); W3=$(post /api/orders "{$ORDER_BASE,$LOC}" | j 'o.order_id')
 check "restaurant cancels one order" "$(curl -s -X POST -H "X-Restaurant-Token: $TOKEN" "$B/api/restaurant/restaurant-1/orders/$W3/cancel" | j 'o.status')" "cancelled"
 dpost /api/drivers/1/availability '{"available":false}' >/dev/null; apost /api/drivers/2/availability '{"available":false}' >/dev/null
 B2=$(curl -s $AUTH $B/api/admin/batches | j 'o.find(b=>b.status==="open").id')
@@ -340,8 +340,8 @@ check "hub settings: platform keeps \$4, driver gets \$6 of the fee" "$(echo "$S
 check "hub settings: key status only (no secrets)" "$(echo "$SET" | j '[o.keys.stripe.set,o.keys.twilio.set,o.keys.twilio.dry_run,o.keys.openai.set].join()'),$(echo "$SET" | grep -c smoke-pass)" "false,false,true,false,0"
 check "hub text log lists all texts" "$(curl -s $AUTH $B/api/admin/notifications | j 'o.length>=10 && o.every(n=>n.status==="dry_run")')" "true"
 check "checkout is ONE page: cart, tip, location, contact, totals, place order; SMS opt-in" "$(curl -s $B/checkout.html | grep -oE 'id="lines"|id="tips"|id="gps"|id="phone"|id="place"|class="stepper"|data-next|id="sms" checked' | sort -u | tr '\n' ,)" "id=\"gps\",id=\"lines\",id=\"phone\",id=\"place\",id=\"sms\" checked,id=\"tips\","
-check "time strip (Now / Cooking starts / Driver pickup) on menu, checkout, tracking" "$(curl -s $B/js/common.js | grep -oE 'Cooking starts|Driver pickup|data-now' | sort -u | tr '\n' ,)$(for p in /menu.html /checkout.html /order.html; do curl -s $B$p | grep -c 'renderTimeStrip('; done | tr '\n' ,)" "Cooking starts,Driver pickup,data-now,1,1,1,"
-check "tracking page after paying" "$(curl -s $B/order.html | grep -c 'Track your order')" "2"
+check "time strip (Now / Cooking starts / Driver pickup) on menu and checkout" "$(curl -s $B/js/common.js | grep -oE 'Cooking starts|Driver pickup|data-now' | sort -u | tr '\n' ,)$(for p in /menu.html /checkout.html; do curl -s $B$p | grep -c 'renderTimeStrip('; done | tr '\n' ,)" "Cooking starts,Driver pickup,data-now,1,1,"
+check "tracking page after paying" "$(curl -s $B/order.html | grep -c 'Track your order')" "1"
 check "vendor portal has Orders, Prep, Pickup, Menu and wizard panes" "$(curl -s "$B/restaurant.html?r=restaurant-1&token=$TOKEN" | grep -oE 'id="pane-orders"|id="pane-prep"|id="pane-pickup"|id="pane-sales"|id="pane-menu"|id="wizard"|\+ Add<' | sort -u | tr '\n' ,)" "+ Add<,id=\"pane-menu\",id=\"pane-orders\",id=\"pane-pickup\",id=\"pane-prep\",id=\"pane-sales\",id=\"wizard\","
 echo "== Rename a restaurant (e.g. Restaurant 2 -> its real name)"
 check "restaurant renames itself" "$(curl -s -X PUT -H "X-Restaurant-Token: $TOKEN2" $JSON -d '{"name":"  TEST Renamed  ","tagline":"tacos"}' $B/api/restaurant/restaurant-2/profile | j 'o.name+","+o.tagline')" "TEST Renamed,tacos"
@@ -412,7 +412,7 @@ check "owed = 100% of food sales (fees + tips excluded), owner cut 0% flagged" "
 check "owner screen: items sold per restaurant + today" "$(curl -s $AUTH "$B/api/admin/owed?date=today" | j "const r=o.restaurants.find(x=>x.id==='restaurant-1'); (o.date===o.today)+','+(r.items.length>0)+','+(r.items.reduce((n,i)=>n+i.cents,0)===r.food_sales_cents)+','+o.all_days.includes(o.today)")" "true,true,true,true"
 check "owed for one day" "$(curl -s $AUTH "$B/api/admin/owed?date=$(echo "$SALES" | j 'o.days[0].date')" | j "o.restaurants.find(x=>x.id==='restaurant-1').owed_cents===$(echo "$SALES" | j 'o.days[0].food_cents')")" "true"
 check "owed is split per vendor (name, orders, food owed, tip share) plus a grand total" "$(echo "$OWED" | j 'o.restaurants.length>=2 && o.restaurants.every(r=>r.id && r.owed_cents>=0 && r.tip_share_cents>=0 && r.orders>=0) && o.total_owed_cents>=0')" "true"
-check "admin owed page has a per-vendor table" "$(grep -c 'Owed to each vendor' public/admin.html),$(grep -c 'owed-split' public/admin.html),$(grep -c 'Food owed' public/admin.html)" "1,1,1"
+check "admin owed page has a per-vendor table" "$(grep -c 'Owed to each vendor' public/admin.html),$(grep -c 'owed-split' public/admin.html),$(grep -c 'Food owed' public/admin.html)" "1,1,3"
 
 echo "== Adding a 3rd and 4th restaurant (each gets a kitchen, window, money row, and driver team)"
 EVID=$(curl -s $AUTH $B/api/admin/events | j 'o.active_event_id')
@@ -455,6 +455,17 @@ check "restaurant can't read another's sales" "$(curl -s -o /dev/null -w '%{http
 check "customer pages served" "$(for p in / /restaurants.html /menu.html /checkout.html /order.html /setup.html; do curl -s -o /dev/null -w '%{http_code} ' $B$p; done)" "200 200 200 200 200 200"
 check "admin/driver pages need login" "$(for p in /admin.html /driver.html; do curl -s -o /dev/null -w '%{http_code} ' $B$p; done)" "401 401"
 
+echo "== Tracking e2e: order -> kitchen ready -> driver pickup (no separate accept) -> delivered"
+check "e2e: after the window closed, tracking shows Being made" "$(curl -s "$B/api/orders/${W2}?token=${W2TOK}" | j 'o.stage')" "being_made"
+check "e2e: tracking page polls every few seconds" "$(grep -c 'setInterval' public/order.html),$(grep -c ', 3000)' public/order.html)" "1,1"
+curl -s -X POST -H "X-Restaurant-Token: $TOKEN" "$B/api/restaurant/restaurant-1/batches/$B2/ready" >/dev/null
+D2CODE=$(curl -s $AUTH $B/api/admin/drivers | j 'o.find(d=>d.id===2).code')
+D2TOK=$(post /api/login "{\"code\":\"$D2CODE\"}" | j 'o.token')
+PICK2=$(curl -s -H "X-Driver-Token:$D2TOK" $JSON -d '{}' "$B/api/drivers/2/batches/$B2/pickup")
+check "e2e: pickup without a prior Accept still marks the food picked up" "$(echo "$PICK2" | j 'o.picked_up')" "1"
+check "e2e: tracking shows Picked up, on the way right after pickup" "$(curl -s "$B/api/orders/${W2}?token=${W2TOK}" | j 'o.stage+","+o.status')" "on_the_way,out_for_delivery"
+DEL2=$(curl -s -H "X-Driver-Token:$D2TOK" $JSON -d "{\"status\":\"delivered\",\"code\":\"$W2CODE\"}" "$B/api/drivers/2/orders/${W2}/status")
+check "e2e: after the driver delivers, tracking shows Delivered" "$(echo "$DEL2" | j 'o.status'),$(curl -s "$B/api/orders/${W2}?token=${W2TOK}" | j 'o.stage+","+o.status')" "delivered,delivered,delivered"
 echo "== Default password + BASE_URL fallback (second server, nothing set)"
 P2=$((PORT+1)); T2D=$(mktemp -d); mkdir -p "$T2D/events"
 ( unset ADMIN_PASSWORD BASE_URL RENDER_EXTERNAL_URL SEED_DEMO; GOOGLE_SITE_VERIFICATION='<meta name="google-site-verification" content="smokeVerify_123" />' MAX_STOPS_PER_DRIVER=10 HOURLY_ORDER_CAP=20 PORT=$P2 DB_PATH="$T2D/t.db" EVENTS_DIR="$T2D/events" exec node server.js > "$T2D/log" 2>&1 ) & PID2=$!

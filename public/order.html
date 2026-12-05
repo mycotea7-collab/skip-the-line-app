@@ -1,15 +1,12 @@
 <!doctype html>
 <!--
-  order.html?id=N&token=T - "TRACK YOUR ORDER" (customers land here after paying).
-  Time strip: Now · Cooking starts · Driver pickup (live countdowns).
-  Shows the batch timeline (window closes -> cooking -> pickup), a live map
-  (your pin, the restaurant, your driver once picked up), your stop # and ETA
-  (the same numbers your texts use), and live location sharing until delivery.
-  Polls every 10 seconds.
+  order.html?id=N&token=T - customer tracking (lands here after paying).
+  One phone screen, four big steps: Ordered -> Being made -> Picked up, on the way -> Delivered.
+  Polls every 3 seconds. Live location shares silently until delivery.
 -->
 <html lang="en">
 <head>
-    <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0b0b" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -19,43 +16,48 @@
   <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Track your order | Skip the Line</title>
   <meta name="description" content="Track your Skip the Line festival food order." />
-  <link rel="stylesheet" href="/css/style.css?v=t122" />
+  <link rel="stylesheet" href="/css/style.css?v=t124" />
 </head>
-<body>
+<body class="track">
   <header class="brand" data-back="/" data-back-label="Restaurants"></header>
   <main>
-    <h1 id="title">Track your order</h1>
-    <div class="time-strip" id="ts" hidden></div>
-    <div class="paper center eta-box">
-      <div class="muted" id="eta-label">Estimated arrival</div>
-      <div class="countdown" id="eta">--</div>
-      <div id="detail" class="big"></div>
+    <p class="track-rest" id="restaurant"></p>
+    <h1 id="title">Your order</h1>
+    <div class="track-when" id="when-box">
+      <div class="muted" id="when-label">Pickup</div>
+      <div class="track-eta" id="when">--</div>
+      <div class="track-detail" id="detail"></div>
     </div>
-    <!-- 4-digit handoff code: the driver types it to mark the order delivered. Also texted to the customer. -->
+    <ol class="track-stepper" id="steps"></ol>
     <div class="card code-card" id="code-card" hidden>
-      <div><div class="muted">Delivery code · give it to your driver</div><div class="code-big" id="code"></div></div>
-      <div class="muted" id="code-sent"></div>
+      <div><div class="muted">Give this code to your driver</div><div class="code-big" id="code"></div></div>
     </div>
-    <ul class="steps" id="steps"></ul>
-    <div class="map" id="map"></div>
+    <div class="map" id="map" hidden></div>
     <p class="live-line" id="live-note" hidden>
-      <span id="live-status">Sharing your live location with your driver — keep this page open.</span>
+      <span id="live-status"></span>
       <button type="button" class="small secondary" id="live-retry" hidden>Try sharing again</button>
     </p>
-    <details class="paper" id="summary-wrap" open><summary>Receipt</summary><div id="summary"></div></details>
+    <details class="track-items" id="summary-wrap"><summary>Items</summary><div id="summary"></div></details>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t122"></script>
+  <script src="/js/common.js?v=t124"></script>
   <script>
     const $ = (id) => document.getElementById(id);
-    // The 5 steps the customer sees (server field o.stage).
-    const STAGES = [['received', 'Order received'], ['preparing', 'Preparing'], ['picked_up', 'Picked up'], ['on_the_way', 'On the way'], ['delivered', 'Delivered']];
+    const STAGES = [
+      ['ordered', 'Ordered'],
+      ['being_made', 'Being made'],
+      ['on_the_way', 'Picked up, on the way'],
+      ['delivered', 'Delivered'],
+    ];
     const id = param('id');
     const qs = new URLSearchParams({ token: param('token') || '' });
-    if (param('session_id')) qs.set('session_id', param('session_id')); // returning from Stripe
+    if (param('session_id')) qs.set('session_id', param('session_id'));
     let map, layers = {}, dragging = false, last;
 
     async function drawMap(o) {
+      const show = o.stage === 'on_the_way' || o.stage === 'delivered';
+      $('map').hidden = !show;
+      if (!show) return;
       try {
         if (!map) map = await makeMap('map', { lat: o.lat, lng: o.lng }, 16);
         const L = window.L;
@@ -66,42 +68,54 @@
         };
         put('me', { lat: o.lat, lng: o.lng }, '📍', 'me', 'You' + (o.campsite ? ' · ' + o.campsite : ''));
         put('rest', o.restaurant_pin, '▣', 'rest', o.restaurant_name);
-        put('driver', o.driver_position, '🚚', 'driver', 'Your driver');
+        put('driver', o.driver_position, '🚚', 'driver', o.driver && o.driver.first_name ? o.driver.first_name : 'Your driver');
         const pts = [{ lat: o.lat, lng: o.lng }, o.restaurant_pin, o.driver_position].filter(Boolean);
         if (!last && pts.length > 1) map.fitBounds(pts.map((p) => [p.lat, p.lng]), { padding: [40, 40], maxZoom: 17 });
-      } catch (e) { $('map').innerHTML = `<p class="muted center">${esc(e.message)}</p>`; }
+      } catch (e) { $('map').hidden = true; }
+    }
+
+    function whenCopy(o) {
+      const b = o.batch || {};
+      if (o.stage === 'cancelled') return { label: '', value: '', detail: 'This order was cancelled.' };
+      if (o.stage === 'delivered') return { label: 'Delivered', value: o.delivered_at ? clock(o.delivered_at) : 'Done', detail: 'Enjoy your food.' };
+      if (o.stage === 'on_the_way') {
+        const name = (o.driver && o.driver.first_name) || 'Your driver';
+        const eta = o.eta && o.eta.eta_at ? `~${clock(o.eta.eta_at)}` : (b.pickup_at ? clock(b.pickup_at) : '--');
+        const mins = o.eta && o.eta.minutes != null ? ` · about ${o.eta.minutes} min` : '';
+        return { label: 'Estimated arrival' + mins, value: eta, detail: `${name} picked it up and is on the way.` };
+      }
+      if (o.stage === 'being_made') {
+        return { label: 'Driver pickup', value: b.pickup_at ? clock(b.pickup_at) : '--', detail: o.ready_for_pickup || (b.status === 'ready') ? 'Ready — waiting for your driver.' : 'The kitchen is making your order.' };
+      }
+      return { label: 'Driver pickup', value: b.pickup_at ? clock(b.pickup_at) : '--', detail: b.closes_at ? `Being made after ${clock(b.closes_at)}.` : 'Order received.' };
     }
 
     async function load() {
       try {
         const o = await api(`/api/orders/${encodeURIComponent(id)}?${qs}`);
+        $('restaurant').textContent = o.restaurant_name || '';
         $('title').textContent = `Order #${o.id}`;
         const idx = STAGES.findIndex(([k]) => k === o.stage);
-        $('steps').innerHTML = o.stage === 'cancelled' ? '<li class="cancelled">Cancelled</li>'
-          : STAGES.map(([, label], i) => `<li class="${i < idx ? 'done' : i === idx ? 'done now' : ''}">${label}</li>`).join('');
-        $('code-card').hidden = !o.delivery_code || o.stage === 'cancelled';
+        $('steps').innerHTML = o.stage === 'cancelled'
+          ? '<li class="track-step cancelled">Cancelled</li>'
+          : STAGES.map(([key, label], i) => {
+              const cls = i < idx ? 'done' : i === idx ? 'now' : '';
+              let extra = '';
+              if (key === 'on_the_way' && i === idx && o.driver && o.driver.first_name) {
+                extra = `<span class="track-sub">${esc(o.driver.first_name)} has your order</span>`;
+              }
+              return `<li class="track-step ${cls}">${esc(label)}${extra}</li>`;
+            }).join('');
+        $('code-card').hidden = !o.delivery_code || o.stage === 'cancelled' || o.stage === 'delivered';
         $('code').textContent = o.delivery_code || '';
-        $('code-sent').textContent = o.stage === 'delivered' ? 'Delivered - thanks!' : 'Also texted to you';
-        const b = o.batch || {};
-        renderTimeStrip('ts', b.closes_at && !['delivered', 'cancelled', 'out_for_delivery'].includes(o.status) ? b : null);
-        let detail = '';
-        if (o.payment_status === 'awaiting_payment') detail = 'Confirming payment...';
-        else if (o.status === 'placed' || o.status === 'accepted') detail = `Cooking starts ${clock(b.closes_at)}`;
-        else if (o.status === 'preparing') detail = o.ready_for_pickup || b.status === 'ready' ? 'Ready! Waiting for your driver' : `Cooking · pickup ~${clock(b.pickup_at)}`;
-        else if (o.status === 'out_for_delivery') detail = `${o.driver ? o.driver.first_name : 'Your driver'} ${o.stage === 'on_the_way' ? 'is on the way to you' : 'has picked up your food'}.` + (o.eta && o.eta.stop ? ` You're stop #${o.eta.stop}${o.eta.stops_before ? ` (${o.eta.stops_before} before you)` : ' - you\'re next'}.` : '');
-        else if (o.status === 'delivered') detail = 'Delivered. Enjoy!';
-        else if (o.status === 'cancelled') detail = 'Order cancelled';
-        $('detail').textContent = detail;
-        const live = o.eta && o.eta.eta_at && !['delivered', 'cancelled'].includes(o.status);
-        $('eta').textContent = live ? `~${clock(o.eta.eta_at)}` : o.status === 'delivered' ? '✓' : '--';
-        $('eta-label').textContent = live ? `Estimated arrival${o.eta.minutes != null ? ` · about ${o.eta.minutes} min` : ''}` : 'Estimated arrival';
-        $('live-note').hidden = !o.can_update_location;
+        const w = whenCopy(o);
+        $('when-label').textContent = w.label;
+        $('when').textContent = w.value;
+        $('detail').textContent = w.detail;
+        $('summary').innerHTML = (o.items || []).map((i) =>
+          `<div class="menu-item"><div>${i.qty} × ${esc(i.name)}${i.note ? `<small class="item-note">${esc(i.note)}</small>` : ''}</div></div>`
+        ).join('') || '<p class="muted">No items</p>';
         syncLive(o);
-        $('summary').innerHTML = `${o.items.map((i) => `<div class="menu-item"><div>${i.qty} × ${esc(i.name)}${i.note ? `<small class="item-note">${esc(i.note)}</small>` : ''}</div><div class="price">${money(i.line_total_cents)}</div></div>`).join('')}
-          <table class="totals"><tr><td>Subtotal</td><td>${money(o.subtotal_cents)}</td></tr><tr><td>Delivery</td><td>${money(o.delivery_fee_cents)}</td></tr>
-          ${o.tax_cents ? `<tr><td>Tax</td><td>${money(o.tax_cents)}</td></tr>` : ''}<tr><td>Tip</td><td>${o.tip_cents ? money(o.tip_cents) : 'No tip'}</td></tr>
-          <tr class="grand"><td>Total</td><td>${money(o.total_cents)}</td></tr></table>
-          <p class="muted" style="margin:4px 0 0">📍 ${esc(o.campsite || 'Map pin')}${o.location_note ? ' · ' + esc(o.location_note) : ''} · ${o.payment_status === 'due_on_delivery' ? 'Pay your driver on delivery' : esc(o.payment_status.replace(/_/g, ' '))}</p>`;
         await drawMap(o);
         last = o;
       } catch (e) { $('detail').innerHTML = `<span class="error">${esc(e.message)}</span>`; }
@@ -109,9 +123,10 @@
 
     let stopLive = null;
     function setLiveStatus(msg, kind) {
-      const ok = kind === 'ok';
-      $('live-status').innerHTML = ok ? esc(msg) : `<span class="error">${esc(msg)}</span>`;
-      $('live-retry').hidden = ok;
+      const fail = kind && kind !== 'ok';
+      $('live-note').hidden = !fail;
+      $('live-status').innerHTML = fail ? `<span class="error">${esc(msg)}</span>` : '';
+      $('live-retry').hidden = !fail;
     }
     function startWatch() {
       if (stopLive) { stopLive(); stopLive = null; }
@@ -125,12 +140,12 @@
     function syncLive(o) {
       const on = !!o.can_update_location;
       if (on && !stopLive) startWatch();
-      if (!on && stopLive) { stopLive(); stopLive = null; $('live-retry').hidden = true; }
+      if (!on && stopLive) { stopLive(); stopLive = null; $('live-note').hidden = true; $('live-retry').hidden = true; }
     }
     $('live-retry').onclick = () => startWatch();
 
     load();
-    setInterval(load, 10000);
+    setInterval(() => { if (!document.hidden) load(); }, 3000);
   </script>
 </body>
 </html>

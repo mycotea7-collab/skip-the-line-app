@@ -108,20 +108,19 @@ function setStatus(id, status, note) {
 }
 
 /**
- * The 5 steps the customer sees: received -> preparing -> picked up -> on the way -> delivered.
- *   received   placed / accepted (the order window is still collecting orders)
- *   preparing  the kitchen is cooking the batch
- *   picked_up  the driver has the food
- *   on_the_way the driver tapped "On the way" to this customer
- *   delivered  handed over (driver typed the customer's code)
+ * The 4 steps the customer sees:
+ *   ordered     placed / accepted (the window is still collecting orders)
+ *   being_made  the kitchen is cooking
+ *   on_the_way  the driver has picked the food up and is coming (picked up + on the way are one step)
+ *   delivered   handed over (driver typed the customer's code)
  */
-const STAGES = ['received', 'preparing', 'picked_up', 'on_the_way', 'delivered'];
+const STAGES = ['ordered', 'being_made', 'on_the_way', 'delivered'];
 function stage(order) {
   if (order.status === 'cancelled') return 'cancelled';
   if (order.status === 'delivered') return 'delivered';
-  if (order.status === 'out_for_delivery') return order.on_the_way_at ? 'on_the_way' : 'picked_up';
-  if (order.status === 'preparing') return 'preparing';
-  return 'received';
+  if (order.status === 'out_for_delivery') return 'on_the_way';
+  if (order.status === 'preparing') return 'being_made';
+  return 'ordered';
 }
 
 /** The platform's share of this order's delivery fee (capped at the fee itself). */

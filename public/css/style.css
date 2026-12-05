@@ -1274,3 +1274,58 @@ body.portal #desk, body.wide main, body.kds #desk { padding-bottom: 88px; }
   .store .name { font-size: 1.3rem; }
   .tabbar button, .tabbar a, .admin-tabbar a { font-size: .78rem; }
 }
+
+/* =====================================================================
+   t124u - customer tracking: one phone screen, 4 big vertical steps
+   ===================================================================== */
+body.track main { padding-bottom: 40px; }
+body.track h1 { font-size: 2rem; margin: 0 0 12px; }
+.track-rest { margin: 8px 0 0; font-size: 1.2rem; font-weight: 800; color: var(--gold); }
+.track-when {
+  background: #141414;
+  border: 2px solid var(--gold);
+  border-radius: 16px;
+  padding: 16px 16px 14px;
+  margin: 0 0 16px;
+  text-align: center;
+}
+.track-when .muted, #when-label { font-size: 1rem; color: #e8dfc8; font-weight: 700; }
+.track-eta { font-size: 2.2rem; line-height: 1.1; font-weight: 900; color: var(--gold); margin: 4px 0; }
+.track-detail { font-size: 1.15rem; font-weight: 700; color: #f5f1e6; }
+ol.track-stepper { list-style: none; padding: 0; margin: 0 0 16px; display: flex; flex-direction: column; gap: 10px; }
+.track-step {
+  display: block;
+  background: #141414;
+  color: #cfc6b0;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  padding: 14px 16px;
+  font-size: 1.2rem;
+  font-weight: 800;
+  min-height: 56px;
+}
+.track-step.done { color: #f5f1e6; border-color: var(--gold); }
+.track-step.done::before { content: '✓  '; color: var(--gold); }
+.track-step.now {
+  background: var(--gold);
+  color: #111;
+  border-color: var(--gold);
+  font-size: 1.55rem;
+  font-weight: 900;
+  min-height: 76px;
+  padding: 18px 16px;
+}
+.track-step.now::before { content: none; }
+.track-step .track-sub { display: block; font-size: 1.05rem; font-weight: 700; margin-top: 4px; }
+.track-step.cancelled { color: var(--danger); border-color: var(--danger); }
+body.track .code-card { margin-bottom: 16px; }
+body.track .map { height: 220px; margin: 0 0 16px; border-radius: 16px; }
+.track-items {
+  background: #141414;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 8px 14px;
+  color: #f5f1e6;
+}
+.track-items summary { font-size: 1.1rem; font-weight: 800; min-height: 48px; display: flex; align-items: center; cursor: pointer; }
+body.track .live-line { margin: 8px 0 12px; }
