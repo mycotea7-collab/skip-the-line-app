@@ -80,6 +80,7 @@ router.get('/:rid/dashboard', (req, res) => {
         campsite: o.campsite, subtotal_cents: o.subtotal_cents, tip_restaurant_cents: o.tip_restaurant_cents,
         driver_name: o.driver_name, created_at: o.created_at, stage: orders.stage(o),
         picked_up_at: o.picked_up_at || null, on_the_way_at: o.on_the_way_at || null,
+        ready_for_pickup: Boolean(o.ready_for_pickup),
       })),
     };
   });
@@ -132,6 +133,21 @@ router.post('/:rid/batches/:bid/ready', async (req, res, next) => {
   } catch (e) {
     next(e);
   }
+});
+
+router.post('/:rid/orders/:oid/ready', async (req, res, next) => {
+  const s = scope(req, res);
+  if (!s) return;
+  const id = Number(req.params.oid);
+  const o = orders.getOrder(id);
+  if (!o || o.event_id !== s.eventId || o.restaurant_id !== s.rid) return res.status(404).json({ error: 'Order not found.' });
+  const ready = !(req.body && req.body.ready === false);
+  try {
+    const batch = batches.setOrderReady(id, ready);
+    if (batch && batch.status === 'ready') await dispatch.dispatchPending();
+    const fresh = orders.getOrder(id);
+    res.json({ id, ready_for_pickup: Boolean(fresh && fresh.ready_for_pickup), batch_status: batch && batch.status, batch });
+  } catch (e) { next(e); }
 });
 
 router.post('/:rid/orders/:oid/cancel', (req, res) => {

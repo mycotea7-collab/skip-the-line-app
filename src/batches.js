@@ -24,10 +24,12 @@
  * (default HOURLY_ORDER_CAP = 20, editable on its page). A full window sends
  * new orders to the next one, which starts when the full one closes.
  * "Stop taking orders" on the dashboard ends service: no new orders at all.
- * WINDOWS CLOSE ON THE CLOCK (Michael, t88u): each restaurant has a `window_offset`
- * (minutes past the hour its windows close on; restaurant-1 = 0 -> 7:00, 8:00 ...,
- * restaurant-2 = 30 -> 7:30, 8:30 ...) so the two kitchens alternate. Every window
- * ends on the restaurant's next boundary, never "60 minutes after the tap": a window
+ * WINDOWS CLOSE ON THE CLOCK (Michael, t88u / t119u): each restaurant has a `window_offset`
+ * (minutes past the hour its windows close on). Close times stay on two waves, :00 and :30,
+ * even when there are more than two restaurants: new slots are assigned to the less-used
+ * wave (tie goes to :00), so restaurant 3 shares the hour with restaurant 1, restaurant 4
+ * shares :30 with restaurant 2, and so on. The organizer can still move a restaurant.
+ * Every window ends on the restaurant's next boundary, never "60 minutes after the tap": a window
  * opened at 6:50 runs to 7:00 (offset 0) or 7:30 (offset 30), then they roll hourly.
  * It always closes at the very next boundary, even if that's only minutes away (t89u).
  * Only the organizer (admin) sets the offset; restaurant owners can't (t89u).
@@ -64,14 +66,10 @@ function getUpcomingBatch(eventId, restaurantId) {
   return db.prepare("SELECT * FROM batches WHERE event_id = ? AND restaurant_id = ? AND status = 'upcoming' ORDER BY opens_at LIMIT 1").get(eventId, restaurantId) || null;
 }
 
-const STAGGER_DEFAULTS = { 'restaurant-1': 0, 'restaurant-2': 30 }; // starter slots alternate
-
 /** Minutes past the hour this restaurant's windows close on (0-59; its setting, else the slot default). */
 function windowOffset(r) {
   const W = config.orderWindowMinutes;
-  const n = Number(r && r.window_offset);
-  if (r && r.window_offset !== undefined && r.window_offset !== null && Number.isInteger(n) && n >= 0) return n % W;
-  return (STAGGER_DEFAULTS[r && r.id] || 0) % W;
+  return events.chosenWindowOffset(r) % W;
 }
 
 /** Window boundaries for r: local midnight + offset + k * window length. Returns the first one >= t. */
@@ -219,6 +217,12 @@ function closeWindow(batchId) {
     if (o.status === 'placed') orders.setStatus(o.id, 'accepted', 'Order window closed - accepted');
     orders.setStatus(o.id, 'preparing', `Order window closed - cooking from ${iso(b.closes_at)}, pickup at ${iso(pickupAt)}`);
   }
+  // If the kitchen already bumped every ticket during the window, flip the batch now.
+  // Empty windows stay "cooking" — they are not ready just because there is nothing left to bump.
+  const stats = db.prepare(
+    "SELECT SUM(CASE WHEN ready_for_pickup = 0 THEN 1 ELSE 0 END) AS waiting, COUNT(*) AS live FROM orders WHERE batch_id = ? AND status != 'cancelled' AND IFNULL(payment_status,'') != 'awaiting_payment'"
+  ).get(b.id);
+  if (stats.live > 0 && stats.waiting === 0) markReady(b.id);
   // Routes and the 15s tick call dispatch after this returns, so tests that
   // close a window synchronously still get a batch object back immediately.
   return getBatch(b.id);
@@ -235,6 +239,30 @@ function markReady(batchId) {
   for (const o of list) {
     db.prepare("UPDATE orders SET ready_for_pickup = 1, updated_at = datetime('now') WHERE id = ?").run(o.id);
     orders.addOrderEvent(o.id, 'preparing', 'Batch ready for pickup');
+  }
+  return getBatch(b.id);
+}
+
+/** Kitchen bumped (or recalled) one ticket. When every ticket in a cooking batch is bumped, the batch goes ready. */
+function setOrderReady(orderId, ready) {
+  const o = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
+  if (!o) throw Object.assign(new Error('Order not found.'), { status: 404 });
+  if (['cancelled', 'delivered', 'out_for_delivery'].includes(o.status)) {
+    throw Object.assign(new Error('That order is no longer in the kitchen.'), { status: 409 });
+  }
+  const b = getBatch(o.batch_id);
+  if (!b) throw Object.assign(new Error('Batch not found.'), { status: 404 });
+  const flag = ready ? 1 : 0;
+  db.prepare("UPDATE orders SET ready_for_pickup = ?, updated_at = datetime('now') WHERE id = ?").run(flag, o.id);
+  orders.addOrderEvent(o.id, o.status, ready ? 'Ticket bumped: ready for pickup' : 'Ticket recalled: back on the board');
+  if (ready && b.status === 'cooking') {
+    const left = db.prepare(
+      "SELECT COUNT(*) AS n FROM orders WHERE batch_id = ? AND status != 'cancelled' AND IFNULL(payment_status,'') != 'awaiting_payment' AND ready_for_pickup = 0"
+    ).get(b.id).n;
+    if (left === 0) markReady(b.id);
+  } else if (!ready && b.status === 'ready') {
+    const out = db.prepare("SELECT COUNT(*) AS n FROM orders WHERE batch_id = ? AND status IN ('out_for_delivery','delivered')").get(b.id).n;
+    if (!out) db.prepare("UPDATE batches SET status = 'cooking' WHERE id = ?").run(b.id);
   }
   return getBatch(b.id);
 }
@@ -300,4 +328,4 @@ function listForRestaurant(eventId, restaurantId) {
     .all(eventId, restaurantId);
 }
 
-module.exports = { windowOffset, alignedClose, boundaryAtOrAfter, hourlyCap, liveCount, getBatch, getOpenBatch, getUpcomingBatch, targetWindow, closeDueWindows, openWindow, closeWindow, markReady, refreshStatus, tick, nextScheduled, listForRestaurant };
+module.exports = { windowOffset, alignedClose, boundaryAtOrAfter, hourlyCap, liveCount, getBatch, getOpenBatch, getUpcomingBatch, targetWindow, closeDueWindows, openWindow, closeWindow, markReady, setOrderReady, refreshStatus, tick, nextScheduled, listForRestaurant };

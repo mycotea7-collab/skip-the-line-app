@@ -47,6 +47,7 @@ check "vendor portal: Orders, Prep, Pickup, Menu & settings, kitchen card, Total
 
 check "kitchen explains scheduled pickup after an early close" "$(grep -c 'Pickup is the scheduled time' public/restaurant.html),$(grep -c 'function pickupExplain' public/restaurant.html)" "1,1"
 check "restaurant first-run wizard: name, skippable logo, menu and prices" "$(grep -c 'id="wizard"' public/restaurant.html),$(grep -c 'id="wiz-name"' public/restaurant.html),$(grep -c 'id="wiz-finish"' public/restaurant.html),$(grep -c 'Set up your restaurant' public/restaurant.html)" "1,1,1,1"
+check "Orders screen is a kitchen display: ticket grid, big bump, timers, highlighted requests" "$(grep -c 'kds-board' public/restaurant.html),$(grep -c 'kds-ticket' public/restaurant.html),$(grep -c 'kds-bump' public/restaurant.html),$(grep -c 'kds-timer' public/restaurant.html),$(grep -c 'kds-mod' public/restaurant.html),$(grep -c 'data-recall' public/restaurant.html)" "1,1,2,1,1,1"
 check "owner screen: per-restaurant cards, Owed to vendor, total owed" "$(cat public/admin.html | grep -oE 'Owner<|Sold today|Owed to vendor|Total owed to vendors|/api/admin/owed|Food sales only. Delivery fees and tips are not included.|Back to customer view' | sort -u | wc -l | tr -d ' ')" "7"
 check "admin Drivers: team picker + smart split panel; driver page shows team" "$(grep -cE 'data-team=|id="teams"|data-resplit=|Smart split' public/admin.html | tr -d ' '),$(grep -cE 'id="team-note"|smart routing|Smart routing' public/driver.html | tr -d ' ')" "5,2"
 check "restaurant page: name field first, demo warning, customer-page link; admin can rename; home page refreshes" "$(grep -cE 'id="p-name"|id="demo-note"|Your name on the home page|View the customer home page' public/restaurant.html | tr -d ' '),$(grep -cE 'data-rename=|Orders per window|hourly_order_cap' public/admin.html | tr -d ' '),$(grep -c 'setInterval' public/index.html | tr -d ' ')" "1,2,1"
@@ -54,7 +55,7 @@ check "logo upload on restaurant and admin pages; home cards use the image" "$(g
 check "one location button in checkout, GPS reused; tracking page has no manual GPS button after pay" "$(grep -c 'id="gps"' public/checkout.html),$(grep -c DeliveryLoc public/js/common.js | tr -d ' '),$(grep -c askGps public/checkout.html | tr -d ' '),$(grep -cE 'Update with GPS|Drag my pin|id="loc-gps"|id="loc-pin"' public/order.html | tr -d ' ')" "1,1,3,0"
 check "menu has a Special requests box and Add to cart on each item; notes are editable in the cart" "$(grep -c 'Special requests' public/menu.html),$(grep -c 'Add to cart' public/menu.html),$(grep -c 'data-note-for' public/menu.html | tr -d ' '),$(grep -c 'data-edit-note' public/menu.html | tr -d ' '),$(grep -c 'data-edit-note' public/checkout.html | tr -d ' '),$(grep -c setNote public/js/common.js | tr -d ' ')" "4,2,2,2,2,1"
 check "portal rows have a description box (setup + menu tab); customers see it under the item with tap-to-expand" "$(grep -c 'data-sd=' public/restaurant.html),$(grep -c 'data-desc=' public/restaurant.html),$(grep -c 'sample\|Sample' public/restaurant.html),$(grep -c 'small.long' public/menu.html),$(grep -c 'description' public/menu.html)" "1,1,0,1,2"
-check "css and js are versioned so phones load the new files" "$(grep -l 'style.css?v=t118' public/*.html | wc -l | tr -d ' '),$(grep -l 'common.js?v=t118' public/*.html | wc -l | tr -d ' ')" "13,13"
+check "css and js are versioned so phones load the new files" "$(grep -l 'style.css?v=t120' public/*.html | wc -l | tr -d ' '),$(grep -l 'common.js?v=t120' public/*.html | wc -l | tr -d ' ')" "13,13"
 check "tracking page auto-shares live location until delivered" "$(grep -c 'Sharing your live location with your driver' public/order.html),$(grep -c startLiveTracking public/js/common.js | tr -d ' '),$(grep -c 'id="live-retry"' public/order.html | tr -d ' '),$(grep -c "loc.source === 'live'" src/geo.js | tr -d ' ')" "1,1,1,1"
 check "defaults are 10 stops per driver and 20 orders per window" "$(MAX_STOPS_PER_DRIVER= HOURLY_ORDER_CAP= node -e 'const c=require("./src/config"); console.log(c.maxStopsPerDriver+","+c.hourlyOrderCap)')" "10,20"
 check "opening hours use Eastern time even if the server clock is UTC" "$(TZ=UTC node -e '
@@ -228,7 +229,7 @@ check "pickup blocked until batch ready" "$(dpost /api/drivers/1/batches/$BATCH/
 check "Batch ready" "$(curl -s -X POST -H "X-Restaurant-Token: $TOKEN" "$B/api/restaurant/restaurant-1/batches/$BATCH/ready" | j 'o.status')" "ready"
 DELR=$(curl -s $DH $B/api/drivers/1/deliveries)
 check "kitchen marked ready -> driver sees Ready for pickup and the items per stop" "$(echo "$DELR" | j 'const p=o.next_pickup; const live=o.deliveries.filter(d=>!["delivered","cancelled"].includes(d.status)); [Boolean(p.ready),p.restaurant_name,live.length,live.every(d=>d.items&&d.items.length)].join()')" "true,TEST Grill,5,true"
-check "driver page says Ready for pickup" "$(grep -c 'Ready for pickup' public/driver.html | tr -d ' ')" "4"
+check "driver page says Ready for pickup" "$(grep -c 'Ready for pickup' public/driver.html | tr -d ' ')" "5"
 
 echo "== Driver picks up the batch: route + ETAs + texts"
 dpost /api/drivers/1/location '{"lat":40,"lng":-75}' >/dev/null
@@ -390,6 +391,42 @@ check "owed for one day" "$(curl -s $AUTH "$B/api/admin/owed?date=$(echo "$SALES
 check "owed is split per vendor (name, orders, food owed, tip share) plus a grand total" "$(echo "$OWED" | j 'o.restaurants.length>=2 && o.restaurants.every(r=>r.id && r.owed_cents>=0 && r.tip_share_cents>=0 && r.orders>=0) && o.total_owed_cents>=0')" "true"
 check "admin owed page has a per-vendor table" "$(grep -c 'Owed to each vendor' public/admin.html),$(grep -c 'owed-split' public/admin.html),$(grep -c 'Food owed' public/admin.html)" "1,1,1"
 
+echo "== Adding a 3rd and 4th restaurant (each gets a kitchen, window, money row, and driver team)"
+EVID=$(curl -s $AUTH $B/api/admin/events | j 'o.active_event_id')
+S3=$(curl -s $AUTH $JSON -d '{}' $B/api/admin/events/$EVID/slots)
+S4=$(curl -s $AUTH $JSON -d '{}' $B/api/admin/events/$EVID/slots)
+check "new slots are restaurant-3 and restaurant-4 with their own login and kitchen URLs" "$(echo "$S3" | j 'o.id+","+Boolean(o.login_url)+","+Boolean(o.dashboard_url)+","+Boolean(o.setup_url)'),$(echo "$S4" | j 'o.id')" "restaurant-3,true,true,true,restaurant-4"
+check "new restaurants get balanced window waves (:00 then :30)" "$(echo "$S3" | j 'o.window_offset'),$(echo "$S4" | j 'o.window_offset')" "0,30"
+T3=$(echo "$S3" | j 'o.login_url.split("token=")[1]')
+T4=$(echo "$S4" | j 'o.login_url.split("token=")[1]')
+curl -s -X PUT -H "X-Restaurant-Token: $T3" $JSON -d '{"name":"Gillians","menu":[{"name":"Fish Sandwich","price":11,"description":"fried fish"}]}' $B/api/restaurant/restaurant-3/menu >/dev/null
+curl -s -X PUT -H "X-Restaurant-Token: $T3" $JSON -d '{"name":"Gillians"}' $B/api/restaurant/restaurant-3/profile >/dev/null
+curl -s -X PUT -H "X-Restaurant-Token: $T4" $JSON -d '{"name":"Lake Fries","menu":[{"name":"Loaded Fries","price":8,"description":"cheese and gravy"}]}' $B/api/restaurant/restaurant-4/menu >/dev/null
+curl -s -X PUT -H "X-Restaurant-Token: $T4" $JSON -d '{"name":"Lake Fries"}' $B/api/restaurant/restaurant-4/profile >/dev/null
+check "kitchen dashboards exist for the new restaurants" "$(curl -s -o /dev/null -w '%{http_code}' -H "X-Restaurant-Token: $T3" $B/api/restaurant/restaurant-3/dashboard),$(curl -s -o /dev/null -w '%{http_code}' -H "X-Restaurant-Token: $T4" $B/api/restaurant/restaurant-4/dashboard)" "200,200"
+check "home and public API list all four named restaurants" "$(curl -s $B/api/restaurants | j 'o.restaurants.map(r=>r.id).join(",")+":"+o.restaurants.find(r=>r.id==="restaurant-3").name+":"+o.restaurants.find(r=>r.id==="restaurant-4").name')" "restaurant-1,restaurant-2,restaurant-3,restaurant-4:Gillians:Lake Fries"
+check "admin teams include a row for every named restaurant" "$(curl -s $AUTH $B/api/admin/teams | j 'o.restaurants.map(r=>r.id).join(",")')" "restaurant-1,restaurant-2,restaurant-3,restaurant-4"
+check "owed-to-vendors has a row for each of the four restaurants plus a grand total" "$(curl -s $AUTH $B/api/admin/owed | j 'o.restaurants.map(r=>r.id).join(",")+":"+o.restaurants.length+":"+(typeof o.total_owed_cents==="number")')" "restaurant-1,restaurant-2,restaurant-3,restaurant-4:4:true"
+# Put a driver on Gillians' team first, then open the window, place two orders, close, bump tickets.
+ND=$(curl -s $AUTH $JSON -d '{"name":"Ezra","restaurant_id":"restaurant-3"}' $B/api/admin/drivers)
+EID=$(echo "$ND" | j 'o.id')
+check "a driver can be teamed to the new restaurant" "$(echo "$ND" | j 'String(o.run_restaurant_id||o.team_restaurant_id||"")')" "restaurant-3"
+curl -s $AUTH $JSON -d '{"available":true}' $B/api/drivers/$EID/availability >/dev/null
+curl -s -X POST -H "X-Restaurant-Token: $T3" $B/api/restaurant/restaurant-3/window/open >/dev/null
+ITEM3=$(curl -s $B/api/restaurants/restaurant-3 | j 'o.menu[0].id')
+G1=$(curl -s $JSON -d "{\"restaurant_id\":\"restaurant-3\",\"items\":[{\"id\":\"$ITEM3\",\"qty\":2,\"note\":\"no mayo\"}],\"customer\":{\"name\":\"Alex Gillian\",\"phone\":\"5550300001\"},\"delivery\":{\"campsite\":\"G-1\"},\"location\":{\"lat\":40.02,\"lng\":-74.99,\"source\":\"pin\"}}" $B/api/orders | j 'o.order_id')
+G2=$(curl -s $JSON -d "{\"restaurant_id\":\"restaurant-3\",\"items\":[{\"id\":\"$ITEM3\",\"qty\":1}],\"customer\":{\"name\":\"Sam Lakes\",\"phone\":\"5550300002\"},\"delivery\":{\"campsite\":\"G-2\"},\"location\":{\"lat\":40.021,\"lng\":-74.991,\"source\":\"pin\"}}" $B/api/orders | j 'o.order_id')
+GBATCH=$(curl -s -H "X-Restaurant-Token: $T3" $B/api/restaurant/restaurant-3/dashboard | j 'o.slots.find(s=>s.status==="open").id')
+curl -s -X POST -H "X-Restaurant-Token: $T3" $B/api/restaurant/restaurant-3/batches/$GBATCH/close >/dev/null
+check "bump one Gillians ticket to ready" "$(curl -s -X POST -H "X-Restaurant-Token: $T3" $JSON -d '{"ready":true}' $B/api/restaurant/restaurant-3/orders/$G1/ready | j 'o.ready_for_pickup+","+o.batch_status')" "true,cooking"
+check "undo brings that ticket back onto the board" "$(curl -s -X POST -H "X-Restaurant-Token: $T3" $JSON -d '{"ready":false}' $B/api/restaurant/restaurant-3/orders/$G1/ready | j 'o.ready_for_pickup+","+o.batch_status')" "false,cooking"
+curl -s -X POST -H "X-Restaurant-Token: $T3" $JSON -d '{"ready":true}' $B/api/restaurant/restaurant-3/orders/$G1/ready >/dev/null
+check "bumping the last ticket marks the window ready for pickup" "$(curl -s -X POST -H "X-Restaurant-Token: $T3" $JSON -d '{"ready":true}' $B/api/restaurant/restaurant-3/orders/$G2/ready | j 'o.ready_for_pickup+","+o.batch_status')" "true,ready"
+DE=$(curl -s $AUTH $B/api/drivers/$EID/deliveries)
+check "that driver has a Gillians section with ready orders and items" "$(echo "$DE" | j 'const r=(o.runs||[]).find(x=>x.restaurant_id==="restaurant-3")||{}; const d=o.deliveries.filter(x=>x.restaurant_id==="restaurant-3"); [Boolean(r.restaurant_id),Boolean(r.ready||d.some(x=>x.ready_for_pickup||x.batch_status==="ready")),d.length,d.every(x=>x.items&&x.items.length)].join()')" "true,true,2,true"
+check "KDS dashboard tickets include the special request and ready flags" "$(curl -s -H "X-Restaurant-Token: $T3" $B/api/restaurant/restaurant-3/dashboard | j 'const s=o.slots.find(x=>x.id=='$GBATCH'); const a=s.orders.find(x=>x.id=='$G1'); [s.status,a.ready_for_pickup,a.items.some(i=>i.note==="no mayo")].join()')" "ready,true,true"
+
+
 check "restaurant can't read another's sales" "$(curl -s -o /dev/null -w '%{http_code}' -H "X-Restaurant-Token: $TOKEN2" $B/api/restaurant/restaurant-1/sales)" "403"
 
 check "customer pages served" "$(for p in / /restaurants.html /menu.html /checkout.html /order.html /setup.html; do curl -s -o /dev/null -w '%{http_code} ' $B$p; done)" "200 200 200 200 200 200"
@@ -466,6 +503,7 @@ process.env.SEED_DEMO='0';ev.updateRestaurant(e.id,'restaurant-1',{name:'Restaur
 echo "== Staggered windows: restaurant 1 closes on the hour, restaurant 2 at half past (fixed clock)"
 WT=$(mktemp -d); WA=$(node scripts/window-align-test.js "$WT" 2>/dev/null); rm -rf "$WT"
 check "starter slots default to :00 / :30" "$WA" "seed:2 | offsets:0/30"
+check "3rd and 4th restaurants share the :00 / :30 waves (3rd joins :00, 4th joins :30)" "$WA" "new slots share waves R3:0 R4:30"
 check "demo seed at 6:50 snaps: R1 to 7:00, R2 to 7:30 (+30 min cook)" "$WA" "open@6:50 R1 18:50-19:00/19:30 R2 18:50-19:30/20:00"
 check "7:05: R1 cooking, new orders roll into R1 7:00-8:00; R2 still open to 7:30" "$WA" "7:05 R1 next 19:00-20:00/20:30 R2 still 18:50-19:30/20:00 | R1 first batch cooking"
 check "missed hours roll into each restaurant's own slot (9:10 -> R1 9-10, R2 8:30-9:30)" "$WA" "9:10 R1 21:00-22:00/22:30 R2 20:30-21:30/22:00 | R2 created 20:30-21:30/22:00"
@@ -477,7 +515,7 @@ check "changed setting takes effect" "$WA" "R1 now :30 -> tap 6:50 closes 19:30"
 check "public API shows each restaurant's offset" "$(curl -s $B/api/restaurants | j 'o.restaurants.map(r=>r.id+":"+r.window_offset).join()')" "restaurant-1:0,restaurant-2:30"
 EVID=$(curl -s $AUTH $B/api/admin/events | j 'o.active_event_id')
 check "restaurant owner can't change window times (403, unchanged)" "$(curl -s -o /dev/null -w '%{http_code}' -X PUT $JSON -H "X-Restaurant-Token: $TOKEN" -d '{"window_offset":30}' $B/api/restaurant/restaurant-1/profile),$(curl -s $B/api/restaurants | j 'o.restaurants[0].window_offset')" "403,0"
-check "admin sets it per restaurant (bad value refused, slots list shows it)" "$(curl -s -X PUT $AUTH $JSON -d '{"window_offset":30}' $B/api/admin/events/$EVID/slots/restaurant-1/window-offset | j 'o.window_offset'),$(curl -s -o /dev/null -w '%{http_code}' -X PUT $AUTH $JSON -d '{"window_offset":75}' $B/api/admin/events/$EVID/slots/restaurant-1/window-offset),$(curl -s $AUTH $B/api/admin/events/$EVID/slots | j 'o.map(x=>x.window_offset).join("/")'),$(curl -s -X PUT $AUTH $JSON -d '{"window_offset":0}' $B/api/admin/events/$EVID/slots/restaurant-1/window-offset | j 'o.window_offset')" "30,400,30/30,0"
+check "admin sets it per restaurant (bad value refused, slots list shows it)" "$(curl -s -X PUT $AUTH $JSON -d '{"window_offset":30}' $B/api/admin/events/$EVID/slots/restaurant-1/window-offset | j 'o.window_offset'),$(curl -s -o /dev/null -w '%{http_code}' -X PUT $AUTH $JSON -d '{"window_offset":75}' $B/api/admin/events/$EVID/slots/restaurant-1/window-offset),$(curl -s $AUTH $B/api/admin/events/$EVID/slots | j 'o.map(x=>x.window_offset).join("/")'),$(curl -s -X PUT $AUTH $JSON -d '{"window_offset":0}' $B/api/admin/events/$EVID/slots/restaurant-1/window-offset | j 'o.window_offset')" "30,400,30/30/0/30,0"
 check "window setting only on the Admin screen, not the vendor portal" "$(grep -cE 'woff|window_offset|Order windows' public/restaurant.html),$(grep -c "data-woff" public/admin.html)" "0,2"
 echo "== Fallback: other-team drivers still get a ready batch when this restaurant has no one on shift"
 # The seed check above cleared restaurant-1's menu. Put a burger back through the running server so we can place a test order.

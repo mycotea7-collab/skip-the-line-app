@@ -174,13 +174,43 @@ function saveEvent(ev) {
   return clean;
 }
 
-/** Add an EMPTY restaurant slot to an event. Returns the new slot. */
+/** Minutes past the hour this slot would close on if it has no saved setting.
+ *  Odd-numbered ids (restaurant-1, 3, 5…) close on the hour; even ids at :30. */
+function defaultWindowOffset(r) {
+  const m = /(\d+)$/.exec((r && r.id) || '');
+  if (m) return Number(m[1]) % 2 === 1 ? 0 : 30;
+  return 0;
+}
+
+/** The close-time this restaurant actually uses (saved setting, else the slot default). */
+function chosenWindowOffset(r) {
+  const n = Number(r && r.window_offset);
+  if (r && r.window_offset !== undefined && r.window_offset !== null && Number.isInteger(n) && n >= 0) return n;
+  return defaultWindowOffset(r);
+}
+
+/**
+ * Close times stay on the existing :00 / :30 waves (no :15 / :45).
+ * A new restaurant gets whichever wave currently has fewer restaurants; a tie goes to :00.
+ * So restaurant 3 joins the on-the-hour wave with restaurant 1, restaurant 4 joins :30, and so on.
+ * The organizer can still move a restaurant to the other wave on Admin.
+ */
+function nextWindowOffset(restaurants) {
+  let hour = 0, half = 0;
+  for (const r of restaurants || []) {
+    if ((chosenWindowOffset(r) % 60) === 30) half += 1;
+    else hour += 1;
+  }
+  return hour <= half ? 0 : 30;
+}
+
+/** Add an EMPTY restaurant slot to an event. Returns the new slot (with its own window, portal token is created by the route). */
 function addSlot(eventId) {
   const ev = loadEvent(eventId);
   if (!ev) throw Object.assign(new Error('Event not found.'), { status: 404 });
   let n = ev.restaurants.length + 1;
   while (ev.restaurants.some((r) => r.id === `restaurant-${n}`)) n++;
-  const slot = { id: `restaurant-${n}`, name: '', logo_text: '', tagline: '', menu: [] };
+  const slot = { id: `restaurant-${n}`, name: '', logo_text: '', tagline: '', menu: [], window_offset: nextWindowOffset(ev.restaurants) };
   ev.restaurants.push(slot);
   saveEvent(ev);
   return slot;
@@ -283,4 +313,7 @@ module.exports = {
   getActiveEvent,
   getRestaurant,
   getActiveRestaurant,
+  defaultWindowOffset,
+  chosenWindowOffset,
+  nextWindowOffset,
 };

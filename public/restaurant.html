@@ -1,12 +1,13 @@
 <!doctype html>
 <!--
   restaurant.html - VENDOR PORTAL (token login from /r), one tiny screen at a time.
-  FIRST RUN: one compact setup screen (name, optional logo, menu rows, one Save), skipped once set.
-  Then a slim sticky tab bar with icons + counts:
-    Orders  - this hour's orders, Start cooking all / Batch ready, Totals
-    Prep    - items to make + one ticket per order (notes shown)
-    Pickup  - "Pickup 10:30 PM · 76 min" and who is collecting
-    Menu    - name + logo, hours, order limit, dense inline menu rows, sales, sign out
+  FIRST RUN: one compact setup screen (name, optional logo, menu rows with price + description, one Save).
+  After save, it goes straight to ORDERS — a kitchen display (KDS) modeled on Square KDS and Clover:
+    large ticket cards in a grid, big order # + first name, bold item qty/names,
+    special requests highlighted, elapsed timers that go yellow then red, window close
+    countdown + pickup time at the top, one big Ready bump (and Undo). Tickets are plain
+    and high-contrast (no tie-dye behind the text). Menu editing is a secondary tab.
+    Prep / Pickup stay available. Batch "Start cooking all" / "Batch ready" still work.
   Pickup stays at the scheduled time after an early close (close + 30 min); the (i) says so.
   The restaurant cannot change window timing (the owner does that on Admin).
 -->
@@ -16,7 +17,7 @@
   <title>Vendor portal | Skip the Line</title>
   <meta name="description" content="Restaurant staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t118" />
+  <link rel="stylesheet" href="/css/style.css?v=t120" />
 </head>
 <body class="portal">
   <main>
@@ -50,7 +51,7 @@
       <div class="vrow"><div class="vname" id="rname-white">Your restaurant</div><select id="picker" hidden></select></div>
       <p class="state" id="live-note"></p>
 
-      <div id="pane-orders"><div class="paper" id="k-orders"></div><div id="top"></div></div>
+      <div id="pane-orders"><div id="k-orders" class="kds-wrap"></div><div id="top"></div></div>
       <div id="pane-prep" hidden><div class="paper" id="k-prep"></div></div>
       <div id="pane-pickup" hidden><div class="paper" id="k-pickup"></div></div>
       <div id="pane-sales" hidden><div id="k-sales"></div></div>
@@ -90,7 +91,7 @@
     </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t118"></script>
+  <script src="/js/common.js?v=t120"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token');
@@ -100,6 +101,22 @@
     const base = () => `/api/restaurant/${encodeURIComponent(rid)}`;
     const act = async (fn) => { try { await fn(); await load(); } catch (e) { alert(e.message); } };
     const minsLeft = (t) => Math.max(0, Math.ceil((Date.parse(t) - Date.now()) / 60000));
+    const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || 'Guest';
+    const parseAt = (t) => {
+      const raw = String(t || '');
+      const iso = /T/.test(raw) ? raw : raw.replace(' ', 'T') + ( /Z$/.test(raw) ? '' : 'Z' );
+      return Date.parse(iso);
+    };
+    const ageSec = (t) => Math.max(0, Math.floor((Date.now() - parseAt(t)) / 1000));
+    const fmtAge = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    const ageClass = (created, pickup) => {
+      const left = pickup ? (Date.parse(pickup) - Date.now()) / 60000 : 99;
+      if (left <= 8) return 'late';
+      if (left <= 20) return 'warn';
+      if (ageSec(created) / 60 >= 25) return 'warn';
+      return 'fresh';
+    };
+    const isUrgentNote = (t) => /allerg|gluten|nut|peanut|shellfish|dairy|no |without|hold the/i.test(String(t || ''));
     const say = (id, html) => { const el = $(id); el.hidden = !html; el.innerHTML = html || ''; };
     const ok = (t) => `<span class="ok-text">✓ ${esc(t)}</span>`;
     const bad = (t) => `<span class="error">${esc(t)}</span>`;
@@ -140,7 +157,7 @@
     function renderOrders() {
       const r = data.restaurant;
       const x = pickSlot();
-      if (!x) { $('k-orders').innerHTML = '<p class="muted center">No orders yet</p>'; renderTop(); return; }
+      if (!x) { $('k-orders').innerHTML = '<p class="muted center kds-empty">No orders yet. Open a window to start taking them.</p>'; renderTop(); return; }
       selSlot = x.id;
       const live = x.orders.filter((o) => o.status !== 'cancelled');
       const names = [];
@@ -148,21 +165,48 @@
       x.orders.forEach((o) => o.items.forEach((i) => { if (!names.includes(i.name)) names.push(i.name); }));
       const qty = (o, n) => o.items.filter((i) => i.name === n).reduce((a, i) => a + i.qty, 0);
       const totals = names.map((n) => live.reduce((a, o) => a + qty(o, n), 0));
-      const action = x.status === 'open' ? `<button class="black" data-close="${x.id}">Start cooking all</button>`
-        : x.status === 'cooking' ? `<button class="black" data-ready="${x.id}">Batch ready for pickup</button>` : '';
+      const action = x.status === 'open' ? `<button class="black kds-batch" data-close="${x.id}">Start cooking all</button>`
+        : x.status === 'cooking' ? `<button class="black kds-batch" data-ready="${x.id}">Batch ready for pickup</button>` : '';
       const chips = data.slots.length > 1 ? `<div class="chips">${data.slots.slice(0, 8).map((s) => `<button type="button" class="chip small ${s.id === x.id ? 'on' : ''}" data-slot="${s.id}">${clock(s.opens_at)} · ${s.order_count}</button>`).join('')}</div>` : '';
-      const table = x.orders.length ? `<table class="plain"><tr><th>#</th><th>Name</th><th>Time</th>${names.map((n) => `<th class="c" title="${esc(n)}">${esc(short(n))}</th>`).join('')}</tr>
-          ${x.orders.map((o) => `<tr class="${o.status === 'cancelled' ? 'cancelled' : ''}"><td>${o.id}</td><td class="nm" title="${esc(o.customer_name)}${o.campsite ? ' · ' + esc(o.campsite) : ''}">${esc(o.customer_name)}${(o.items.filter((i) => i.note).map((i) => `<div class="req">${esc(i.qty + '× ' + i.name + ': ' + i.note)}</div>`).join(''))}${o.notes ? `<div class="req">${esc(o.notes)}</div>` : ''}</td>
-            <td class="t">${new Date(String(o.created_at).replace(' ', 'T') + 'Z').toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, '')}</td>
-            ${names.map((n) => `<td class="c n">${qty(o, n) || '<span style="color:#bbb">_</span>'}</td>`).join('')}</tr>`).join('')}
-          <tr class="total"><td colspan="3">Total</td>${totals.map((t) => `<td class="c n">${t}</td>`).join('')}</tr></table>` : '<p class="foot">No orders yet</p>';
+      const closeLeft = x.status === 'open' ? minsLeft(x.closes_at) : 0;
+      const pickupLeft = minsLeft(x.pickup_at);
+      const bar = `<div class="kds-bar">
+          <div class="kds-when">
+            <div class="kds-clock">${range(x)} · ${live.length}/${r.hourly_cap}</div>
+            ${x.status === 'open' ? `<div class="kds-count">Closes in <b data-mins="${esc(x.closes_at)}">${closeLeft}</b> min</div>` : `<div class="kds-count">${esc(x.status_label || x.status)}</div>`}
+            <div class="kds-pickup">Pickup <b>${clock(x.pickup_at)}</b>${pickupLeft ? ` · <span data-mins="${esc(x.pickup_at)}">${pickupLeft}</span> min` : ' · now'}</div>
+          </div>
+          ${stateChip(x)}${action}
+        </div>`;
+      const tickets = live.map((o) => {
+        const ready = Boolean(o.ready_for_pickup) || x.status === 'ready';
+        const done = ['out_for_delivery', 'delivered'].includes(o.status);
+        const cls = ageClass(o.created_at, x.pickup_at);
+        const mods = [
+          ...o.items.filter((i) => i.note).map((i) => ({ text: `${i.qty}× ${i.name}: ${i.note}`, urgent: isUrgentNote(i.note) })),
+          ...(o.notes ? [{ text: o.notes, urgent: isUrgentNote(o.notes) }] : []),
+        ];
+        const btn = done ? '<div class="kds-done">Picked up</div>'
+          : ready ? `<button type="button" class="kds-bump undo" data-recall="${o.id}">Undo</button>`
+          : `<button type="button" class="kds-bump" data-bump="${o.id}">Ready</button>`;
+        return `<article class="kds-ticket ${ready ? 'is-ready' : ''} ${done ? 'is-done' : ''}">
+            <header class="kds-head">
+              <div class="kds-id">#${o.id}</div>
+              <div class="kds-name">${esc(firstName(o.customer_name))}</div>
+              <div class="kds-timer ${cls}" data-age="${esc(o.created_at)}" data-pickup="${esc(x.pickup_at)}">${fmtAge(ageSec(o.created_at))}</div>
+            </header>
+            <ul class="kds-items">${o.items.map((i) => `<li><b class="kds-qty">${i.qty}</b><span class="kds-item">${esc(i.name)}</span></li>`).join('')}</ul>
+            ${mods.map((m) => `<div class="kds-mod ${m.urgent ? 'urgent' : ''}">${esc(m.text)}</div>`).join('')}
+            ${btn}
+          </article>`;
+      }).join('') || '<p class="muted center kds-empty">No orders in this window yet</p>';
       const big = `<div class="big-totals">${names.map((n, k) => `<div><span>${esc(n)}</span><b>${totals[k]}</b></div>`).join('') || '<p class="foot">Nothing to make yet</p>'}</div>`;
-      $('k-orders').innerHTML = `<div class="kline">${range(x)} · ${live.length}/${r.hourly_cap} ${stateChip(x)}</div>
-        <div class="kline sub">${pickupExplain(x)}</div>${action}
+      $('k-orders').innerHTML = `${bar}
         <div class="seg"><button type="button" data-view="orders" class="${view === 'orders' ? 'on' : ''}">Orders</button><button type="button" data-view="totals" class="${view === 'totals' ? 'on' : ''}">Totals</button></div>
-        ${chips}${view === 'orders' ? table : big}`;
+        ${chips}${view === 'orders' ? `<div class="kds-board">${tickets}</div>` : big}`;
       renderTop();
     }
+
     function renderTop() {
       const r = data.restaurant;
       const x = pickSlot();
@@ -191,6 +235,8 @@
       if (b.dataset.view) { view = b.dataset.view; renderOrders(); }
       if (b.dataset.close && confirm('Close the order window and start cooking?')) act(() => rapi(`${base()}/batches/${b.dataset.close}/close`, { method: 'POST' }));
       if (b.dataset.ready) act(() => rapi(`${base()}/batches/${b.dataset.ready}/ready`, { method: 'POST' }));
+      if (b.dataset.bump) act(() => rapi(`${base()}/orders/${b.dataset.bump}/ready`, { method: 'POST', body: { ready: true } }));
+      if (b.dataset.recall) act(() => rapi(`${base()}/orders/${b.dataset.recall}/ready`, { method: 'POST', body: { ready: false } }));
     };
 
     function itemLine(i) {
@@ -383,6 +429,7 @@
         $(`pane-${t}`).hidden = t !== name;
         $(`tab-${t}`).classList.toggle('on', t === name);
       });
+      document.body.classList.toggle('kds', name === 'orders' && $('wizard').hidden);
       if (name === 'menu') loadSales();
       window.scrollTo(0, 0);
     }
@@ -396,6 +443,11 @@
     };
     setInterval(() => {
       document.querySelectorAll('[data-mins]').forEach((el) => { el.textContent = minsLeft(el.dataset.mins); });
+      document.querySelectorAll('[data-age]').forEach((el) => {
+        el.textContent = fmtAge(ageSec(el.dataset.age));
+        el.classList.remove('fresh', 'warn', 'late');
+        el.classList.add(ageClass(el.dataset.age, el.dataset.pickup));
+      });
     }, 1000);
 
     // ---------- first-run setup: ONE screen, one Save ----------
@@ -410,7 +462,7 @@
       if (!(r.menu && r.menu.length)) return true;
       return false;
     }
-    function setupVisible(on) { $('wizard').hidden = !on; $('desk').hidden = on; }
+    function setupVisible(on) { $('wizard').hidden = !on; $('desk').hidden = on; document.body.classList.toggle('kds', !on && !$('pane-orders').hidden); }
     function renderSetupRows() {
       $('wiz-menu').innerHTML = setupRows.map((m, i) => `<div class="mrow setup-row">
           <input data-sn="${i}" value="${esc(m.name)}" placeholder="Item name" aria-label="Item name" autocomplete="off" />
@@ -476,6 +528,7 @@
         await rapi(`${base()}/menu`, { method: 'PUT', body: { replace: true, menu: items.map((m) => ({ name: m.name.trim(), price: toPrice(m.price), description: (m.description || '').trim(), category: 'Menu' })) } });
         setupOpen = false; setupSkipped = true;
         setupVisible(false);
+        tab('orders');
         await load();
         tab('orders');
       } catch (x) { $('wiz-msg').textContent = x.message; }

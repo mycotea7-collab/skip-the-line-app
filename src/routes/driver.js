@@ -155,9 +155,34 @@ router.get('/:id/deliveries', (req, res) => {
       order_count: 0,
     };
   })();
+  const runs = (() => {
+    const active = rows.filter((o) => !['delivered', 'cancelled'].includes(o.status) && o.restaurant_id);
+    const by = new Map();
+    active.forEach((o) => {
+      const list = by.get(o.restaurant_id) || [];
+      list.push(o);
+      by.set(o.restaurant_id, list);
+    });
+    const list = [...by.entries()].map(([rid, mine]) => {
+      const o = [...mine].sort((a, b) => Date.parse(a.pickup_at || 0) - Date.parse(b.pickup_at || 0) || (a.batch_id || 0) - (b.batch_id || 0))[0];
+      return {
+        restaurant_id: rid,
+        restaurant_name: o.restaurant_name,
+        pickup_at: o.pickup_at,
+        batch_id: o.batch_id,
+        assigned: mine.some((x) => x.driver_id === driver.id),
+        picked_up: mine.every((x) => x.status === 'out_for_delivery'),
+        order_count: mine.length,
+        ready: mine.some((x) => x.batch_status === 'ready' || x.ready_for_pickup),
+        status: o.batch_status || null,
+      };
+    }).sort((a, b) => Date.parse(a.pickup_at || 0) - Date.parse(b.pickup_at || 0));
+    if (!list.length && nextPickup) list.push({ ...nextPickup, order_count: nextPickup.order_count || 0 });
+    return list;
+  })();
   res.json({
     driver: { id: driver.id, name: driver.name, is_available: Boolean(driver.is_available), lat: driver.lat, lng: driver.lng, run_restaurant_id: driver.run_restaurant_id || null },
-    deliveries: rows, pickups, next_pickup: nextPickup, event_center: ev && ev.location ? ev.location : null, tips,
+    deliveries: rows, pickups, next_pickup: nextPickup, runs, event_center: ev && ev.location ? ev.location : null, tips,
     earned_today_cents: today.cents, delivered_today: today.n,
     pay: {
       delivery_fee_cents: require('../config').deliveryFeeCents,

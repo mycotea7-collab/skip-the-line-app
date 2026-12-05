@@ -112,7 +112,14 @@ router.post('/events/:id/slots', (req, res, next) => {
   try {
     const slot = events.addSlot(req.params.id);
     const { token, code } = tokens.getOrCreateRow(req.params.id, slot.id);
-    res.status(201).json({ ...slot, code, login_url: restaurantLoginUrl(token), setup_url: setupUrl(token) });
+    res.status(201).json({
+      ...slot,
+      window_offset: batches.windowOffset(slot),
+      code,
+      login_url: restaurantLoginUrl(token),
+      setup_url: setupUrl(token),
+      dashboard_url: `${config.baseUrl}/restaurant.html?r=${encodeURIComponent(slot.id)}&token=${encodeURIComponent(token)}`,
+    });
   } catch (e) {
     next(e);
   }

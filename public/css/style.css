@@ -958,10 +958,106 @@ body.wide .card { padding: 8px 10px; }
 #k-orders table.plain td.nm { white-space: normal; max-width: 130px; }
 #k-orders table.plain td.nm .req { white-space: normal; }
 
-/* t118u: ready-for-pickup driver banner + per-vendor owed table + dispatch alert */
+/* t120u: ready-for-pickup driver banner + per-vendor owed table + dispatch alert */
 .pickup-banner.is-ready { border-color: var(--ok); box-shadow: 0 0 0 2px rgba(111,191,115,.35); }
 .pickup-banner.is-ready .pickup-line, .pickup-banner.is-ready .countdown { color: #8fe08f; }
 #dispatch-alert { text-align: left; font-weight: 700; margin: 8px 0; padding: 10px 12px; }
 .owed-split { margin-top: 4px; }
 .owed-split th { font-size: .75rem; }
 .stopcard .rn .ready-tag, .ready-tag { color: var(--ok); font-weight: 800; }
+
+/* t119u: one driver section per restaurant */
+.run-block { margin: 10px 0 16px; }
+.run-block .pickup-banner { margin-bottom: 8px; }
+.run-block .pickup-manifest { margin-bottom: 8px; }
+
+/* t120u: kitchen display (Orders). Modeled on Square KDS + Clover KDS:
+   ticket grid, large type, yellow/red age timers, highlighted modifiers,
+   one-tap bump/recall. Tickets are plain high-contrast — no tie-dye behind text. */
+body.kds {
+  background: #111 !important;
+  background-image: none !important;
+  color: #f4efe4;
+}
+body.kds main, body.kds #desk, body.kds #pane-orders, body.kds .kds-wrap {
+  background: #111;
+  background-image: none;
+  max-width: none;
+}
+body.kds .tabbar { background: #1a1a1a; border-color: #333; }
+body.kds .vrow, body.kds .vname, body.kds .state, body.kds .site-foot, body.kds .link { color: #d9d0c0; text-shadow: none; }
+body.kds #top { background: #111; }
+
+.kds-wrap { padding: 0 8px 24px; }
+.kds-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+  background: #1c1c1c; color: #f4efe4; border: 2px solid #c9a227;
+  border-radius: 10px; padding: 12px 14px; margin: 8px 0 12px;
+}
+.kds-when { flex: 1 1 200px; }
+.kds-clock { font-size: 1.05rem; font-weight: 700; }
+.kds-count, .kds-pickup { font-size: 1.25rem; font-weight: 800; letter-spacing: .01em; }
+.kds-count b, .kds-pickup b { color: #f0d36a; font-size: 1.35rem; }
+.kds-batch { min-height: 48px; font-size: 1.05rem; font-weight: 800; padding: 10px 16px; }
+.kds-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+@media (orientation: landscape) and (min-width: 700px) {
+  .kds-board { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+}
+@media (min-width: 1100px) {
+  .kds-board { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+}
+.kds-ticket {
+  background: #fff8e8;
+  color: #111;
+  border-radius: 10px;
+  padding: 12px 12px 10px;
+  display: flex; flex-direction: column; gap: 8px;
+  box-shadow: 0 2px 0 #000, 0 8px 20px rgba(0,0,0,.35);
+  min-height: 200px;
+}
+.kds-ticket.is-ready { outline: 3px solid #1a7f3c; }
+.kds-ticket.is-done { opacity: .55; }
+.kds-head { display: flex; align-items: baseline; gap: 8px; border-bottom: 2px solid #111; padding-bottom: 6px; }
+.kds-id { font-size: 1.8rem; font-weight: 900; line-height: 1; letter-spacing: -.03em; }
+.kds-name { flex: 1; font-size: 1.45rem; font-weight: 800; line-height: 1.1; }
+.kds-timer {
+  font-variant-numeric: tabular-nums;
+  font-size: 1.35rem; font-weight: 900;
+  padding: 2px 8px; border-radius: 6px;
+  background: #d7f5d0; color: #145c28;
+}
+.kds-timer.warn { background: #ffe566; color: #5c4300; }
+.kds-timer.late { background: #e0242e; color: #fff; }
+.kds-items { list-style: none; margin: 0; padding: 0; }
+.kds-items li { display: flex; gap: 10px; align-items: baseline; font-size: 1.35rem; line-height: 1.25; padding: 2px 0; }
+.kds-qty { font-size: 1.55rem; font-weight: 900; min-width: 1.4em; }
+.kds-item { font-weight: 800; }
+.kds-mod {
+  font-size: 1.15rem; font-weight: 800;
+  background: #ffe566; color: #111;
+  border-radius: 6px; padding: 6px 8px;
+}
+.kds-mod.urgent { background: #e0242e; color: #fff; }
+.kds-bump, .kds-done {
+  margin-top: auto;
+  min-height: 56px;
+  font-size: 1.25rem;
+  font-weight: 900;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  border: 0; border-radius: 8px;
+  background: #c9a227; color: #111;
+  width: 100%;
+  cursor: pointer;
+}
+.kds-bump.undo { background: #333; color: #fff8e8; }
+.kds-done { display: flex; align-items: center; justify-content: center; background: #1a7f3c; color: #fff; }
+.kds-empty { padding: 2rem 1rem; font-size: 1.1rem; }
+body.kds .tabbar button i, body.kds .tabbar button span { color: #f4efe4; }
+body.kds .tabbar button.on { background: #c9a227; color: #111; }
+body.kds .tabbar button.on i, body.kds .tabbar button.on span { color: #111; }

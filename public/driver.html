@@ -18,7 +18,7 @@
   <title>Driver | Skip the Line</title>
   <meta name="description" content="Driver staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t118" />
+  <link rel="stylesheet" href="/css/style.css?v=t120" />
 </head>
 <body>
   <main>
@@ -46,7 +46,7 @@
     <a class="link" href="/">‹ Home</a>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t118"></script>
+  <script src="/js/common.js?v=t120"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token'); // the driver's own login (QR code or typed code)
@@ -135,10 +135,12 @@
     }
     function renderPickupBanner(data, active) {
       const p = data.next_pickup;
-      if (!p || !p.pickup_at) {
+      // Per-restaurant sections in #jobs already show a banner + items; skip the global one when we have those.
+      if ((data.runs && data.runs.length) || !p || !p.pickup_at) {
         $('pickup-banner').hidden = true;
         $('pickup-manifest').innerHTML = '';
-        return;
+        if (data.runs && data.runs.length) return;
+        if (!p || !p.pickup_at) return;
       }
       const when = clock(p.pickup_at);
       const name = p.restaurant_name || 'the restaurant';
@@ -210,11 +212,25 @@
         const typing = document.activeElement && document.activeElement.id && document.activeElement.id.startsWith('code-');
         if (!typing) {
           const done = data.deliveries.filter((o) => o.status === 'delivered');
-          $('jobs').innerHTML = active.map((o) => `<a class="card stopcard" href="#o=${o.id}">
+          const runs = (data.runs && data.runs.length) ? data.runs : [{ restaurant_id: '', restaurant_name: '', pickup_at: (data.next_pickup||{}).pickup_at, ready: !!(data.next_pickup||{}).ready, status: (data.next_pickup||{}).status, order_count: active.length }];
+          const byRid = {};
+          active.forEach((o) => { (byRid[o.restaurant_id] || (byRid[o.restaurant_id] = [])).push(o); });
+          const stopCard = (o) => `<a class="card stopcard" href="#o=${o.id}">
               <div class="top"><span class="rn">#${o.route_seq || '?'} ${esc(o.campsite || 'Pin')} · ${esc(o.customer_name)}</span><span class="pay">${money(o.payout_cents)}</span></div>
               <div class="items-line">${items(o)}</div>
               <div class="muted">${esc(o.restaurant_name)} · <span class="${(o.ready_for_pickup || o.batch_status === 'ready') && !['out_for_delivery','delivered'].includes(o.status) ? 'ready-tag' : ''}">${esc(stateOf(o).word)}</span>${o.eta && o.eta.eta_at ? ` · ETA ${clock(o.eta.eta_at)}` : ` · pickup ${clock(o.pickup_at)}`}</div>
-            </a>`).join('') || '<div class="card center muted">No deliveries yet. Stay on shift — orders show up here when a window closes or the kitchen marks them ready.</div>';
+            </a>`;
+          const sections = runs.map((run) => {
+            const list = (run.restaurant_id ? byRid[run.restaurant_id] : active) || [];
+            const ready = !run.picked_up && (run.ready || run.status === 'ready' || list.some((o) => o.ready_for_pickup || o.batch_status === 'ready'));
+            const name = run.restaurant_name || (list[0] && list[0].restaurant_name) || 'Restaurant';
+            const banner = run.pickup_at ? `<div class="card pickup-banner ${ready ? 'is-ready' : ''}"><span class="pickup-line">${run.picked_up ? 'Picked up ' : ready ? 'Ready for pickup ' : 'Pickup '}${esc(name)} ${clockShort(run.pickup_at)}</span></div>` : '';
+            const manifest = list.length ? `<div class="card pickup-manifest"><h3>Items to pick up</h3>${list.map((o) =>
+              `<div class="pickup-stop"><strong>Stop ${o.route_seq || '?'} · ${esc(o.campsite || 'Pin')}</strong> · ${esc(o.customer_name)}<ul class="pickup-items">${itemList(o)}</ul></div>`
+            ).join('')}</div>` : '';
+            return `<section class="run-block" data-restaurant="${esc(run.restaurant_id || '')}">${banner}${manifest}${list.map(stopCard).join('')}</section>`;
+          }).join('');
+          $('jobs').innerHTML = (active.length || (data.runs && data.runs.length) ? sections : '') || '<div class="card center muted">No deliveries yet. Stay on shift — orders show up here when a window closes or the kitchen marks them ready.</div>';
           if (done.length) $('jobs').insertAdjacentHTML('beforeend', `<details class="card"><summary>Delivered today (${done.length})</summary>${done.map((o) => `<div class="muted">#${o.id} ${esc(o.campsite || '')} · ${esc(o.restaurant_name)} · ${money(o.payout_cents)}</div>`).join('')}</details>`);
           show();
         }

@@ -25,6 +25,8 @@ const ev = events.getActiveEvent().id;
 const out = [];
 out.push('seed:' + seeded.length);
 out.push('offsets:' + ['restaurant-1', 'restaurant-2'].map((id) => batches.windowOffset(events.getRestaurant(ev, id))).join('/'));
+const s3 = events.addSlot(ev), s4 = events.addSlot(ev);
+out.push('new slots share waves R3:' + batches.windowOffset(s3) + ' R4:' + batches.windowOffset(s4));
 out.push('open@6:50 R1 ' + win(batches.getOpenBatch(ev, 'restaurant-1')) + ' R2 ' + win(batches.getOpenBatch(ev, 'restaurant-2')));
 // 7:05: R1's window closed at 7:00 (cooking, pickup 7:30); a new order rolls into R1's next slot.
 FAKE = at(19, 5);
