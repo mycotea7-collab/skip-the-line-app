@@ -212,3 +212,80 @@ body.has-sticky main { padding-bottom: 96px; }
 .item.soldout .nm, .item.soldout .desc, .item.soldout .pr { color: #9a9a9a; }
 .item.soldout .thumb { filter: grayscale(1); opacity: .55; }
 .item .sold-pill { display: inline-block; background: var(--soft); color: #666; font-size: .78rem; font-weight: 700; border-radius: 999px; padding: 5px 11px; }
+
+/* =====================================================================
+   t167: tighter phone layout. Same look, less space. Tap targets >= 40px.
+   ===================================================================== */
+:root { --bar-h: 46px; }
+
+.bar .wrap { height: var(--bar-h); }
+.bar .back { width: 40px; height: 40px; font-size: 1.7rem; }
+.bar .brand-name { font-size: 1.4rem; padding: 0 6px; }
+.bar .fee { font-size: .78rem; padding: 4px 10px; }
+
+.search { padding: 6px 12px 4px; }
+.search input { height: 40px; padding: 0 12px 0 38px; font-size: .95rem; background-position: 11px center; }
+
+.store { gap: 10px; padding: 8px 12px; min-height: 68px; }
+.store .logo { width: 52px; height: 52px; border-radius: 12px; font-size: 1.1rem; }
+.store .name { font-size: 1.02rem; }
+.store .sub { font-size: .82rem; }
+.store .status { font-size: .86rem; margin-top: 1px; }
+.store .chev { font-size: 1.35rem; }
+
+.links { padding: 10px 12px 2px; }
+.links .track { min-height: 40px; }
+.staff { padding: 0 12px 4px; }
+.staff a { min-height: 40px; padding: 0 10px; }
+.site-foot { padding: 4px 12px 16px; }
+
+.rhead { gap: 10px; padding: 6px 12px 4px; }
+.rhead .logo { width: 40px; height: 40px; border-radius: 10px; }
+.rhead h1 { font-size: 1.1rem; }
+.rhead .line { font-size: .8rem; line-height: 1.25; }
+
+.cats .scroller { gap: 6px; padding: 2px 12px; }
+.chip { min-height: 40px; padding: 0 12px; font-size: .88rem; }
+.cat { padding: 8px 12px 0; font-size: .95rem; scroll-margin-top: calc(var(--bar-h) + 44px); }
+
+.item { gap: 8px; padding: 6px 12px; min-height: 48px; }
+.item .nm { font-size: .95rem; }
+.item .pr { margin-top: 1px; font-size: .88rem; }
+.item .add { width: 40px; height: 40px; font-size: 1.4rem; }
+
+.sheet { padding: 6px 14px calc(12px + env(safe-area-inset-bottom)); }
+.sheet .photo { height: 110px; margin: 0 0 6px; }
+.sheet h2 { font-size: 1.15rem; }
+.sheet label { margin: 8px 0 0; }
+.sheet input[type=text] { height: 40px; }
+.sheet .row { margin-top: 10px; }
+.qtybox button { width: 40px; height: 40px; font-size: 1.35rem; }
+.btn { min-height: 44px; padding: 0 14px; font-size: 1rem; border-radius: 10px; }
+.cart-bar { padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); }
+.cart-bar .go { min-height: 44px; }
+body.has-sticky main { padding-bottom: 84px; }
+
+.blk { padding: 10px 12px; border-bottom: 4px solid var(--soft); }
+.blk h2, .sec-h { margin: 0 0 6px; font-size: 1rem; }
+.rline b { font-size: 1.05rem; }
+.rline a { min-height: 40px; }
+#lines .item { padding: 6px 0; }
+.stepper-qty button { width: 40px; height: 40px; font-size: 1.25rem; }
+input[data-edit-note] { height: 40px; }
+
+.tips { gap: 5px; }
+.tip-btn { min-height: 44px; border-radius: 10px; padding: 2px; }
+.tip-btn b { font-size: .85rem; }
+.tip-btn span { font-size: .7rem; }
+
+label { margin-top: 6px; }
+.blk label input:not([type=checkbox]), .blk label textarea { min-height: 40px; padding: 8px 10px; }
+label.check { min-height: 40px; }
+details summary { min-height: 40px; }
+#gps-status { margin: 4px 0; font-size: .82rem; }
+.map { height: 140px; margin: 6px 0; }
+.gps-btn { min-height: 44px; font-size: 1rem; padding: 0 12px; }
+
+.sticky-action { padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); gap: 8px; }
+.sticky-action .btn { min-height: 44px; }
+.notice { margin: 0 12px 6px; padding: 6px 10px; font-size: .86rem; }

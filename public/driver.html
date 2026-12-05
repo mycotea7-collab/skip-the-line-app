@@ -26,7 +26,7 @@
   <title>Driver | Skip the Line</title>
   <meta name="description" content="Driver staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t165" />
+  <link rel="stylesheet" href="/css/style.css?v=t167" />
 </head>
 <body>
   <main>
@@ -38,7 +38,7 @@
       </div>
       <div id="pickup-manifest"></div>
       <div class="earn"><div><b id="earned">$0.00</b>Earned today <span id="earned-n"></span></div><div><b id="run-pay">$0.00</b>This run</div></div>
-      <p class="muted cash-tip-note">Cash tips handed to the driver are 100% the driver's and aren't tracked in the app.</p>
+      <details class="tip cash-tip-note"><summary>Cash tips</summary><p class="muted">Cash tips handed to the driver are 100% the driver's and aren't tracked in the app.</p></details>
       <details class="tip" id="pay-tip" hidden><summary>ⓘ Pay</summary><p id="pay-note"></p></details>
       <div class="row"><label id="who-wrap">I am<select id="who"></select></label><label>Today's run<select id="run"></select></label></div>
       <p class="muted" id="team-note" hidden></p>
@@ -62,7 +62,7 @@
     <a class="link" href="/">‹ Home</a>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t165"></script>
+  <script src="/js/common.js?v=t167"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token'); // the driver's own login (QR code or typed code)
@@ -152,7 +152,6 @@
       const items = [...by.values()].map((i) => `<li>${i.qty}× ${esc(i.name)}${i.note ? ` <em class="item-note">${esc(i.note)}</em>` : ''}</li>`).join('');
       return `<div class="counter-box">
         <h3>Order at counter</h3>
-        <p class="muted">Read this order to the cashier and pay this amount.</p>
         <ul class="pickup-items">${items}</ul>
         <p class="counter-pay">Pay ${money(pay)} at the counter</p>
       </div>`;

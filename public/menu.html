@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Menu | Skip the Line</title>
   <meta name="description" content="Restaurant menu on Skip the Line, festival food delivered to your campsite." />
-  <link rel="stylesheet" href="/css/shop.css?v=t165" />
+  <link rel="stylesheet" href="/css/shop.css?v=t167" />
 </head>
 <body class="shop">
   <header class="bar"><div class="wrap"><a class="back" href="/" aria-label="Back to restaurants">‹</a><a class="brand-name" href="/">Skip the Line</a><span class="fee" id="fee-pill">$10 delivery</span></div></header>
@@ -52,7 +52,7 @@
     </div>
   </div>
 
-  <script src="/js/common.js?v=t165"></script>
+  <script src="/js/common.js?v=t167"></script>
   <script>
     const rid = param('r') || '';
     const $ = (id) => document.getElementById(id);
@@ -172,26 +172,24 @@
       let fee = '$10';
       try { const cfg = await api('/api/config'); fee = cfg.delivery_fee_cents % 100 ? money(cfg.delivery_fee_cents) : '$' + cfg.delivery_fee_cents / 100; } catch {}
       $('fee-pill').textContent = `${fee} delivery`;
-      const w = r.open ? r.window : null;
+      const w = r.open ? r.window : (r.window || null);
       const bits = [];
       if (!r.listed) bits.push('<b>Menu coming soon</b>');
       else if (r.paused) bits.push('<b>Not taking orders right now</b>');
       else if (r.closed_hours) bits.push(`<b>Closed</b> · opens ${esc(r.hours.label.split('-')[0])}`);
       else if (!r.open) bits.push('<b>Not taking orders yet</b>');
-      else {
-        bits.push(`<b>${w && w.status === 'upcoming' ? 'Pre-order' : 'Open'}</b>`);
-        if (w) bits.push(`pickup ~${clock(w.pickup_at)}`);
-      }
-      if (r.listed) bits.push(`${fee} delivery`);
-      $('info').innerHTML = bits.join(' · ');
-      $('info').classList.toggle('ok', Boolean(r.open));
-      if (w) {
-        // Compact live line: when this window closes (cooking starts), and when the driver picks up.
+      else bits.push(`<b>${w && w.status === 'upcoming' ? 'Pre-order' : 'Open'}</b>`);
+      if (w && r.listed && !r.paused) {
         const next = w.reason === 'full' || w.status === 'upcoming' || w.next_slot;
-        $('window').innerHTML = `${next ? 'Next window: order by' : 'Order by'} ${clock(w.closes_at)} · <b class="ts-count" data-until="${esc(w.closes_at)}" data-done="cooking now">${timeLeft(w.closes_at, 'cooking now')}</b>`;
+        bits.push(`${next ? 'Next window: order by' : 'Order by'} ${clock(w.closes_at)}`);
+        if (w.pickup_at) bits.push(`pickup ~${clock(w.pickup_at)}`);
+        bits.push(`<b class="ts-count" data-until="${esc(w.closes_at)}" data-done="cooking now">${timeLeft(w.closes_at, 'cooking now')}</b>`);
       } else if (r.closed_hours) {
-        $('window').innerHTML = `Open ${esc(r.hours.label)}`;
+        bits.push(`Open ${esc(r.hours.label)}`);
       }
+      $('info').innerHTML = bits.join(' · ');
+      $('info').classList.toggle('ok', Boolean(r.open && !r.paused));
+      $('window').hidden = true;
       cart = Cart.load(rid, r.eventId);
       // An item that sold out since it was added can't stay in the cart.
       const soldIds = new Set(r.menu.filter((m) => m.available === false).map((m) => m.id));
