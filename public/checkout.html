@@ -16,7 +16,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Checkout | Skip the Line</title>
   <meta name="description" content="Checkout for your Skip the Line festival food order." />
-  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/style.css?v=t112" />
 </head>
 <body>
   <header class="brand" id="brand" data-back="/" data-back-label="Menu"></header>
@@ -88,7 +88,7 @@
     </section>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · Questions? Ask the festival organizer · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js"></script>
+  <script src="/js/common.js?v=t112"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const rid = param('r') || '';
@@ -119,7 +119,10 @@
         ? `<strong>${money(quote.tip_driver_cents)}</strong> to your driver · <strong>${money(quote.tip_restaurant_cents)}</strong> to the kitchen`
         : `<span class="muted">Tips are split ${cfg.tip_driver_percent}% driver / ${100 - cfg.tip_driver_percent}% kitchen.</span>`;
       // Cart lines with - / + so the amount can be changed right here.
-      $('lines').innerHTML = quote.items.map((i) => `<div class="item"><div class="nm">${esc(i.name)} × ${i.qty}${i.note ? `<small class="item-note">${esc(i.note)}</small>` : ''}<small>${money(i.line_total_cents)}</small></div>
+      $('lines').innerHTML = quote.items.map((i, idx) => `<div class="item"><div class="nm">${esc(i.name)} × ${i.qty}<small>${money(i.line_total_cents)}</small></div>
+        <label class="req-label">Special requests
+          <input data-edit-note="${idx}" maxlength="140" value="${esc(i.note || '')}" placeholder="no mayo, soda flavor..." aria-label="Special requests for ${esc(i.name)}" />
+        </label>
         <div class="stepper-qty"><button class="secondary" data-id="${esc(i.id)}" data-note="${esc(i.note || '')}" data-d="-1" aria-label="One less">−</button><span>${i.qty}</span>
         <button data-id="${esc(i.id)}" data-note="${esc(i.note || '')}" data-d="1" aria-label="One more">+</button></div></div>`).join('');
     }
@@ -127,6 +130,12 @@
       const b = e.target.closest('[data-id]');
       if (!b) return;
       Cart.add(cart, b.dataset.id, b.dataset.note || '', Number(b.dataset.d));
+      Cart.save(cart); requote();
+    };
+    $('lines').onchange = (e) => {
+      const inp = e.target.closest('[data-edit-note]');
+      if (!inp) return;
+      Cart.setNote(cart, Number(inp.dataset.editNote), inp.value);
       Cart.save(cart); requote();
     };
 

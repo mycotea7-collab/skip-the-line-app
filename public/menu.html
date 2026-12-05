@@ -1,7 +1,8 @@
 <!doctype html>
 <!--
   menu.html?r=<restaurant-id> - One restaurant's menu as a simple list:
-  item name + price, tap "Add" (then - / + to change the amount).
+  item name + price; each item has a Special requests box and Add to cart.
+  Tap an item to focus the box. Notes stay editable in the cart lines below it.
   Time strip at the top: Now · Cooking starts · Driver pickup (live countdowns).
   Sticky cart bar at the bottom: item count + total -> View cart (checkout).
 -->
@@ -10,7 +11,7 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Menu | Skip the Line</title>
   <meta name="description" content="Restaurant menu on Skip the Line, festival food delivered to your campsite." />
-  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/style.css?v=t112" />
 </head>
 <body>
   <header class="brand" data-back="/" data-back-label="Restaurants"></header>
@@ -26,7 +27,7 @@
   <div class="cart-bar" id="cart-bar" hidden>
     <a class="btn go" id="checkout" href="#"><span class="count" id="cart-count">0</span><span>View cart</span><span id="cart-total">$0.00</span></a>
   </div>
-  <script src="/js/common.js"></script>
+  <script src="/js/common.js?v=t112"></script>
   <script>
     const rid = param('r') || '';
     let restaurant, cart;
@@ -41,13 +42,21 @@
         const soldOut = m.available === false;
         const open = restaurant.open && !soldOut;
         const existing = linesFor(m.id).map((l) =>
-          `<div class="cart-line"><span>${l.qty}×${l.note ? ` <em class="item-note">${esc(l.note)}</em>` : ''}</span>
-            <div class="stepper-qty"><button class="secondary" data-line="${l.idx}" data-d="-1" aria-label="One less">−</button><span>${l.qty}</span><button data-line="${l.idx}" data-d="1" aria-label="One more">+</button></div></div>`
+          `<div class="cart-line"><div class="cart-line-top"><span>In your cart: ${l.qty}×</span>
+            <div class="stepper-qty"><button class="secondary" data-line="${l.idx}" data-d="-1" aria-label="One less">−</button><span>${l.qty}</span><button data-line="${l.idx}" data-d="1" aria-label="One more">+</button></div></div>
+            <label class="req-label">Special requests
+              <input data-edit-note="${l.idx}" maxlength="140" value="${esc(l.note)}" placeholder="no mayo, soda flavor..." aria-label="Edit special requests for ${esc(m.name)}" />
+            </label></div>`
         ).join('');
-        const add = !open ? (soldOut ? '<span class="muted">Sold out</span>' : '')
-          : `<div class="add-note"><input data-note-for="${esc(m.id)}" maxlength="140" placeholder="Special instructions? e.g. no mayo, Coke" aria-label="Special instructions for ${esc(m.name)}" /><button class="add" data-add="${esc(m.id)}">Add</button></div>`;
-        return `<div class="item ${soldOut ? 'soldout' : ''}"><div class="item-main"><div class="nm">${esc(m.name)}${m.description ? `<small>${esc(m.description)}</small>` : ''}</div>
-          <div class="pr">${money(Math.round(m.price * 100))}</div></div>${existing}${add}</div>`;
+        const add = soldOut
+          ? '<span class="muted">Sold out</span>'
+          : `<div class="add-note">
+            <label class="req-label" for="note-${esc(m.id)}">Special requests</label>
+            <input id="note-${esc(m.id)}" data-note-for="${esc(m.id)}" maxlength="140" placeholder="no mayo, soda flavor..." aria-label="Special requests for ${esc(m.name)}" ${open ? '' : 'disabled'} />
+            <button class="add" data-add="${esc(m.id)}" ${open ? '' : 'disabled'}>Add to cart</button>
+          </div>`;
+        return `<div class="item ${soldOut ? 'soldout' : ''}" data-item="${esc(m.id)}"><div class="item-main"><div class="nm">${esc(m.name)}${m.description ? `<small>${esc(m.description)}</small>` : ''}</div>
+          <div class="pr">${money(Math.round(m.price * 100))}</div></div>${add}${existing}</div>`;
       };
       document.getElementById('menu').innerHTML = cats.map((c) => (cats.length > 1 ? `<div class="cat">${esc(c)}</div>` : '')
         + restaurant.menu.filter((m) => (m.category || 'Menu') === c).map(row).join('')).join('') || '<p class="muted">No items yet. <a href="/">See the other restaurants</a></p>';
@@ -64,8 +73,10 @@
       const add = e.target.closest('[data-add]');
       const adj = e.target.closest('[data-line]');
       if (add) {
+        if (add.disabled) return;
         const id = add.dataset.add;
-        const input = add.closest('.item') && add.closest('.item').querySelector('[data-note-for]');
+        const item = add.closest('.item');
+        const input = item && item.querySelector('[data-note-for]');
         Cart.add(cart, id, input ? input.value : '', 1);
         if (input) input.value = '';
         Cart.save(cart); render();
@@ -74,7 +85,18 @@
       if (adj) {
         Cart.adjust(cart, Number(adj.dataset.line), Number(adj.dataset.d));
         Cart.save(cart); render();
+        return;
       }
+      if (e.target.closest('[data-edit-note], [data-note-for], input, label, button')) return;
+      const item = e.target.closest('.item');
+      const input = item && item.querySelector('[data-note-for]');
+      if (input && !input.disabled) input.focus();
+    });
+    document.getElementById('menu').addEventListener('change', (e) => {
+      const inp = e.target.closest('[data-edit-note]');
+      if (!inp) return;
+      Cart.setNote(cart, Number(inp.dataset.editNote), inp.value);
+      Cart.save(cart); render();
     });
 
     api(`/api/restaurants/${encodeURIComponent(rid)}`).then((r) => {

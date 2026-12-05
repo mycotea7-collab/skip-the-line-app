@@ -80,6 +80,19 @@ const Cart = {
     if (!cart.lines[index].qty) cart.lines.splice(index, 1);
     return cart;
   },
+  setNote(cart, index, note) {
+    if (!cart.lines[index]) return cart;
+    const n = cleanItemNote(note);
+    const id = cart.lines[index].id;
+    const other = cart.lines.findIndex((l, i) => i !== index && l.id === id && cleanItemNote(l.note) === n);
+    if (other >= 0) {
+      cart.lines[other].qty = Math.min(99, cart.lines[other].qty + cart.lines[index].qty);
+      cart.lines.splice(index, 1);
+    } else {
+      cart.lines[index].note = n;
+    }
+    return cart;
+  },
 };
 
 /** Format a short "updated X min ago" (or "just now") from an ISO timestamp. */

@@ -62,38 +62,43 @@ app.use('/api', publicRouter);
 
 // --- Entry points ---
 const page = (name) => path.join(__dirname, 'public', name);
+const sendPage = (res, name) => res.set('Cache-Control', 'no-cache').sendFile(page(name));
 // Restaurants: /r?token=... (their QR code) jumps straight in; /r alone = "enter your code".
 app.get(['/r', '/restaurant'], (req, res) => {
   const scope = req.query.token && tokens.lookup(String(req.query.token));
   if (scope) return res.redirect(login.restaurantLanding(scope.event_id, scope.restaurant_id, String(req.query.token)).redirect);
-  res.sendFile(page('r.html'));
+  sendPage(res, 'r.html');
 });
 // Drivers: /d?token=... (their QR code) jumps straight in; /d alone = "enter your code".
 app.get(['/d', '/driver'], (req, res) => {
   if (req.query.token && tokens.lookupDriver(String(req.query.token))) return res.redirect(`/driver.html?token=${encodeURIComponent(String(req.query.token))}`);
-  res.sendFile(page('d.html'));
+  sendPage(res, 'd.html');
 });
-app.get('/admin/login', (req, res) => res.sendFile(page('admin-login.html')));
-app.get('/admin', requireAdmin, (req, res) => res.sendFile(page('admin.html')));
+app.get('/admin/login', (req, res) => sendPage(res, 'admin-login.html'));
+app.get('/admin', requireAdmin, (req, res) => sendPage(res, 'admin.html'));
 
 // --- Protected pages (before express.static) ---
 // Dashboard pages open with a valid token, otherwise the admin password.
 app.get('/restaurant.html', (req, res, next) => {
   if (req.query.token && tokens.lookup(String(req.query.token))) return next();
   return requireAdmin(req, res, next);
-}, (req, res) => res.sendFile(page('restaurant.html')));
+}, (req, res) => sendPage(res, 'restaurant.html'));
 app.get('/driver.html', (req, res, next) => {
   if (req.query.token && tokens.lookupDriver(String(req.query.token))) return next();
   return requireAdmin(req, res, next);
-}, (req, res) => res.sendFile(page('driver.html')));
-app.get('/admin.html', requireAdmin, (req, res) => res.sendFile(page('admin.html')));
+}, (req, res) => sendPage(res, 'driver.html'));
+app.get('/admin.html', requireAdmin, (req, res) => sendPage(res, 'admin.html'));
 
 // --- Public pages / assets ---
 // Home page is served through siteVerification so the Google Search Console tag can be added (src/siteVerification.js).
 app.get(['/', '/index.html'], require('./src/siteVerification').serveIndex);
 const publicDir = path.join(__dirname, 'public');
 app.use('/img', express.static(path.join(publicDir, 'img'), { maxAge: '30d' }));
-app.use(express.static(publicDir));
+app.use(express.static(publicDir, {
+  setHeaders(res, filePath) {
+    if (/\.(?:html?|js|css)$/i.test(filePath)) res.setHeader('Cache-Control', 'no-cache');
+  }
+}));
 
 // --- Errors ---
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));

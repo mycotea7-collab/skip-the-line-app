@@ -694,3 +694,53 @@ main > p.muted,
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
 }
 .paper .muted, .kitchen .muted { text-shadow: none; }
+
+/* t112u: obvious Special requests box + Add to cart on each menu item */
+.req-label {
+  display: block;
+  color: var(--gold);
+  font-weight: 800;
+  font-size: .95rem;
+  text-align: left;
+  margin: 8px 0 6px;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
+}
+#menu .add-note {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 10px;
+}
+#menu .add-note .req-label { margin: 0; }
+#menu .add-note input,
+#menu .cart-line input,
+#lines input[data-edit-note] {
+  width: 100%;
+  flex: none;
+  margin: 0;
+  box-sizing: border-box;
+  background: #1c1c1c;
+  color: #fff;
+  border: 2px solid var(--gold);
+  border-radius: 12px;
+  font-size: 1.05rem;
+  padding: 12px 14px;
+  min-height: 48px;
+}
+#menu .add-note input::placeholder,
+#menu .cart-line input::placeholder,
+#lines input[data-edit-note]::placeholder {
+  color: #e6d7a2;
+  opacity: 1;
+}
+#menu .add-note .add {
+  width: 100%;
+  min-width: 0;
+  padding: 14px 16px;
+  font-size: 1.1rem;
+}
+#menu .item { padding: 12px 4px 16px; }
+#menu .cart-line { margin-top: 10px; padding: 10px; border: 1px solid var(--olive); border-radius: 12px; background: rgba(0, 0, 0, 0.4); }
+#menu .cart-line-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#menu .item.soldout { opacity: .7; }
