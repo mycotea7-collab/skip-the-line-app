@@ -68,7 +68,21 @@ function rotateDriver(driverId) {
 /** @returns {{id}} driver or null */
 function lookupDriver(token) {
   if (typeof token !== 'string' || token.length < 10) return null;
-  return db.prepare('SELECT id FROM drivers WHERE token = ?').get(token) || null;
+  const d = db.prepare('SELECT id, is_active FROM drivers WHERE token = ?').get(token);
+  if (!d || d.is_active === 0) return null;
+  return { id: d.id };
+}
+
+/** Set a custom login code / PIN for a driver. 4–12 letters or digits, unique. */
+function setDriverCode(driverId, raw) {
+  const code = cleanCode(raw);
+  if (code.length < 4) throw Object.assign(new Error('The login code must be at least 4 letters or digits.'), { status: 400 });
+  const taken = db.prepare('SELECT 1 FROM drivers WHERE code = ? AND id != ?').get(code, driverId)
+    || db.prepare('SELECT 1 FROM restaurant_tokens WHERE code = ?').get(code);
+  if (taken) throw Object.assign(new Error('That login code is already in use. Pick a different one.'), { status: 409 });
+  const n = db.prepare('UPDATE drivers SET code = ? WHERE id = ?').run(code, driverId);
+  if (!n.changes) throw Object.assign(new Error('Driver not found.'), { status: 404 });
+  return driverCredentials(driverId);
 }
 
 /**
@@ -80,9 +94,12 @@ function loginWithCode(raw) {
   if (code.length < 4) return null;
   const r = db.prepare('SELECT token, event_id, restaurant_id FROM restaurant_tokens WHERE code = ?').get(code);
   if (r) return { type: 'restaurant', ...r };
-  const d = db.prepare('SELECT id, token FROM drivers WHERE code = ?').get(code);
-  if (d) return { type: 'driver', driver_id: d.id, token: d.token };
+  const d = db.prepare('SELECT id, token, is_active FROM drivers WHERE code = ?').get(code);
+  if (d) {
+    if (d.is_active === 0) return null;
+    return { type: 'driver', driver_id: d.id, token: d.token };
+  }
   return null;
 }
 
-module.exports = { getOrCreate, getOrCreateRow, rotate, lookup, driverCredentials, rotateDriver, lookupDriver, loginWithCode, cleanCode };
+module.exports = { getOrCreate, getOrCreateRow, rotate, lookup, driverCredentials, rotateDriver, lookupDriver, setDriverCode, loginWithCode, cleanCode };

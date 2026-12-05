@@ -150,6 +150,7 @@ addColumn('orders', 'on_the_way_at', 'TEXT');        // driver tapped "On the wa
 addColumn('orders', 'picked_up_at', 'TEXT');         // driver marked the batch/order picked up
 addColumn('orders', 'delivered_at', 'TEXT');         // handoff confirmed with the code
 addColumn('drivers', 'run_restaurant_id', 'TEXT');   // "Today's run": the one restaurant this driver works (NULL = any)
+addColumn('drivers', 'is_active', 'INTEGER DEFAULT 1'); // 1 = can log in; 0 = deactivated
 // Snapshot of the fee/tax/tip rules used at checkout so later settings changes
 // do not rewrite payouts on older orders.
 addColumn('orders', 'platform_delivery_cut_cents', 'INTEGER');

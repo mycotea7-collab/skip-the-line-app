@@ -103,7 +103,16 @@ router.get('/events/:id/slots', (req, res) => {
     const open = batches.getOpenBatch(ev.id, r.id);
     return {
       id: r.id, name: r.name, listed: events.isListed(r), items: r.menu.length, image: r.image || '',
-      has_pin: Number.isFinite(r.lat), window_open: Boolean(open), window_offset: batches.windowOffset(r), code, login_url: restaurantLoginUrl(token), setup_url: setupUrl(token),
+      has_pin: Number.isFinite(r.lat), window_open: Boolean(open),
+      window_offset: batches.windowOffset(r),
+      window_minutes: batches.windowMinutes(r),
+      prep_minutes: batches.prepMinutes(r),
+      hourly_cap: batches.hourlyCap(r),
+      hours: r.hours || null,
+      uses_global_window: r.window_minutes == null,
+      uses_global_prep: r.prep_minutes == null,
+      uses_global_cap: r.hourly_cap == null,
+      code, login_url: restaurantLoginUrl(token), setup_url: setupUrl(token),
       dashboard_url: `${config.baseUrl}/restaurant.html?r=${encodeURIComponent(r.id)}&token=${encodeURIComponent(token)}`,
     };
   }));
@@ -152,10 +161,64 @@ router.put('/events/:id/slots/:rid', (req, res) => {
     try { fields.image = validateLogo(req.body.image); }
     catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
   }
-  if (!Object.keys(fields).length) return res.status(400).json({ error: 'Type the restaurant name.' });
+  if (req.body && req.body.window_offset !== undefined) {
+    if (req.body.window_offset === null || req.body.window_offset === '') {
+      fields.window_offset = 0;
+    } else {
+      const off = Number(req.body.window_offset);
+      if (!(Number.isInteger(off) && off >= 0 && off <= 59)) return res.status(400).json({ error: 'Pick on the hour (0) or half past (30).' });
+      fields.window_offset = off;
+    }
+  }
+  if (req.body && req.body.window_minutes !== undefined) {
+    if (req.body.window_minutes === null || req.body.window_minutes === '') fields.window_minutes = null;
+    else {
+      const n = Number(req.body.window_minutes);
+      if (!(Number.isInteger(n) && n >= 15 && n <= 180)) return res.status(400).json({ error: 'How often pickups happen must be between 15 and 180 minutes.' });
+      fields.window_minutes = n;
+    }
+  }
+  if (req.body && req.body.prep_minutes !== undefined) {
+    if (req.body.prep_minutes === null || req.body.prep_minutes === '') fields.prep_minutes = null;
+    else {
+      const n = Number(req.body.prep_minutes);
+      if (!(Number.isInteger(n) && n >= 0 && n <= 180)) return res.status(400).json({ error: 'Pickup delay must be between 0 and 180 minutes.' });
+      fields.prep_minutes = n;
+    }
+  }
+  if (req.body && req.body.hourly_cap !== undefined) {
+    if (req.body.hourly_cap === null || req.body.hourly_cap === '') fields.hourly_cap = null;
+    else {
+      const n = Number(req.body.hourly_cap);
+      if (!(Number.isInteger(n) && n >= 1 && n <= 500)) return res.status(400).json({ error: 'The order cap must be a whole number from 1 to 500.' });
+      fields.hourly_cap = n;
+    }
+  }
+  if (req.body && req.body.hours !== undefined) {
+    const h = req.body.hours;
+    if (h === null || h === '') fields.hours = null;
+    else if (h && events.HHMM.test(h.opens || '') && events.HHMM.test(h.closes || '') && h.opens !== h.closes) fields.hours = { opens: h.opens, closes: h.closes };
+    else return res.status(400).json({ error: 'Pick an opening and a closing time (they must be different).' });
+  }
+  if (!Object.keys(fields).length) return res.status(400).json({ error: 'Nothing to save.' });
   demoSeed.applyNameSideEffects(current, fields);
   const saved = events.updateRestaurant(req.params.id, req.params.rid, fields);
-  res.json({ id: saved.id, name: saved.name, tagline: saved.tagline || '', logo_text: saved.logo_text || '', image: saved.image || '', listed: events.isListed(saved) });
+  res.json({
+    id: saved.id,
+    name: saved.name,
+    tagline: saved.tagline || '',
+    logo_text: saved.logo_text || '',
+    image: saved.image || '',
+    listed: events.isListed(saved),
+    window_offset: batches.windowOffset(saved),
+    window_minutes: batches.windowMinutes(saved),
+    prep_minutes: batches.prepMinutes(saved),
+    hourly_cap: batches.hourlyCap(saved),
+    hours: saved.hours || null,
+    uses_global_window: saved.window_minutes == null,
+    uses_global_prep: saved.prep_minutes == null,
+    uses_global_cap: saved.hourly_cap == null,
+  });
 });
 
 router.post('/events/:id/slots/:rid/rotate', (req, res) => {
@@ -219,11 +282,11 @@ router.get('/map', (req, res) => {
 
 /** Drivers with their login code + QR link (admin only). */
 router.get('/drivers', (req, res) => {
-  const list = db.prepare('SELECT id, name, phone, is_available, lat, lng, location_at, run_restaurant_id FROM drivers ORDER BY name').all();
+  const list = db.prepare('SELECT id, name, phone, is_available, is_active, lat, lng, location_at, run_restaurant_id FROM drivers ORDER BY name').all();
   res.json(list.map((d) => {
     const c = tokens.driverCredentials(d.id);
     const active = db.prepare("SELECT COUNT(*) AS n FROM orders WHERE driver_id = ? AND status IN ('accepted','preparing','out_for_delivery')").get(d.id).n;
-    return { ...d, team_restaurant_id: d.run_restaurant_id || null, is_available: Boolean(d.is_available), active_orders: active, code: c.code, login_url: driverLoginUrl(c.token) };
+    return { ...d, team_restaurant_id: d.run_restaurant_id || null, is_available: Boolean(d.is_available), is_active: d.is_active !== 0, active_orders: active, code: c.code, login_url: driverLoginUrl(c.token) };
   }));
 });
 
@@ -296,6 +359,69 @@ router.post('/drivers/:id/rotate', (req, res) => {
   res.json({ code: c.code, login_url: driverLoginUrl(c.token) });
 });
 
+function driverPublic(row) {
+  const c = tokens.driverCredentials(row.id);
+  const active = db.prepare("SELECT COUNT(*) AS n FROM orders WHERE driver_id = ? AND status IN ('accepted','preparing','out_for_delivery')").get(row.id).n;
+  return {
+    id: row.id,
+    name: row.name,
+    phone: row.phone,
+    is_available: Boolean(row.is_available),
+    is_active: row.is_active !== 0,
+    run_restaurant_id: row.run_restaurant_id || null,
+    team_restaurant_id: row.run_restaurant_id || null,
+    active_orders: active,
+    code: c.code,
+    login_url: driverLoginUrl(c.token),
+  };
+}
+
+/** Edit a driver's name, phone, login code, on/off shift, active/inactive, or team. */
+router.put('/drivers/:id', wrap(async (req, res) => {
+  const id = Number(req.params.id);
+  const d = db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
+  if (!d) return res.status(404).json({ error: 'Driver not found.' });
+  const b = req.body && typeof req.body === 'object' ? req.body : {};
+  const sets = [];
+  const args = [];
+  if (b.name !== undefined) {
+    const name = String(b.name || '').trim().slice(0, 100);
+    if (!name) return res.status(400).json({ error: 'Driver name is required.' });
+    sets.push('name = ?'); args.push(name);
+  }
+  if (b.phone !== undefined) {
+    sets.push('phone = ?'); args.push(String(b.phone || '').trim().slice(0, 30) || null);
+  }
+  let wantActive = d.is_active !== 0;
+  if (b.is_active !== undefined) {
+    wantActive = !(b.is_active === false || b.is_active === 0 || b.is_active === '0');
+    sets.push('is_active = ?'); args.push(wantActive ? 1 : 0);
+    if (!wantActive) { sets.push('is_available = ?'); args.push(0); }
+  }
+  if (b.is_available !== undefined && wantActive) {
+    sets.push('is_available = ?'); args.push(b.is_available ? 1 : 0);
+  }
+  if (sets.length) {
+    args.push(id);
+    db.prepare(`UPDATE drivers SET ${sets.join(', ')} WHERE id = ?`).run(...args);
+  }
+  if (b.code !== undefined && String(b.code).trim()) {
+    try { tokens.setDriverCode(id, b.code); }
+    catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+  }
+  if (b.restaurant_id !== undefined) {
+    const rid = b.restaurant_id ? String(b.restaurant_id) : null;
+    const ev = events.getActiveEvent();
+    if (rid && rid !== 'any' && !(ev && ev.restaurants.some((r) => r.id === rid))) {
+      return res.status(400).json({ error: "Pick one of this weekend's restaurants." });
+    }
+    try { await dispatch.assignTeam(id, !rid || rid === 'any' ? null : rid); }
+    catch (e) { return res.status(e.status || 500).json({ error: e.message }); }
+  }
+  const row = db.prepare('SELECT * FROM drivers WHERE id = ?').get(id);
+  res.json(driverPublic(row));
+}));
+
 router.post('/drivers', wrap(async (req, res) => {
   const name = String((req.body && req.body.name) || '').trim().slice(0, 100);
   const phone = String((req.body && req.body.phone) || '').trim().slice(0, 30);
@@ -310,10 +436,17 @@ router.post('/drivers', wrap(async (req, res) => {
     team = String(want);
   } else if (!want) team = dispatch.defaultTeamFor();
   const info = db.prepare('INSERT INTO drivers (name, phone, run_restaurant_id) VALUES (?, ?, ?)').run(name, phone || null, team);
-  const c = tokens.driverCredentials(info.lastInsertRowid);
+  if (req.body && req.body.code) {
+    try { tokens.setDriverCode(info.lastInsertRowid, req.body.code); }
+    catch (e) {
+      db.prepare('DELETE FROM drivers WHERE id = ?').run(info.lastInsertRowid);
+      return res.status(e.status || 400).json({ error: e.message });
+    }
+  }
+  tokens.driverCredentials(info.lastInsertRowid);
   await dispatch.dispatchPending();
-  const d = db.prepare('SELECT id, name, phone, is_available, run_restaurant_id FROM drivers WHERE id = ?').get(info.lastInsertRowid);
-  res.status(201).json({ ...d, team_restaurant_id: d.run_restaurant_id || null, code: c.code, login_url: driverLoginUrl(c.token) });
+  const d = db.prepare('SELECT * FROM drivers WHERE id = ?').get(info.lastInsertRowid);
+  res.status(201).json(driverPublic(d));
 }));
 
 router.delete('/drivers/:id', (req, res) => {
@@ -368,14 +501,14 @@ router.post('/dispatch', wrap(async (req, res) => res.json({ assigned: await dis
  */
 router.get('/owed', (req, res) => {
   const ev = events.getActiveEvent();
-  if (!ev) return res.json({ event_id: null, restaurants: [], owner_cut_percent: config.ownerCutPercent });
+  if (!ev) return res.json({ event_id: null, restaurants: [], owner_cut_percent: settings.live().owner_cut_percent });
   // ?date=YYYY-MM-DD, ?date=today (server local day), or nothing = the whole event.
   const t = new Date();
   const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
   const q = String(req.query.date || '') === 'today' ? today : String(req.query.date || '');
   const date = /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : null;
   const { salesByDay } = require('./restaurant');
-  const cut = config.ownerCutPercent;
+  const cut = settings.live().owner_cut_percent;
   const list = ev.restaurants.filter((r) => r.name).map((r) => {
     const s = salesByDay(ev.id, r.id);
     const days = date ? s.days.filter((d) => d.date === date) : s.days;
@@ -487,19 +620,20 @@ function settingsPayload(live) {
     ...live,
     tax_rate: live.tax_rate_percent / 100,
     editable: true,
-    persistence_note: 'These save on the server. On the free hosting plan they reset after an update or if the site sits idle, then go back to the defaults.',
+    persistence_note: 'On the free hosting plan, settings and drivers are wiped after every update and if the site sits idle for about 15 minutes. They go back to the defaults. You will need to add them again.',
     tip_presets_cents: config.tipPresetsCents,
-    max_tip_cents: config.maxTipCents,
-    order_window_minutes: config.orderWindowMinutes,
-    prep_minutes: config.prepMinutes,
-    tz: config.tz,
-    driver_speed_kmh: config.driverSpeedKmh,
-    stop_minutes: config.stopMinutes,
-    eta_change_minutes: config.etaChangeMinutes,
-    close_alert_meters: config.closeAlertMeters,
-    close_alert_minutes: config.closeAlertMinutes,
-    zone_check: config.zoneCheck,
-    delivery_zips: config.deliveryZips,
+    max_tip_cents: live.max_tip_cents,
+    order_window_minutes: live.order_window_minutes,
+    prep_minutes: live.prep_minutes,
+    tz: live.tz,
+    driver_speed_kmh: live.driver_speed_kmh,
+    stop_minutes: live.stop_minutes,
+    eta_change_minutes: live.eta_change_minutes,
+    close_alert_meters: live.close_alert_meters,
+    close_alert_minutes: live.close_alert_minutes,
+    zone_check: live.zone_check,
+    delivery_zips: live.delivery_zips,
+    owner_cut_percent: live.owner_cut_percent,
     base_url: config.baseUrl,
     base_url_source: config.baseUrlSource(),
     keys: {

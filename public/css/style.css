@@ -1440,3 +1440,97 @@ body.track .live-line { margin: 8px 0 12px; }
 .mrow .photo-actions .photo-btn { flex: 1; min-height: 48px; }
 .mrow .photo-actions .photo-remove { flex: 0 0 auto; min-width: 110px; }
 .setup .mrow .desc, .mrow.setup-row .desc { grid-column: 2 / -1; }
+
+/* Phone-first admin: driver and restaurant cards */
+.wipe-note, .set-note.wipe-note {
+  background: #3a2010;
+  border: 2px solid var(--gold);
+  color: #fff3d6;
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.35;
+  margin: 0 0 16px;
+}
+.phone-form, .phone-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 16px;
+}
+.phone-card {
+  background: #1a1a1a;
+  border: 1px solid #333;
+  border-radius: 14px;
+  padding: 14px;
+}
+.phone-card.inactive { opacity: .78; border-color: #664; }
+.phone-card label, .phone-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #eee;
+}
+.phone-card input, .phone-card select, .phone-form input, .phone-form select,
+.phone-card textarea, .phone-form textarea {
+  min-height: 48px;
+  font-size: 17px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+.phone-card .row-2, .phone-form .row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.phone-card .code-xl {
+  font-size: 1.6rem;
+  font-weight: 900;
+  letter-spacing: .12em;
+  font-family: ui-monospace, Menlo, monospace;
+}
+.phone-card .card-actions, .phone-form .card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.phone-card .card-actions .big-btn,
+.phone-form .card-actions .big-btn,
+.phone-card button.big-btn,
+.phone-form button.big-btn {
+  flex: 1 1 100%;
+  min-height: 52px;
+}
+.phone-card .ghost, .phone-form .ghost { flex: 1 1 auto; min-height: 48px; }
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  font-weight: 700;
+}
+.toggle-row input { width: 24px; height: 24px; min-height: 24px; }
+.sched-presets { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 8px; }
+.sched-presets button {
+  min-height: 48px;
+  font-size: 1rem;
+  font-weight: 800;
+  text-align: left;
+  padding: 10px 12px;
+}
+.sched-presets button.on { background: var(--gold); color: #111; }
+.slot-toast, .drv-toast, .set-toast {
+  color: #c8f5c8;
+  font-weight: 800;
+  margin: 0;
+}
+.pin-qr { width: 88px; height: 88px; border-radius: 8px; background: #fff; }
+@media (max-width: 420px) {
+  .phone-card .row-2, .phone-form .row-2 { grid-template-columns: 1fr; }
+}

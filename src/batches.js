@@ -67,15 +67,31 @@ function getUpcomingBatch(eventId, restaurantId) {
   return db.prepare("SELECT * FROM batches WHERE event_id = ? AND restaurant_id = ? AND status = 'upcoming' ORDER BY opens_at LIMIT 1").get(eventId, restaurantId) || null;
 }
 
+/** This restaurant's window length in minutes (its own setting, else the admin default). */
+function windowMinutes(r) {
+  const n = Number(r && r.window_minutes);
+  if (Number.isInteger(n) && n >= 15 && n <= 180) return n;
+  const g = settings.live().order_window_minutes;
+  return Number.isInteger(g) && g >= 15 ? g : 60;
+}
+
+/** Minutes after a window closes before pickup (its own setting, else the admin default). */
+function prepMinutes(r) {
+  const n = Number(r && r.prep_minutes);
+  if (Number.isInteger(n) && n >= 0 && n <= 180) return n;
+  const g = settings.live().prep_minutes;
+  return Number.isInteger(g) && g >= 0 ? g : 30;
+}
+
 /** Minutes past the hour this restaurant's windows close on (0-59; its setting, else the slot default). */
 function windowOffset(r) {
-  const W = config.orderWindowMinutes;
+  const W = windowMinutes(r);
   return events.chosenWindowOffset(r) % W;
 }
 
 /** Window boundaries for r: local midnight + offset + k * window length. Returns the first one >= t. */
 function boundaryAtOrAfter(r, t) {
-  const W = config.orderWindowMinutes * MIN;
+  const W = windowMinutes(r) * MIN;
   const mid = new Date(t); mid.setHours(0, 0, 0, 0);
   const base = mid.getTime() - 24 * 60 * MIN + windowOffset(r) * MIN; // start a day back so the offset never overshoots
   return base + Math.ceil((t - base) / W) * W;
@@ -83,7 +99,7 @@ function boundaryAtOrAfter(r, t) {
 /** The latest boundary <= t. */
 function boundaryAtOrBefore(r, t) {
   const b = boundaryAtOrAfter(r, t);
-  return b === t ? b : b - config.orderWindowMinutes * MIN;
+  return b === t ? b : b - windowMinutes(r) * MIN;
 }
 /** When a window that opens at `opens` closes: the very next boundary after it. */
 function alignedClose(r, opens) {
@@ -94,7 +110,7 @@ function insertBatch(eventId, r, opens, status) {
   const closes = alignedClose(r, opens);
   const info = db
     .prepare('INSERT INTO batches (event_id, restaurant_id, restaurant_name, opens_at, closes_at, pickup_at, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run(eventId, r.id, r.name, iso(opens), iso(closes), iso(closes + config.prepMinutes * MIN), status);
+    .run(eventId, r.id, r.name, iso(opens), iso(closes), iso(closes + prepMinutes(r) * MIN), status);
   return getBatch(info.lastInsertRowid);
 }
 
@@ -118,7 +134,7 @@ function targetWindow(eventId, restaurantId, { create = false } = {}) {
   const plan = (opens, status) => {
     if (create) return insertBatch(eventId, r, opens, status);
     const closes = alignedClose(r, opens);
-    return { opens_at: iso(opens), closes_at: iso(closes), pickup_at: iso(closes + config.prepMinutes * MIN), status, planned: true };
+    return { opens_at: iso(opens), closes_at: iso(closes), pickup_at: iso(closes + prepMinutes(r) * MIN), status, planned: true };
   };
   let w = getOpenBatch(eventId, restaurantId) || getUpcomingBatch(eventId, restaurantId);
   if (!w) {
@@ -172,14 +188,14 @@ function openWindow(eventId, restaurantId, start = Date.now()) {
     const o = Math.min(new Date(start).getTime(), Date.parse(up.opens_at));
     const c = alignedClose(r, o);
     db.prepare("UPDATE batches SET status = 'open', opens_at = ?, closes_at = ?, pickup_at = ? WHERE id = ?")
-      .run(iso(o), iso(c), iso(c + config.prepMinutes * MIN), up.id);
+      .run(iso(o), iso(c), iso(c + prepMinutes(r) * MIN), up.id);
     return getBatch(up.id);
   }
   const opens = new Date(start).getTime();
   const closes = alignedClose(r, opens); // runs to the next :00 / :30 boundary, not 60 min from the tap
   const info = db
     .prepare('INSERT INTO batches (event_id, restaurant_id, restaurant_name, opens_at, closes_at, pickup_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(eventId, restaurantId, r.name, iso(opens), iso(closes), iso(closes + config.prepMinutes * MIN));
+    .run(eventId, restaurantId, r.name, iso(opens), iso(closes), iso(closes + prepMinutes(r) * MIN));
   return getBatch(info.lastInsertRowid);
 }
 
@@ -288,7 +304,7 @@ function openScheduledWindows() {
   for (const r of ev.restaurants) {
     for (const t of r.window_starts || []) {
       const start = Date.parse(t); // no zone in the string = server local time
-      if (!(start <= now && now < start + config.orderWindowMinutes * MIN)) continue;
+      if (!(start <= now && now < start + windowMinutes(r) * MIN)) continue;
       const already = db.prepare('SELECT 1 FROM batches WHERE event_id = ? AND restaurant_id = ? AND opens_at = ?').get(ev.id, r.id, iso(start));
       if (already || getOpenBatch(ev.id, r.id) || !events.isListed(r) || r.paused) continue;
       openWindow(ev.id, r.id, start);
@@ -329,4 +345,4 @@ function listForRestaurant(eventId, restaurantId) {
     .all(eventId, restaurantId);
 }
 
-module.exports = { windowOffset, alignedClose, boundaryAtOrAfter, hourlyCap, liveCount, getBatch, getOpenBatch, getUpcomingBatch, targetWindow, closeDueWindows, openWindow, closeWindow, markReady, setOrderReady, refreshStatus, tick, nextScheduled, listForRestaurant };
+module.exports = { windowOffset, windowMinutes, prepMinutes, alignedClose, boundaryAtOrAfter, hourlyCap, liveCount, getBatch, getOpenBatch, getUpcomingBatch, targetWindow, closeDueWindows, openWindow, closeWindow, markReady, setOrderReady, refreshStatus, tick, nextScheduled, listForRestaurant };

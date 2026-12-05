@@ -28,11 +28,43 @@ function defaultsFromEnv() {
     max_stops_per_driver: config.maxStopsPerDriver,
     hourly_order_cap: config.hourlyOrderCap,
     tip_percents: Array.isArray(config.tipPercents) && config.tipPercents.length ? config.tipPercents.slice() : [10, 20, 30],
+    order_window_minutes: config.orderWindowMinutes || 60,
+    prep_minutes: Number.isFinite(Number(config.prepMinutes)) ? config.prepMinutes : 30,
+    max_tip_cents: config.maxTipCents,
+    owner_cut_percent: config.ownerCutPercent,
+    driver_speed_kmh: config.driverSpeedKmh,
+    stop_minutes: config.stopMinutes,
+    eta_change_minutes: config.etaChangeMinutes,
+    close_alert_meters: config.closeAlertMeters,
+    close_alert_minutes: config.closeAlertMinutes,
+    zone_check: Boolean(config.zoneCheck),
+    delivery_zips: Array.isArray(config.deliveryZips) ? config.deliveryZips.slice() : [],
+    tz: config.tz || 'America/New_York',
   };
 }
 
 function encode(v) {
-  return Array.isArray(v) ? JSON.stringify(v) : String(v);
+  if (Array.isArray(v)) return JSON.stringify(v);
+  if (typeof v === 'boolean') return v ? '1' : '0';
+  return String(v);
+}
+
+function readBool(key, fallback) {
+  const raw = readRaw(key, null);
+  if (raw == null) return Boolean(fallback);
+  return /^(1|true|on|yes)$/i.test(String(raw).trim());
+}
+
+function readZips(key, fallback) {
+  const raw = readRaw(key, null);
+  if (raw == null) return fallback.slice();
+  try {
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return fallback.slice();
+    return arr.map((z) => String(z).trim()).filter((z) => /^\d{5}$/.test(z));
+  } catch {
+    return String(raw).split(',').map((z) => z.trim()).filter((z) => /^\d{5}$/.test(z));
+  }
 }
 
 function readRaw(key, fallback) {
@@ -87,6 +119,26 @@ function live() {
     max_stops_per_driver: readInt('max_stops_per_driver', d.max_stops_per_driver, 1, 50),
     hourly_order_cap: readInt('hourly_order_cap', d.hourly_order_cap, 1, 200),
     tip_percents: readPercents('tip_percents', d.tip_percents),
+    order_window_minutes: readInt('order_window_minutes', d.order_window_minutes, 15, 180),
+    prep_minutes: readInt('prep_minutes', d.prep_minutes, 0, 180),
+    max_tip_cents: readInt('max_tip_cents', d.max_tip_cents, 0, 1000000),
+    owner_cut_percent: readInt('owner_cut_percent', d.owner_cut_percent, 0, 100),
+    driver_speed_kmh: readNum('driver_speed_kmh', d.driver_speed_kmh, 1, 80),
+    stop_minutes: readNum('stop_minutes', d.stop_minutes, 0, 30),
+    eta_change_minutes: readInt('eta_change_minutes', d.eta_change_minutes, 1, 60),
+    close_alert_meters: readInt('close_alert_meters', d.close_alert_meters, 50, 5000),
+    close_alert_minutes: readInt('close_alert_minutes', d.close_alert_minutes, 1, 30),
+    zone_check: readBool('zone_check', d.zone_check),
+    delivery_zips: readZips('delivery_zips', d.delivery_zips),
+    tz: (() => {
+      const raw = String(readRaw('tz', d.tz) || d.tz || 'America/New_York').trim();
+      try {
+        Intl.DateTimeFormat('en-US', { timeZone: raw }).format(new Date());
+        return raw;
+      } catch {
+        return d.tz || 'America/New_York';
+      }
+    })(),
   };
   return cache;
 }
@@ -254,6 +306,81 @@ function normalize(body) {
     tipPercents = cleaned;
   }
 
+  const intIn = (val, min, max, msg) => {
+    if (val == null || val === '') return null;
+    const n = Number(val);
+    if (!Number.isInteger(n) || n < min || n > max) throw fail(msg);
+    return n;
+  };
+  const numIn = (val, min, max, msg) => {
+    if (val == null || val === '') return null;
+    const n = Number(val);
+    if (!Number.isFinite(n) || n < min || n > max) throw fail(msg);
+    return n;
+  };
+
+  let orderWindow = cur.order_window_minutes;
+  if (b.order_window_minutes != null) {
+    orderWindow = intIn(b.order_window_minutes, 15, 180, 'Order windows must be between 15 and 180 minutes.');
+  }
+  let prepMins = cur.prep_minutes;
+  if (b.prep_minutes != null) {
+    prepMins = intIn(b.prep_minutes, 0, 180, 'Pickup delay must be between 0 and 180 minutes.');
+  }
+  let maxTip = cur.max_tip_cents;
+  if (b.max_tip_cents != null) {
+    maxTip = intIn(b.max_tip_cents, 0, 1000000, 'The max tip must be between $0 and $10,000.');
+  } else if (b.max_tip != null && b.max_tip !== '') {
+    const n = Number(b.max_tip);
+    if (!Number.isFinite(n) || n < 0 || n > 10000) throw fail('The max tip must be between $0 and $10,000.');
+    maxTip = Math.round(n * 100);
+  }
+  let ownerCut = cur.owner_cut_percent;
+  if (b.owner_cut_percent != null) {
+    ownerCut = intIn(b.owner_cut_percent, 0, 100, 'The restaurant commission must be a whole percent from 0 to 100.');
+  }
+  let speed = cur.driver_speed_kmh;
+  if (b.driver_speed_kmh != null) {
+    speed = numIn(b.driver_speed_kmh, 1, 80, 'Average driver speed must be between 1 and 80 km/h.');
+  }
+  let stopMins = cur.stop_minutes;
+  if (b.stop_minutes != null) {
+    stopMins = numIn(b.stop_minutes, 0, 30, 'Minutes per stop must be between 0 and 30.');
+  }
+  let etaChange = cur.eta_change_minutes;
+  if (b.eta_change_minutes != null) {
+    etaChange = intIn(b.eta_change_minutes, 1, 60, 'ETA text updates must be between 1 and 60 minutes.');
+  }
+  let closeMeters = cur.close_alert_meters;
+  if (b.close_alert_meters != null) {
+    closeMeters = intIn(b.close_alert_meters, 50, 5000, 'The "driver is close" distance must be between 50 and 5,000 metres.');
+  }
+  let closeMins = cur.close_alert_minutes;
+  if (b.close_alert_minutes != null) {
+    closeMins = intIn(b.close_alert_minutes, 1, 30, 'The "driver is close" time must be between 1 and 30 minutes.');
+  }
+  let zoneCheck = cur.zone_check;
+  if (b.zone_check != null) {
+    const v = b.zone_check;
+    zoneCheck = v === true || v === 1 || /^(1|true|on|yes)$/i.test(String(v));
+  }
+  let zips = cur.delivery_zips;
+  if (b.delivery_zips != null) {
+    const raw = Array.isArray(b.delivery_zips) ? b.delivery_zips : String(b.delivery_zips).split(',');
+    zips = raw.map((z) => String(z).trim()).filter(Boolean);
+    if (zips.some((z) => !/^\d{5}$/.test(z))) throw fail('Delivery ZIPs must be 5-digit codes, separated by commas.');
+  }
+  let tz = cur.tz;
+  if (b.tz != null && String(b.tz).trim()) {
+    const raw = String(b.tz).trim();
+    try {
+      Intl.DateTimeFormat('en-US', { timeZone: raw }).format(new Date());
+      tz = raw;
+    } catch {
+      throw fail('That time zone is not recognized. Use one like America/New_York.');
+    }
+  }
+
   return {
     delivery_fee_cents: fee,
     platform_delivery_cut_cents: cut,
@@ -265,6 +392,18 @@ function normalize(body) {
     max_stops_per_driver: maxStops,
     hourly_order_cap: cap,
     tip_percents: tipPercents,
+    order_window_minutes: orderWindow,
+    prep_minutes: prepMins,
+    max_tip_cents: maxTip,
+    owner_cut_percent: ownerCut,
+    driver_speed_kmh: speed,
+    stop_minutes: stopMins,
+    eta_change_minutes: etaChange,
+    close_alert_meters: closeMeters,
+    close_alert_minutes: closeMins,
+    zone_check: zoneCheck,
+    delivery_zips: zips,
+    tz,
   };
 }
 
@@ -279,6 +418,18 @@ function save(body) {
     setSetting(PREFIX + 'max_stops_per_driver', String(next.max_stops_per_driver));
     setSetting(PREFIX + 'hourly_order_cap', String(next.hourly_order_cap));
     setSetting(PREFIX + 'tip_percents', JSON.stringify(next.tip_percents));
+    setSetting(PREFIX + 'order_window_minutes', String(next.order_window_minutes));
+    setSetting(PREFIX + 'prep_minutes', String(next.prep_minutes));
+    setSetting(PREFIX + 'max_tip_cents', String(next.max_tip_cents));
+    setSetting(PREFIX + 'owner_cut_percent', String(next.owner_cut_percent));
+    setSetting(PREFIX + 'driver_speed_kmh', String(next.driver_speed_kmh));
+    setSetting(PREFIX + 'stop_minutes', String(next.stop_minutes));
+    setSetting(PREFIX + 'eta_change_minutes', String(next.eta_change_minutes));
+    setSetting(PREFIX + 'close_alert_meters', String(next.close_alert_meters));
+    setSetting(PREFIX + 'close_alert_minutes', String(next.close_alert_minutes));
+    setSetting(PREFIX + 'zone_check', encode(next.zone_check));
+    setSetting(PREFIX + 'delivery_zips', JSON.stringify(next.delivery_zips));
+    setSetting(PREFIX + 'tz', next.tz);
   });
   tx();
   invalidate();

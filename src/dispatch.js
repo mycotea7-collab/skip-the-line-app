@@ -44,7 +44,7 @@ function availableDrivers(restaurantId = null) {
   return db
     .prepare(
       `SELECT d.*, (SELECT COUNT(*) FROM orders o WHERE o.driver_id = d.id AND o.status IN ${ACTIVE}) AS active_count
-       FROM drivers d WHERE d.is_available = 1
+       FROM drivers d WHERE d.is_available = 1 AND IFNULL(d.is_active, 1) = 1
        ORDER BY active_count ASC, CASE WHEN d.last_assigned_at IS NULL THEN 0 ELSE 1 END, d.last_assigned_at ASC, d.id ASC`
     )
     .all()
@@ -58,7 +58,7 @@ function teamDrivers(restaurantId) {
   return db
     .prepare(
       `SELECT d.*, (SELECT COUNT(*) FROM orders o WHERE o.driver_id = d.id AND o.status IN ${ACTIVE}) AS active_count
-       FROM drivers d WHERE d.is_available = 1 AND d.run_restaurant_id = ?
+       FROM drivers d WHERE d.is_available = 1 AND IFNULL(d.is_active, 1) = 1 AND d.run_restaurant_id = ?
        ORDER BY active_count ASC, CASE WHEN d.last_assigned_at IS NULL THEN 0 ELSE 1 END, d.last_assigned_at ASC, d.id ASC`
     )
     .all(restaurantId);

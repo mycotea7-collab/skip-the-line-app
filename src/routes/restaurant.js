@@ -91,8 +91,8 @@ router.get('/:rid/dashboard', (req, res) => {
   res.json({
     event_id: s.eventId,
     restaurant: { id: s.r.id, name: s.r.name, tagline: s.r.tagline || '', hourly_cap: batches.hourlyCap(s.r), window_offset: batches.windowOffset(s.r), hours: s.r.hours || null, hours_open: events.hoursState(s.r).open, logo_text: s.r.logo_text || '', listed: events.isListed(s.r), paused: Boolean(s.r.paused), menu: s.r.menu, image: s.r.image || '', demo: demoSeed.looksLikeDemo(s.r) },
-    window_minutes: config.orderWindowMinutes,
-    prep_minutes: config.prepMinutes,
+    window_minutes: batches.windowMinutes(s.r),
+    prep_minutes: batches.prepMinutes(s.r),
     tip_restaurant_percent: settings.live().tip_restaurant_percent,
     next_window: batches.nextScheduled(s.r),
     slots,
@@ -232,7 +232,9 @@ router.put('/:rid/profile', (req, res) => {
     fields.hourly_cap = cap;
   }
   // Window times are the organizer's call (drivers' schedule), never the restaurant's (t89u).
-  if (req.body && req.body.window_offset !== undefined) return res.status(403).json({ error: 'Order window times are set by the festival organizer.' });
+  if (req.body && (req.body.window_offset !== undefined || req.body.window_minutes !== undefined || req.body.prep_minutes !== undefined)) {
+    return res.status(403).json({ error: 'Order window times are set by the festival organizer.' });
+  }
   if (req.body && req.body.hours !== undefined) {
     const h = req.body.hours;
     if (h === null) fields.hours = null;

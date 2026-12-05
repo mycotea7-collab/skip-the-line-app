@@ -27,7 +27,7 @@
   <title>Admin hub | Skip the Line</title>
   <meta name="description" content="Organizer staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t147" />
+  <link rel="stylesheet" href="/css/style.css?v=t149" />
   <style>
     .pills .s { display: none; }
     .hub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 20px; }
@@ -101,9 +101,10 @@
 
     <!-- RESTAURANTS -->
     <section class="card" id="restaurants">
-      <h2>Restaurants <span class="flex"><button class="small" id="add-slot">+ Add restaurant slot</button><a class="top" href="#hub">↑ hub</a></span></h2>
-      <p class="muted">Print each QR code (with its login code) and hand it to that restaurant. Scanning it - or typing the code at <code>/r</code> - takes them straight to their own dashboard (menu setup with the AI assistant first, while the menu is empty). No password; "New link" makes the old QR and code stop working.</p>
-      <div class="scroll"><table class="list" id="slots"></table></div>
+      <h2>Restaurants <span class="flex"><button class="small" id="add-slot">+ Add restaurant</button><a class="top" href="#hub">↑ hub</a></span></h2>
+      <p class="wipe-note">On the free hosting plan, restaurants and their schedules are wiped after every update and if the site sits idle for about 15 minutes. You will need to add them again.</p>
+      <p class="muted">Set how often pickups happen for each restaurant. Example: every 30 minutes during open hours, or one pickup 30 minutes after close. Save each restaurant after you change it.</p>
+      <div id="slots" class="phone-list"></div>
     </section>
 
     <!-- ORDERS BY HOUR SLOT -->
@@ -124,11 +125,18 @@
     <!-- DRIVERS -->
     <section class="card" id="drivers">
       <h2>Drivers <a class="top" href="#hub">↑ hub</a></h2>
-      <p class="muted">Each driver gets their own QR code and login code. Scanning it - or typing the code at <code>/d</code> - opens their map with their stops in delivery order and a time window for each.</p>
-      <p class="muted"><strong>Teams &amp; smart routing:</strong> put each driver on a restaurant's team (new drivers are placed automatically so teams stay balanced, e.g. 4 drivers = 2 + 2). When a restaurant's window closes, its orders are split between its on-shift team drivers by area, and each driver gets their own stops nearest-first.</p>
-      <form id="drv-form" class="row"><label>Name<input name="name" required /></label><label>Phone<input name="phone" type="tel" /></label><label>Team<select name="restaurant_id" id="drv-team-new"></select></label><button type="submit">Add driver</button></form>
-      <div class="scroll"><table class="list" id="drv"></table></div>
-      <h3>Smart split (who has which orders)</h3>
+      <p class="wipe-note">On the free hosting plan, drivers are wiped after every update and if the site sits idle for about 15 minutes. You will need to add them again.</p>
+      <p class="muted">Add an extra driver or two here. Each one gets a login code they can type at <code>/d</code>, or a QR code that opens their map.</p>
+      <form id="drv-form" class="phone-form">
+        <label>Name<input name="name" required autocomplete="name" /></label>
+        <label>Phone<input name="phone" type="tel" inputmode="tel" autocomplete="tel" /></label>
+        <label>Team / restaurant<select name="restaurant_id" id="drv-team-new"></select></label>
+        <label>Login code or PIN (optional)<input name="code" autocomplete="off" placeholder="Leave blank to make one" /></label>
+        <button type="submit" class="big-btn" id="drv-add">Add driver</button>
+        <p class="drv-toast" id="drv-add-toast" hidden>Driver added.</p>
+      </form>
+      <div id="drv" class="phone-list"></div>
+      <h3>Who has which orders</h3>
       <div id="teams"><p class="muted">Loading...</p></div>
     </section>
 
@@ -171,7 +179,7 @@
     <!-- SETTINGS -->
     <section class="card" id="settings">
       <h2>Settings <a class="top" href="#hub">↑ hub</a></h2>
-      <p class="set-note" id="set-persist">You can change these here. New orders use the new numbers; orders already placed keep the old ones. On the free hosting plan, these reset after an update or if the site sits idle.</p>
+      <p class="set-note" id="set-persist">You can change these here. New orders use the new numbers; orders already placed keep the old ones. On the free hosting plan, these reset after every update and if the site sits idle for about 15 minutes. You will need to set them again.</p>
       <form id="settings-form" class="settings-form">
         <fieldset>
           <legend>Delivery fee</legend>
@@ -220,6 +228,47 @@
             <label>Button 3 (%)<input id="set-tip-p3" type="number" inputmode="numeric" min="1" max="100" step="1" /></label>
           </div>
         </fieldset>
+        <fieldset>
+          <legend>Default delivery schedule</legend>
+          <p class="muted">These apply to every restaurant unless you set a different schedule on that restaurant.</p>
+          <div class="sched-presets" id="set-sched-presets">
+            <button type="button" data-sched="rolling30">Every 30 minutes</button>
+            <button type="button" data-sched="close30">One pickup at close + 30</button>
+          </div>
+          <div class="set-row">
+            <label>How often pickups happen (minutes)<input id="set-window-mins" type="number" inputmode="numeric" min="15" max="180" step="15" /></label>
+            <label>Pickup delay after the window closes (minutes)<input id="set-prep-mins" type="number" inputmode="numeric" min="0" max="180" step="5" /></label>
+          </div>
+          <label>Time zone<input id="set-tz" type="text" autocomplete="off" /></label>
+        </fieldset>
+        <fieldset>
+          <legend>Max tip and restaurant commission</legend>
+          <div class="set-row">
+            <label>Max tip ($)<input id="set-max-tip" type="number" inputmode="decimal" min="0" max="10000" step="1" /></label>
+            <label>Restaurant commission on food (%)<input id="set-owner-cut" type="number" inputmode="numeric" min="0" max="100" step="1" /></label>
+          </div>
+          <p class="muted">Leave commission at 0 so restaurants keep 100% of food sales.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Delivery zone</legend>
+          <div class="set-presets" id="set-zone">
+            <button type="button" data-zone="off">Deliver anywhere (no ZIP check)</button>
+            <button type="button" data-zone="on">Only deliver to these ZIPs</button>
+          </div>
+          <label>Allowed ZIP codes (comma separated)<input id="set-zips" type="text" inputmode="numeric" placeholder="26505, 26501" autocomplete="off" /></label>
+        </fieldset>
+        <fieldset>
+          <legend>Driver ETA and close alerts</legend>
+          <div class="set-row">
+            <label>Average speed (km/h)<input id="set-speed" type="number" inputmode="decimal" min="1" max="80" step="1" /></label>
+            <label>Minutes per stop<input id="set-stop-mins" type="number" inputmode="decimal" min="0" max="30" step="0.5" /></label>
+          </div>
+          <div class="set-row">
+            <label>"Driver is close" distance (metres)<input id="set-close-m" type="number" inputmode="numeric" min="50" max="5000" step="50" /></label>
+            <label>"Driver is close" time (minutes)<input id="set-close-mins" type="number" inputmode="numeric" min="1" max="30" step="1" /></label>
+          </div>
+          <label>Only re-text an ETA when it moves this many minutes<input id="set-eta-change" type="number" inputmode="numeric" min="1" max="60" step="1" /></label>
+        </fieldset>
         <p class="error" id="set-err" hidden></p>
         <button type="submit" class="big-btn" id="set-save">Save settings</button>
         <p class="set-toast" id="set-toast" hidden>Settings saved. New orders will use these numbers.</p>
@@ -237,7 +286,7 @@
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <div id="print-area" hidden></div>
 
-  <script src="/js/common.js?v=t147"></script>
+  <script src="/js/common.js?v=t149"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     let state = { events: null, slots: [], map: null };
@@ -286,55 +335,106 @@
     async function loadSlots() {
       const id = state.events && state.events.active_event_id;
       $('add-slot').disabled = !id;
-      if (!id) { $('slots').innerHTML = '<tr><td class="muted">Activate an event first.</td></tr>'; $('s-rest').textContent = 'No event'; state.slots = []; return; }
+      if (!id) { $('slots').innerHTML = '<p class="muted">Activate an event first.</p>'; $('s-rest').textContent = 'No event'; state.slots = []; return; }
       const slots = await api(`/api/admin/events/${encodeURIComponent(id)}/slots`);
       state.slots = slots;
       const base = `/api/admin/events/${encodeURIComponent(id)}/slots/`;
-      $('slots').innerHTML = '<tr><th>QR</th><th>Restaurant</th><th>Login code</th><th>Menu</th><th>Order window</th><th>Links</th></tr>' + (slots.map((s) => `
-        <tr><td><img class="qr" alt="QR for ${esc(s.id)}" src="${base}${encodeURIComponent(s.id)}/qr.svg?v=${encodeURIComponent(s.setup_url.slice(-8))}" /></td>
-          <td><form data-rename="${esc(s.id)}" class="row" style="margin:0;gap:6px;align-items:center">
-              <input name="name" value="${esc(s.name || '')}" placeholder="Restaurant name" aria-label="Name for ${esc(s.id)}" style="min-width:10em" />
-              <button type="submit" class="small secondary">Save name</button>
-            </form>
-            <div class="logo-pick" style="margin-top:8px">
-              <div class="logo-dot">${s.image ? `<img src="${esc(s.image)}" alt="" />` : esc((s.name || s.id).split(/\s+/).map((w)=>w[0]).join('').slice(0,2).toUpperCase())}</div>
-              <div>
-                <label class="muted">Logo <input type="file" data-logo="${esc(s.id)}" accept="image/png,image/jpeg,image/webp" /></label>
-                ${s.image ? `<button type="button" class="small secondary" data-logo-clear="${esc(s.id)}">Remove</button>` : ''}
-              </div>
+      const timeOpts = (val) => {
+        const times = [];
+        for (let h = 0; h < 24; h++) for (const m of [0, 30]) times.push(`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`);
+        const cur = val || '';
+        if (cur && !times.includes(cur)) times.unshift(cur);
+        return times.map((tm) => `<option value="${tm}" ${tm === cur ? 'selected' : ''}>${tm}</option>`).join('');
+      };
+      $('slots').innerHTML = slots.map((s) => {
+        const rolling = s.window_minutes === 30 && s.prep_minutes === 0;
+        const close30 = s.window_minutes === 60 && s.prep_minutes === 30;
+        const hoursSet = Boolean(s.hours && s.hours.opens && s.hours.closes);
+        return `<form class="phone-card" data-sched="${esc(s.id)}">
+          <div class="row-2">
+            <img class="pin-qr" alt="QR for ${esc(s.name || s.id)}" src="${base}${encodeURIComponent(s.id)}/qr.svg?v=${encodeURIComponent((s.setup_url || '').slice(-8))}" />
+            <div>
+              <div class="muted">${s.listed ? '<span class="yes">Live on the customer page</span>' : 'Hidden until named + menu'}${s.window_open ? ' · <span class="badge placed">Window open</span>' : ''}</div>
+              <div class="code-xl">${esc(s.code)}</div>
+              <div class="muted">type at /r · ${s.items} menu item(s)</div>
             </div>
-            <div class="muted">${esc(s.id)} · ${s.listed ? '<span class="yes">Live</span>' : 'Hidden until named + menu'}${s.has_pin ? ' · 📍 pin set' : ''}</div></td>
-          <td><span class="countdown" style="font-size:20px">${esc(s.code)}</span><div class="muted">type at /r</div></td>
-          <td>${s.items} item(s)</td>
-          <td>${s.window_open ? '<span class="badge placed">Open</span>' : `<button class="small" data-open="${esc(s.id)}" ${s.listed ? '' : 'disabled'}>Open window</button>`}
-            <label class="muted" style="display:block;margin-top:6px">Windows close at
-              <select data-woff="${esc(s.id)}" aria-label="When ${esc(s.name || s.id)} order windows close">
-                <option value="0" ${s.window_offset === 0 ? 'selected' : ''}>:00 (on the hour)</option>
-                <option value="30" ${s.window_offset === 30 ? 'selected' : ''}>:30 (half past)</option>
-                ${[0, 30].includes(s.window_offset) ? '' : `<option value="${s.window_offset}" selected>:${String(s.window_offset).padStart(2, '0')}</option>`}
-              </select></label></td>
-          <td class="actions">
+          </div>
+          <label>Restaurant name<input name="name" value="${esc(s.name || '')}" required placeholder="Restaurant name" /></label>
+          <label>Logo <input type="file" data-logo="${esc(s.id)}" accept="image/png,image/jpeg,image/webp,image/*" /></label>
+          ${s.image ? `<button type="button" class="small secondary" data-logo-clear="${esc(s.id)}">Remove logo</button>` : ''}
+          <p class="muted" style="margin:0">Open hours (leave off for all day)</p>
+          <label class="toggle-row"><span>Set opening hours</span><input type="checkbox" name="hours_on" ${hoursSet ? 'checked' : ''} /></label>
+          <div class="row-2">
+            <label>Opens<select name="opens">${timeOpts(s.hours && s.hours.opens)}</select></label>
+            <label>Closes<select name="closes">${timeOpts(s.hours && s.hours.closes)}</select></label>
+          </div>
+          <p class="muted" style="margin:0">Delivery schedule</p>
+          <div class="sched-presets">
+            <button type="button" data-preset="rolling30" class="${rolling ? 'on' : ''}">Every 30 minutes (rolling half-hour pickups)</button>
+            <button type="button" data-preset="close30" class="${close30 ? 'on' : ''}">One pickup at close + 30 minutes</button>
+          </div>
+          <div class="row-2">
+            <label>How often pickups happen (minutes)<input name="window_minutes" type="number" inputmode="numeric" min="15" max="180" step="15" value="${s.window_minutes}" /></label>
+            <label>Pickup delay after the window closes (minutes)<input name="prep_minutes" type="number" inputmode="numeric" min="0" max="180" step="5" value="${s.prep_minutes}" /></label>
+          </div>
+          <label>Windows close at
+            <select name="window_offset" aria-label="When ${esc(s.name || s.id)} order windows close">
+              <option value="0" ${s.window_offset === 0 ? 'selected' : ''}>:00 (on the hour)</option>
+              <option value="30" ${s.window_offset === 30 ? 'selected' : ''}>:30 (half past)</option>
+              ${[0, 30].includes(s.window_offset) ? '' : `<option value="${s.window_offset}" selected>:${String(s.window_offset).padStart(2, '0')}</option>`}
+            </select>
+          </label>
+          <label>Max orders per window<input name="hourly_cap" type="number" inputmode="numeric" min="1" max="500" step="1" value="${s.hourly_cap}" /></label>
+          <button type="submit" class="big-btn">Save schedule</button>
+          <p class="slot-toast" hidden>Saved. New windows will use this schedule.</p>
+          <div class="card-actions">
+            ${s.window_open ? '' : `<button type="button" class="small" data-open="${esc(s.id)}" ${s.listed ? '' : 'disabled'}>Open window</button>`}
             <a class="btn small" href="${esc(s.setup_url)}" target="_blank">Setup page</a>
-            <a class="btn small" href="${esc(s.dashboard_url)}" target="_blank">Dashboard</a>
-            <a class="btn small secondary" href="${base}${encodeURIComponent(s.id)}/qr.png?download=1">PNG</a>
-            <a class="btn small secondary" href="${base}${encodeURIComponent(s.id)}/qr.svg?download=1">SVG</a>
-            <button class="small secondary" data-print="${esc(s.id)}">Print</button>
-            <button class="small secondary" data-rotate="${esc(s.id)}">New link</button></td></tr>`).join('') || '<tr><td class="muted">No slots yet - click "+ Add restaurant slot".</td></tr>');
+            <a class="btn small" href="${esc(s.dashboard_url)}" target="_blank">Kitchen</a>
+            <button type="button" class="small secondary" data-print="${esc(s.id)}">Print QR</button>
+            <button type="button" class="small secondary" data-rotate="${esc(s.id)}">New login link</button>
+          </div>
+        </form>`;
+      }).join('') || '<p class="muted">No restaurants yet — tap “+ Add restaurant”.</p>';
       const live = slots.filter((s) => s.listed).length;
-      $('s-rest').textContent = `${slots.length} slot(s) · ${live} live · ${slots.filter((s) => s.window_open).length} open`;
+      $('s-rest').textContent = `${slots.length} restaurant(s) · ${live} live · ${slots.filter((s) => s.window_open).length} open`;
       $('store-list').innerHTML = slots.filter((s) => s.listed).map((s) => `<a class="btn small secondary" target="_blank" href="/menu.html?r=${encodeURIComponent(s.id)}">${esc(s.name)} menu</a>`).join(' ');
       $('s-store').textContent = `Print sign · ${live} restaurant(s) live`;
     }
-    // Organizer-only: when each restaurant's windows close (pickup is 30 min later).
-    $('slots').addEventListener('change', (e) => {
-      const sel = e.target.closest('[data-woff]'); if (!sel) return;
-      act(() => api(`/api/admin/events/${encodeURIComponent(state.events.active_event_id)}/slots/${encodeURIComponent(sel.dataset.woff)}/window-offset`, { method: 'PUT', body: { window_offset: Number(sel.value) } }));
+    $('slots').addEventListener('click', (e) => {
+      const preset = e.target.closest('[data-preset]');
+      if (!preset) return;
+      e.preventDefault();
+      const form = preset.closest('[data-sched]');
+      form.querySelectorAll('[data-preset]').forEach((b) => b.classList.toggle('on', b === preset));
+      if (preset.dataset.preset === 'rolling30') {
+        form.window_minutes.value = 30;
+        form.prep_minutes.value = 0;
+      } else if (preset.dataset.preset === 'close30') {
+        form.window_minutes.value = 60;
+        form.prep_minutes.value = 30;
+      }
     });
     $('slots').addEventListener('submit', (e) => {
-      const f = e.target.closest('[data-rename]'); if (!f) return;
+      const f = e.target.closest('[data-sched]'); if (!f) return;
       e.preventDefault();
-      const name = (new FormData(f).get('name') || '').toString().trim();
-      act(() => api(`/api/admin/events/${encodeURIComponent(state.events.active_event_id)}/slots/${encodeURIComponent(f.dataset.rename)}`, { method: 'PUT', body: { name } }));
+      const ev = encodeURIComponent(state.events.active_event_id);
+      const fd = new FormData(f);
+      const hoursOn = f.querySelector('[name="hours_on"]').checked;
+      const body = {
+        name: String(fd.get('name') || '').trim(),
+        window_offset: Number(fd.get('window_offset')),
+        window_minutes: Number(fd.get('window_minutes')),
+        prep_minutes: Number(fd.get('prep_minutes')),
+        hourly_cap: Number(fd.get('hourly_cap')),
+        hours: hoursOn ? { opens: String(fd.get('opens')), closes: String(fd.get('closes')) } : null,
+      };
+      act(async () => {
+        await api(`/api/admin/events/${ev}/slots/${encodeURIComponent(f.dataset.sched)}`, { method: 'PUT', body });
+        const toast = f.querySelector('.slot-toast');
+        toast.hidden = false;
+        setTimeout(() => { toast.hidden = true; }, 4000);
+      });
     });
     $('slots').addEventListener('change', async (e) => {
       const inp = e.target.closest('[data-logo]'); if (!inp || !inp.files || !inp.files[0]) return;
@@ -442,28 +542,64 @@
       const teamOpts = (sel) => `<option value="any" ${!sel ? 'selected' : ''}>Any restaurant</option>` + rests.map((r) => `<option value="${esc(r.id)}" ${r.id === sel ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
       if (document.activeElement !== $('drv-team-new')) $('drv-team-new').innerHTML = '<option value="">Auto (balance the teams)</option>' + teamOpts(null).replace(' selected', '');
       renderTeams(teams);
-      $('drv').innerHTML = '<tr><th>QR</th><th>Driver</th><th>Team</th><th>Login code</th><th>Phone</th><th>Shift</th><th>Active jobs</th><th>Last GPS</th><th></th></tr>' + (list.map((d) => `
-        <tr><td><img class="qr" alt="QR for ${esc(d.name)}" src="/api/admin/drivers/${d.id}/qr.svg?v=${esc(d.code)}" /></td><td>${esc(d.name)}</td>
-          <td><select data-team="${d.id}" aria-label="Team for ${esc(d.name)}">${teamOpts(d.team_restaurant_id)}</select></td>
-          <td><span class="countdown" style="font-size:20px">${esc(d.code)}</span><div class="muted">type at /d</div></td><td>${esc(d.phone || '')}</td>
-          <td><button class="small ${d.is_available ? '' : 'secondary'}" data-shift="${d.id}" data-on="${d.is_available ? 0 : 1}">${d.is_available ? 'On shift' : 'Off shift'}</button></td>
-          <td>${d.active_orders}</td><td>${d.location_at ? clock(d.location_at) : '-'}</td>
-          <td class="actions"><a class="btn small" href="${esc(d.login_url)}" target="_blank">Driver page</a>
-            <a class="btn small secondary" href="/api/admin/drivers/${d.id}/qr.png?download=1">PNG</a>
-            <button class="small secondary" data-dprint="${d.id}">Print</button>
-            <button class="small secondary" data-drotate="${d.id}">New code</button>
-            <button class="small secondary" data-del="${d.id}">Remove</button></td></tr>`).join('') || '<tr><td class="muted">No drivers yet.</td></tr>');
-      $('s-drivers').textContent = `${list.filter((d) => d.is_available).length} on shift / ${list.length}`;
+      $('drv').innerHTML = list.map((d) => `
+        <form class="phone-card${d.is_active ? '' : ' inactive'}" data-driver="${d.id}">
+          <div class="row-2">
+            <img class="pin-qr" alt="QR for ${esc(d.name)}" src="/api/admin/drivers/${d.id}/qr.svg?v=${esc(d.code)}" />
+            <div>
+              <div class="muted">${d.is_active ? (d.is_available ? '<span class="yes">On shift</span>' : 'Off shift') : '<span class="no">Deactivated</span>'} · ${d.active_orders} active job(s)</div>
+              <div class="code-xl">${esc(d.code)}</div>
+              <div class="muted">type at /d${d.location_at ? ' · last GPS ' + clock(d.location_at) : ''}</div>
+            </div>
+          </div>
+          <label>Name<input name="name" required value="${esc(d.name)}" /></label>
+          <label>Phone<input name="phone" type="tel" inputmode="tel" value="${esc(d.phone || '')}" /></label>
+          <label>Login code or PIN<input name="code" value="${esc(d.code)}" autocomplete="off" /></label>
+          <label>Team / restaurant<select name="restaurant_id" data-team="${d.id}">${teamOpts(d.team_restaurant_id)}</select></label>
+          <label class="toggle-row"><span>On shift</span><input type="checkbox" name="is_available" ${d.is_available && d.is_active ? 'checked' : ''} ${d.is_active ? '' : 'disabled'} /></label>
+          <button type="submit" class="big-btn">Save driver</button>
+          <p class="drv-toast" hidden>Saved.</p>
+          <div class="card-actions">
+            <a class="btn small" href="${esc(d.login_url)}" target="_blank">Driver page</a>
+            <button type="button" class="small secondary ghost" data-dprint="${d.id}">Print QR</button>
+            <button type="button" class="small secondary ghost" data-drotate="${d.id}">New login code</button>
+            ${d.is_active
+              ? `<button type="button" class="small secondary ghost" data-off="${d.id}">Deactivate</button>`
+              : `<button type="button" class="small ghost" data-on="${d.id}">Reactivate</button>`}
+            <button type="button" class="small secondary ghost" data-del="${d.id}">Remove</button>
+          </div>
+        </form>`).join('') || '<p class="muted">No drivers yet. Add one above.</p>';
+      $('s-drivers').textContent = `${list.filter((d) => d.is_available && d.is_active).length} on shift / ${list.length}`;
     }
     $('drv-form').onsubmit = (e) => {
       e.preventDefault();
       const f = new FormData(e.target);
-      act(async () => { await api('/api/admin/drivers', { method: 'POST', body: { name: f.get('name'), phone: f.get('phone'), restaurant_id: f.get('restaurant_id') || undefined } }); e.target.reset(); });
+      const toast = $('drv-add-toast');
+      toast.hidden = true;
+      act(async () => {
+        await api('/api/admin/drivers', { method: 'POST', body: { name: f.get('name'), phone: f.get('phone'), restaurant_id: f.get('restaurant_id') || undefined, code: (f.get('code') || '').toString().trim() || undefined } });
+        e.target.reset();
+        toast.hidden = false;
+        setTimeout(() => { toast.hidden = true; }, 4000);
+      });
     };
-    // Organizer: move a driver to another restaurant's team (orders re-balance by themselves).
-    $('drv').addEventListener('change', (e) => {
-      const s = e.target.closest('[data-team]'); if (!s) return;
-      act(() => api(`/api/admin/drivers/${s.dataset.team}/team`, { method: 'PUT', body: { restaurant_id: s.value === 'any' ? null : s.value } }));
+    $('drv').addEventListener('submit', (e) => {
+      const f = e.target.closest('[data-driver]'); if (!f) return;
+      e.preventDefault();
+      const fd = new FormData(f);
+      const id = f.dataset.driver;
+      act(async () => {
+        await api(`/api/admin/drivers/${id}`, { method: 'PUT', body: {
+          name: fd.get('name'),
+          phone: fd.get('phone'),
+          code: fd.get('code'),
+          restaurant_id: fd.get('restaurant_id') === 'any' ? null : fd.get('restaurant_id'),
+          is_available: f.querySelector('[name="is_available"]').checked,
+        } });
+        const toast = f.querySelector('.drv-toast');
+        toast.hidden = false;
+        setTimeout(() => { toast.hidden = true; }, 4000);
+      });
     });
     // Smart split panel: per restaurant, each team driver's stops in route order.
     function renderTeams(t) {
@@ -486,8 +622,10 @@
         const d = state.drivers.find((x) => x.id === Number(b.dataset.dprint));
         printCard(`Driver: ${d.name}`, `/api/admin/drivers/${d.id}/qr.svg`, d.code, 'Scan for your deliveries map, or go to', '/d');
       }
-      if (b && b.dataset.drotate && confirm('Make a new code? The old QR and code stop working.')) act(() => api(`/api/admin/drivers/${b.dataset.drotate}/rotate`, { method: 'POST' }));
-      if (b && b.dataset.del && confirm('Remove this driver?')) act(() => api(`/api/admin/drivers/${b.dataset.del}`, { method: 'DELETE' }));
+      if (b && b.dataset.drotate && confirm('Make a new login code? The old QR and code stop working.')) act(() => api(`/api/admin/drivers/${b.dataset.drotate}/rotate`, { method: 'POST' }));
+      if (b && b.dataset.off && confirm('Deactivate this driver? They will be taken off shift and will not be able to log in.')) act(() => api(`/api/admin/drivers/${b.dataset.off}`, { method: 'PUT', body: { is_active: false } }));
+      if (b && b.dataset.on) act(() => api(`/api/admin/drivers/${b.dataset.on}`, { method: 'PUT', body: { is_active: true } }));
+      if (b && b.dataset.del && confirm('Remove this driver? This cannot be undone, except that you can add them again.')) act(() => api(`/api/admin/drivers/${b.dataset.del}`, { method: 'DELETE' }));
     };
 
     // ---------- Tips ----------
@@ -585,6 +723,23 @@
       $('set-tip-p1').value = p[0] ?? 10;
       $('set-tip-p2').value = p[1] ?? 20;
       $('set-tip-p3').value = p[2] ?? 30;
+      $('set-window-mins').value = s.order_window_minutes;
+      $('set-prep-mins').value = s.prep_minutes;
+      $('set-tz').value = s.tz || 'America/New_York';
+      $('set-max-tip').value = dollars(s.max_tip_cents);
+      $('set-owner-cut').value = s.owner_cut_percent;
+      $('set-zips').value = (s.delivery_zips || []).join(', ');
+      document.querySelectorAll('#set-zone button').forEach((b) => b.classList.toggle('on', (b.dataset.zone === 'on') === Boolean(s.zone_check)));
+      $('set-speed').value = s.driver_speed_kmh;
+      $('set-stop-mins').value = s.stop_minutes;
+      $('set-close-m').value = s.close_alert_meters;
+      $('set-close-mins').value = s.close_alert_minutes;
+      $('set-eta-change').value = s.eta_change_minutes;
+      document.querySelectorAll('#set-sched-presets button').forEach((b) => {
+        const on = (b.dataset.sched === 'rolling30' && s.order_window_minutes === 30 && s.prep_minutes === 0)
+          || (b.dataset.sched === 'close30' && s.order_window_minutes === 60 && s.prep_minutes === 30);
+        b.classList.toggle('on', on);
+      });
       if (s.persistence_note) $('set-persist').textContent = s.persistence_note;
       settingsDirty = false;
     }
@@ -598,9 +753,6 @@
         <tr><td>Drivers</td><td><a href="/d" target="_blank">${esc(s.base_url)}/d</a></td><td>Their own QR code, or type their D-code</td></tr>
         <tr><td>You (admin)</td><td>${esc(s.base_url)}/admin</td><td>Password (ADMIN_PASSWORD) - keep this address private</td></tr>`;
       $('settings-keys').innerHTML = `
-        <dt>Order window</dt><dd>${s.order_window_minutes} min collecting orders, then ${s.prep_minutes} min to cook</dd>
-        <dt>ETA assumptions</dt><dd>${s.driver_speed_kmh} km/h + ${s.stop_minutes} min per handoff</dd>
-        <dt>ZIP check</dt><dd>${s.zone_check ? 'ON: ' + esc(s.delivery_zips.join(', ')) : 'Off (campsite + map pin delivery)'}</dd>
         <dt>Site address</dt><dd>${esc(s.base_url)} (${esc(s.base_url_source)})</dd>
         <dt>Stripe</dt><dd>${yes(k.stripe.set)} · ${esc(k.stripe.effect)}</dd>
         <dt>Twilio SMS</dt><dd>${yes(k.twilio.set)} · ${esc(k.twilio.effect)}</dd>
@@ -661,6 +813,20 @@
       markTaxOn(b.dataset.taxOn);
       settingsDirty = true;
     };
+    $('set-zone').onclick = (e) => {
+      const b = e.target.closest('[data-zone]');
+      if (!b) return;
+      document.querySelectorAll('#set-zone button').forEach((x) => x.classList.toggle('on', x === b));
+      settingsDirty = true;
+    };
+    $('set-sched-presets').onclick = (e) => {
+      const b = e.target.closest('[data-sched]');
+      if (!b) return;
+      if (b.dataset.sched === 'rolling30') { $('set-window-mins').value = 30; $('set-prep-mins').value = 0; }
+      if (b.dataset.sched === 'close30') { $('set-window-mins').value = 60; $('set-prep-mins').value = 30; }
+      document.querySelectorAll('#set-sched-presets button').forEach((x) => x.classList.toggle('on', x === b));
+      settingsDirty = true;
+    };
     $('settings-form').onsubmit = async (e) => {
       e.preventDefault();
       $('set-err').hidden = true;
@@ -677,6 +843,18 @@
         max_stops_per_driver: Math.round(Number($('set-max-stops').value)),
         hourly_order_cap: Math.round(Number($('set-window-cap').value)),
         tip_percents: [Number($('set-tip-p1').value), Number($('set-tip-p2').value), Number($('set-tip-p3').value)],
+        order_window_minutes: Math.round(Number($('set-window-mins').value)),
+        prep_minutes: Math.round(Number($('set-prep-mins').value)),
+        tz: $('set-tz').value,
+        max_tip: Number($('set-max-tip').value),
+        owner_cut_percent: Math.round(Number($('set-owner-cut').value)),
+        zone_check: Boolean(document.querySelector('#set-zone button.on[data-zone="on"]')),
+        delivery_zips: $('set-zips').value,
+        driver_speed_kmh: Number($('set-speed').value),
+        stop_minutes: Number($('set-stop-mins').value),
+        close_alert_meters: Math.round(Number($('set-close-m').value)),
+        close_alert_minutes: Math.round(Number($('set-close-mins').value)),
+        eta_change_minutes: Math.round(Number($('set-eta-change').value)),
       };
       try {
         const saved = await api('/api/admin/settings', { method: 'PUT', body });

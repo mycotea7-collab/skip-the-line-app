@@ -27,6 +27,7 @@
 const fs = require('fs');
 const path = require('path');
 const config = require('./config');
+const settings = require('./settings');
 const { validateLogo } = require('./logo');
 const { getSetting, setSetting } = require('./db');
 
@@ -80,6 +81,12 @@ function validateEvent(ev) {
     if (r.hourly_cap !== undefined && r.hourly_cap !== null && !(Number.isInteger(r.hourly_cap) && r.hourly_cap >= 1 && r.hourly_cap <= 500)) {
       errors.push(`${where}.hourly_cap must be a whole number from 1 to 500.`);
     }
+    if (r.window_minutes !== undefined && r.window_minutes !== null && !(Number.isInteger(r.window_minutes) && r.window_minutes >= 15 && r.window_minutes <= 180)) {
+      errors.push(`${where}.window_minutes must be a whole number from 15 to 180.`);
+    }
+    if (r.prep_minutes !== undefined && r.prep_minutes !== null && !(Number.isInteger(r.prep_minutes) && r.prep_minutes >= 0 && r.prep_minutes <= 180)) {
+      errors.push(`${where}.prep_minutes must be a whole number from 0 to 180.`);
+    }
     if (r.window_offset !== undefined && r.window_offset !== null && !(Number.isInteger(r.window_offset) && r.window_offset >= 0 && r.window_offset <= 59)) {
       errors.push(`${where}.window_offset must be minutes past the hour from 0 to 59 (0 = windows close on the hour, 30 = at half past).`);
     }
@@ -110,7 +117,7 @@ function hhmmLabel(hhmm) {
  * Minutes past midnight for `now` in a named time zone (e.g. America/New_York).
  * Opening hours then don't depend on the host's TZ (Render often has none).
  */
-function minutesInZone(now, tz = config.tz) {
+function minutesInZone(now, tz = (settings.live && settings.live().tz) || config.tz) {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: 'numeric', hourCycle: 'h23', hour12: false }).formatToParts(now);
   const n = (type) => Number(parts.find((p) => p.type === type).value);
   return n('hour') * 60 + n('minute');

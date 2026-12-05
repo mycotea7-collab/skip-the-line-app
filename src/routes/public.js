@@ -41,14 +41,14 @@ router.get('/config', (req, res) => {
     tax_rate_percent: live.tax_rate_percent,
     tax_on: live.tax_on,
     payment_mode: payments.enabled ? 'stripe' : 'pay_on_delivery',
-    zone_check: config.zoneCheck,
+    zone_check: live.zone_check,
     tip_presets_cents: config.tipPresetsCents,
     tip_percents: live.tip_percents,
     tip_driver_percent: live.tip_driver_percent,
     tip_restaurant_percent: live.tip_restaurant_percent,
-    max_tip_cents: config.maxTipCents,
-    order_window_minutes: config.orderWindowMinutes,
-    prep_minutes: config.prepMinutes,
+    max_tip_cents: live.max_tip_cents,
+    order_window_minutes: live.order_window_minutes,
+    prep_minutes: live.prep_minutes,
     hourly_order_cap: live.hourly_order_cap,
     max_stops_per_driver: live.max_stops_per_driver,
   });
@@ -167,8 +167,9 @@ router.post('/orders', async (req, res, next) => {
     const loc = validateLocation(b.location, ev.location);
     if (!loc.ok) errors.push(loc.reason);
     // ZIP only matters for street addresses when ZONE_CHECK=on.
+    const live = settings.live();
     const line1 = clean(d.address_line1, 200);
-    const zone = checkZone(d.zip, config.zoneCheck && Boolean(line1));
+    const zone = checkZone(d.zip, live.zone_check && Boolean(line1));
     if (!zone.ok) errors.push(zone.reason);
     if (errors.length) return res.status(400).json({ error: errors.join(' '), errors });
 

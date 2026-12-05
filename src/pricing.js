@@ -28,7 +28,7 @@ function parseTipCents(value) {
   if (value === undefined || value === null || value === '') return 0;
   const n = Number(value);
   if (!Number.isInteger(n) || n < 0) throw fail('Tip must be a whole number of cents, 0 or more.');
-  if (n > config.maxTipCents) throw fail(`Tip can't be more than $${(config.maxTipCents / 100).toFixed(2)}.`);
+  if (n > settings.live().max_tip_cents) throw fail(`Tip can't be more than $${(settings.live().max_tip_cents / 100).toFixed(2)}.`);
   return n;
 }
 

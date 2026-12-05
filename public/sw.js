@@ -1,8 +1,8 @@
-/* Build t147. Network-first for HTML/JS/CSS so a phone or installed PWA
+/* Build t149. Network-first for HTML/JS/CSS so a phone or installed PWA
    never keeps an old driver screen. Icons may be cached for offline. API is
    always network. skipWaiting + clients.claim take over on this version. */
-const CACHE = 'stl-t147';
-const APP_BUILD = 't147';
+const CACHE = 'stl-t149';
+const APP_BUILD = 't149';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());

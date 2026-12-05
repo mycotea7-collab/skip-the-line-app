@@ -16,6 +16,7 @@
  * Only customers who left "Text me updates" ticked are texted.
  */
 const config = require('./config');
+const settings = require('./settings');
 const { db } = require('./db');
 const { sendText, clock } = require('./notifications');
 const { etasAlong, remainingStops, driverPosition, pickupPoint } = require('./eta');
@@ -50,8 +51,8 @@ async function checkClose(driverId, from) {
   for (const [i, e] of etas.entries()) {
     const o = e.order;
     if (o.close_alert_sent) continue;
-    const near = distanceM(from, o) <= config.closeAlertMeters;
-    const nextAndSoon = i === 0 && (e.eta_ms - Date.now()) / 60000 <= config.closeAlertMinutes;
+    const near = distanceM(from, o) <= settings.live().close_alert_meters;
+    const nextAndSoon = i === 0 && (e.eta_ms - Date.now()) / 60000 <= settings.live().close_alert_minutes;
     if (!near && !nextAndSoon) continue;
     db.prepare('UPDATE orders SET close_alert_sent = 1 WHERE id = ?').run(o.id); // mark first: never twice
     const mins = Math.max(1, Math.round((e.eta_ms - Date.now()) / 60000));
@@ -87,7 +88,7 @@ async function onDelivered(driverId, deliveredOrder) {
     const o = e.order;
     const moved = o.eta_at ? Math.abs(e.eta_ms - Date.parse(o.eta_at)) / 60000 : Infinity;
     const stopChanged = o.eta_stop !== e.stop;
-    if (moved < config.etaChangeMinutes && !stopChanged) continue; // anti-spam
+    if (moved < settings.live().eta_change_minutes && !stopChanged) continue; // anti-spam
     saveEta(o.id, e.eta_ms, e.stop);
     await sendText(o, 'eta_update', `SKIP THE LINE update: you're stop #${e.stop}, new ETA ~${clock(e.eta_ms)}.`);
     updates++;

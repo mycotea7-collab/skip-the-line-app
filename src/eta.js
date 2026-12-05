@@ -43,7 +43,8 @@ function etasAlong(stops, from, startMs) {
   return stops.map((o, i) => {
     cum += distanceM(prev, o);
     prev = o;
-    const minutes = (cum / 1000 / config.driverSpeedKmh) * 60 + i * config.stopMinutes;
+    const live = require("./settings").live();
+    const minutes = (cum / 1000 / live.driver_speed_kmh) * 60 + i * live.stop_minutes;
     return { order: o, stop: o.route_seq, eta_ms: startMs + minutes * 60000, metres_from_start: distanceM(from, o) };
   });
 }
