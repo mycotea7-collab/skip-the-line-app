@@ -1,124 +1,197 @@
 <!doctype html>
 <!--
-  menu.html?r=<restaurant-id> - Dense menu: one line per item (name, price, + button).
-  Tap + (or the item) to open an inline Special requests box with "Add to cart".
-  Items already in the cart show a one-line stepper with an editable request.
-  Time strip on top, sticky mini cart bar at the bottom (count, total, Checkout).
+  menu.html?r=<restaurant-id> - Compact menu: small header (logo, name, window info), sticky category
+  chips, one tight row per item (name, 2-line description, price, small photo + "+").
+  Tapping a row opens a bottom sheet (special requests + quantity -> Add to cart).
+  A sticky "View cart - N - $X" bar appears once the cart has items.
 -->
 <html lang="en">
 <head>
-    <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b0b0b" />
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Menu | Skip the Line</title>
   <meta name="description" content="Restaurant menu on Skip the Line, festival food delivered to your campsite." />
-  <link rel="stylesheet" href="/css/style.css?v=t125" />
+  <link rel="stylesheet" href="/css/shop.css?v=t145" />
 </head>
-<body>
-  <header class="brand" data-back="/" data-back-label="Restaurants"></header>
-  <main>
-    <h1 id="name">Loading...</h1>
-    <div class="time-strip" id="ts" hidden></div>
-    <p id="window" class="state"></p>
-    <div class="card list" id="menu"></div>
+<body class="shop">
+  <header class="bar"><div class="wrap"><a class="back" href="/" aria-label="Back to restaurants">‹</a><a class="brand-name" href="/">Skip the Line</a><span class="fee" id="fee-pill">$10 delivery</span></div></header>
+  <main class="wrap menu-main">
+    <section class="rhead" id="rhead">
+      <div class="logo" id="logo"></div>
+      <div class="who"><h1 id="name">Loading...</h1><div class="line" id="info"></div><div class="line" id="window"></div></div>
+    </section>
+    <nav class="cats" id="cats" hidden aria-label="Menu categories"><div class="scroller" id="chips"></div></nav>
+    <div id="menu"></div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
+
   <div class="cart-bar" id="cart-bar" hidden>
-    <a class="btn go" id="checkout" href="#"><span class="count" id="cart-count">0</span><span>Checkout</span><span id="cart-total">$0.00</span></a>
+    <a class="btn go" id="checkout" href="#"><span>View cart</span><span class="count" id="cart-count">0</span><span id="cart-total">$0.00</span></a>
   </div>
+
+  <div class="scrim" id="scrim"></div>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="s-name" aria-hidden="true">
+    <button class="x" id="s-close" type="button" aria-label="Close">✕</button>
+    <div class="grab"></div>
+    <img class="photo" id="s-photo" alt="" hidden />
+    <h2 id="s-name"></h2>
+    <p class="sd" id="s-desc"></p>
+    <div class="sp" id="s-price"></div>
+    <label for="s-note">Special requests</label>
+    <input id="s-note" type="text" maxlength="140" placeholder="no mayo, soda flavor..." aria-label="Special requests" autocomplete="off" />
+    <div class="row">
+      <div class="qtybox"><button type="button" id="s-minus" aria-label="One less">−</button><span id="s-qty">1</span><button type="button" id="s-plus" aria-label="One more">+</button></div>
+      <button class="btn grow" id="s-add" type="button">Add to cart</button>
+    </div>
+  </div>
+
   <script src="/js/common.js?v=t125"></script>
   <script>
     const rid = param('r') || '';
-    let restaurant, cart, openId = '';
+    const $ = (id) => document.getElementById(id);
+    let restaurant, cart, sheetItem = null, sheetQty = 1;
+    const catOf = (m) => m.category || 'Menu';
+    const initials = (r) => (r.logo_text || r.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2)).toUpperCase();
+    const slugOf = (c) => 'cat-' + c.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const qtyIn = (id) => cart.lines.filter((l) => l.id === id).reduce((n, l) => n + l.qty, 0);
 
     function render() {
-      // Group by category only when the restaurant uses more than one ("Menu", "Drinks"...).
-      const cats = [];
       restaurant.menu = restaurant.menu.filter((m) => m.available !== false); // "Hidden" items stay off the menu
-      restaurant.menu.forEach((m) => { const c = m.category || 'Menu'; if (!cats.includes(c)) cats.push(c); });
-      const linesFor = (id) => cart.lines.map((l, idx) => ({ ...l, idx })).filter((l) => l.id === id);
+      const cats = [];
+      restaurant.menu.forEach((m) => { if (!cats.includes(catOf(m))) cats.push(catOf(m)); });
+      const open = restaurant.open;
       const row = (m) => {
-        const open = restaurant.open;
-        const existing = linesFor(m.id).map((l) =>
-          `<div class="cart-line"><div class="stepper-qty"><button class="secondary" data-line="${l.idx}" data-d="-1" aria-label="One less">−</button><span>${l.qty}</span><button data-line="${l.idx}" data-d="1" aria-label="One more">+</button></div>
-            <input data-edit-note="${l.idx}" maxlength="140" value="${esc(l.note)}" placeholder="Special requests" aria-label="Special requests for ${esc(m.name)}" /></div>`
-        ).join('');
-        const add = openId === m.id && open
-          ? `<div class="add-note"><label class="req-label" for="note-${esc(m.id)}">Special requests</label>
-            <div class="req-row"><input id="note-${esc(m.id)}" data-note-for="${esc(m.id)}" maxlength="140" placeholder="no mayo, soda flavor..." aria-label="Special requests for ${esc(m.name)}" />
-            <button class="add" data-add="${esc(m.id)}">Add to cart</button></div></div>`
-          : '';
-        return `<div class="item ${openId === m.id ? 'sel' : ''}" data-item="${esc(m.id)}"><div class="item-main"><div class="nm">${esc(m.name)}${m.description ? `<small class="${m.description.length > 70 ? 'long' : ''}">${esc(m.description)}</small>` : ''}</div>
-          <div class="pr">${money(Math.round(m.price * 100))}</div>
-          <button class="plus" data-open="${esc(m.id)}" aria-label="Add ${esc(m.name)}" ${open ? '' : 'disabled'}>${openId === m.id ? '×' : '+'}</button></div>${add}${existing}</div>`;
+        const q = qtyIn(m.id);
+        const btn = open ? `<button class="add ${q ? 'qty' : ''}" type="button" tabindex="-1" aria-label="${q ? q + ' in cart. ' : ''}Add ${esc(m.name)}">${q ? q : '+'}</button>` : '';
+        const side = m.image
+          ? `<div class="side"><img class="thumb" src="${esc(m.image)}" alt="" loading="lazy" />${btn}</div>`
+          : `<div class="side">${btn}</div>`;
+        return `<div class="item ${m.image ? 'has-img' : ''} ${open ? '' : 'off'}" data-item="${esc(m.id)}" ${open ? 'role="button" tabindex="0"' : ''}>
+          <div class="txt"><div class="nm">${esc(m.name)}</div>${m.description ? `<p class="desc">${esc(m.description)}</p>` : ''}<div class="pr">${money(Math.round(m.price * 100))}</div></div>${side}</div>`;
       };
-      document.getElementById('menu').innerHTML = cats.map((c) => (cats.length > 1 ? `<div class="cat">${esc(c)}</div>` : '')
-        + restaurant.menu.filter((m) => (m.category || 'Menu') === c).map(row).join('')).join('') || '<p class="muted">No items yet.</p>';
+      $('menu').innerHTML = cats.map((c) => `<h2 class="cat ${cats.length > 1 ? '' : 'single'}" id="${slugOf(c)}">${esc(c)}</h2>`
+        + restaurant.menu.filter((m) => catOf(m) === c).map(row).join('')).join('')
+        || '<p class="none">No items yet.</p>';
+      if (cats.length > 1) {
+        $('cats').hidden = false;
+        const on = $('chips').dataset.on || cats[0];
+        $('chips').innerHTML = cats.map((c) => `<button type="button" class="chip ${c === on ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
+      } else { $('cats').hidden = true; }
       const count = Cart.count(cart);
       const menuById = new Map(restaurant.menu.map((m) => [m.id, m]));
       const sub = cart.lines.reduce((s, l) => s + Math.round(((menuById.get(l.id) || {}).price || 0) * 100) * l.qty, 0);
-      document.getElementById('cart-bar').hidden = !(count && restaurant.open);
-      document.getElementById('cart-count').textContent = count;
-      document.getElementById('cart-total').textContent = money(sub);
-      document.getElementById('checkout').href = `/checkout.html?r=${encodeURIComponent(rid)}`;
+      const show = Boolean(count && restaurant.open);
+      $('cart-bar').hidden = !show;
+      document.body.classList.toggle('has-cart', show);
+      $('cart-count').textContent = count;
+      $('cart-total').textContent = money(sub);
+      $('checkout').href = `/checkout.html?r=${encodeURIComponent(rid)}`;
+      $('checkout').setAttribute('aria-label', `View cart, ${count} items, ${money(sub)}`);
     }
 
-    document.getElementById('menu').addEventListener('click', (e) => {
-      const longDesc = e.target.closest('small.long');
-      if (longDesc) { longDesc.classList.toggle('open'); return; }
-      const add = e.target.closest('[data-add]');
-      const adj = e.target.closest('[data-line]');
-      const opener = e.target.closest('[data-open]');
-      if (add) {
-        const item = add.closest('.item');
-        const input = item && item.querySelector('[data-note-for]');
-        Cart.add(cart, add.dataset.add, input ? input.value : '', 1);
-        openId = '';
-        Cart.save(cart); render();
-        return;
-      }
-      if (adj) {
-        Cart.adjust(cart, Number(adj.dataset.line), Number(adj.dataset.d));
-        Cart.save(cart); render();
-        return;
-      }
-      if (e.target.closest('input, label, button:not([data-open]), .req-row')) return;
-      const item = e.target.closest('.item');
-      const id = opener ? opener.dataset.open : item && item.dataset.item;
-      if (!id || !restaurant.open) return;
-      openId = openId === id ? '' : id;
-      render();
-      if (openId) { const inp = document.getElementById('note-' + openId); if (inp) inp.focus({ preventScroll: true }); }
+    // ---- category chips: tap = jump, scrolling = highlight ----
+    $('chips').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-cat]');
+      if (!b) return;
+      const el = $(slugOf(b.dataset.cat));
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
-    document.getElementById('menu').addEventListener('change', (e) => {
-      const inp = e.target.closest('[data-edit-note]');
-      if (!inp) return;
-      Cart.setNote(cart, Number(inp.dataset.editNote), inp.value);
-      Cart.save(cart); render();
-    });
+    function spy() {
+      const heads = [...document.querySelectorAll('h2.cat')];
+      if (!heads.length || $('cats').hidden) return;
+      const line = 52 + 54 + 8; // top bar + chip bar
+      let cur = heads[0];
+      heads.forEach((h) => { if (h.getBoundingClientRect().top - line <= 4) cur = h; });
+      if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 4) cur = heads[heads.length - 1];
+      const name = cur.textContent;
+      if ($('chips').dataset.on === name) return;
+      $('chips').dataset.on = name;
+      [...$('chips').children].forEach((c) => {
+        const on = c.dataset.cat === name;
+        c.classList.toggle('on', on);
+        if (on) { const s = $('chips'); s.scrollTo({ left: c.offsetLeft - 16, behavior: 'smooth' }); }
+      });
+    }
+    window.addEventListener('scroll', spy, { passive: true });
 
-    api(`/api/restaurants/${encodeURIComponent(rid)}`).then((r) => {
+    // ---- bottom sheet ----
+    function openSheet(id) {
+      const m = restaurant.menu.find((x) => x.id === id);
+      if (!m || !restaurant.open) return;
+      sheetItem = m; sheetQty = 1;
+      $('s-name').textContent = m.name;
+      $('s-desc').textContent = m.description || '';
+      $('s-desc').hidden = !m.description;
+      $('s-photo').hidden = !m.image;
+      if (m.image) $('s-photo').src = m.image;
+      $('s-price').textContent = money(Math.round(m.price * 100));
+      $('s-note').value = '';
+      paintSheet();
+      $('scrim').classList.add('on'); $('sheet').classList.add('on'); $('sheet').setAttribute('aria-hidden', 'false');
+      document.body.style.overflow = 'hidden';
+    }
+    function paintSheet() {
+      $('s-qty').textContent = sheetQty;
+      $('s-add').textContent = `Add to cart · ${money(Math.round(sheetItem.price * 100) * sheetQty)}`;
+    }
+    function closeSheet() {
+      $('scrim').classList.remove('on'); $('sheet').classList.remove('on'); $('sheet').setAttribute('aria-hidden', 'true');
+      document.body.style.overflow = ''; sheetItem = null;
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    }
+    $('menu').addEventListener('click', (e) => { const it = e.target.closest('.item[data-item]'); if (it) openSheet(it.dataset.item); });
+    $('menu').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.item[data-item]')) { e.preventDefault(); openSheet(e.target.dataset.item); } });
+    $('s-minus').onclick = () => { sheetQty = Math.max(1, sheetQty - 1); paintSheet(); };
+    $('s-plus').onclick = () => { sheetQty = Math.min(99, sheetQty + 1); paintSheet(); };
+    $('s-close').onclick = closeSheet; $('scrim').onclick = closeSheet;
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheetItem) closeSheet(); });
+    $('s-note').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('s-add').click(); } });
+    $('s-add').onclick = () => {
+      if (!sheetItem) return;
+      Cart.add(cart, sheetItem.id, $('s-note').value, sheetQty);
+      Cart.save(cart);
+      closeSheet(); render();
+    };
+
+    api(`/api/restaurants/${encodeURIComponent(rid)}`).then(async (r) => {
       restaurant = r;
       document.title = `${r.name} | Skip the Line`;
-      document.getElementById('name').textContent = r.name;
-      renderTimeStrip('ts', r.open ? r.window : null);
-      document.getElementById('window').innerHTML = !r.listed
-        ? '<span class="error">Menu coming soon.</span>'
-        : r.open
-        ? (r.window && (r.window.reason === 'full' || r.window.status === 'upcoming' || r.window.next_slot) ? esc(windowShort(r.window)) : '')
-        : r.paused ? '<span class="error">Sold out for now - not taking orders.</span>'
-        : r.closed_hours ? `<span class="error">Closed right now.</span> Open ${esc(r.hours.label)}`
-        : '<span class="error">Not taking orders yet.</span>';
+      $('name').textContent = r.name;
+      $('logo').innerHTML = r.image ? `<img src="${esc(r.image)}" alt="" />` : esc(initials(r));
+      let fee = '$10';
+      try { const cfg = await api('/api/config'); fee = cfg.delivery_fee_cents % 100 ? money(cfg.delivery_fee_cents) : '$' + cfg.delivery_fee_cents / 100; } catch {}
+      $('fee-pill').textContent = `${fee} delivery`;
+      const w = r.open ? r.window : null;
+      const bits = [];
+      if (!r.listed) bits.push('<b>Menu coming soon</b>');
+      else if (r.paused) bits.push('<b>Sold out for now</b>');
+      else if (r.closed_hours) bits.push(`<b>Closed</b> · opens ${esc(r.hours.label.split('-')[0])}`);
+      else if (!r.open) bits.push('<b>Not taking orders yet</b>');
+      else {
+        bits.push(`<b>${w && w.status === 'upcoming' ? 'Pre-order' : 'Open'}</b>`);
+        if (w) bits.push(`pickup ~${clock(w.pickup_at)}`);
+      }
+      if (r.listed) bits.push(`${fee} delivery`);
+      $('info').innerHTML = bits.join(' · ');
+      $('info').classList.toggle('ok', Boolean(r.open));
+      if (w) {
+        // Compact live line: when this window closes (cooking starts), and when the driver picks up.
+        const next = w.reason === 'full' || w.status === 'upcoming' || w.next_slot;
+        $('window').innerHTML = `${next ? 'Next window: order by' : 'Order by'} ${clock(w.closes_at)} · <b class="ts-count" data-until="${esc(w.closes_at)}" data-done="cooking now">${timeLeft(w.closes_at, 'cooking now')}</b>`;
+      } else if (r.closed_hours) {
+        $('window').innerHTML = `Open ${esc(r.hours.label)}`;
+      }
       cart = Cart.load(rid, r.eventId);
       render();
     }).catch((e) => {
-      document.getElementById('name').textContent = 'Restaurant not available';
-      document.getElementById('menu').innerHTML = `<p class="error">${esc(e.message)}</p><a href="/">Restaurants</a>`;
+      $('name').textContent = 'Restaurant not available';
+      $('menu').innerHTML = `<p class="error" style="padding:16px">${esc(e.message)}</p><p style="padding:0 16px"><a href="/">Restaurants</a></p>`;
     });
   </script>
 </body>

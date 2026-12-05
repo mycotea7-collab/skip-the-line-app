@@ -1,76 +1,82 @@
 <!doctype html>
 <!--
   index.html - FRONT PAGE = THE STOREFRONT. The customer QR code points here.
-  Dead simple: SKIP THE LINE header, then one big card per restaurant (two to
-  start: "Restaurant 1" and "Restaurant 2" until they type their real names).
-  Tap a card -> its menu -> add items -> cart bar -> checkout.
+  A compact list of restaurant rows (logo, name, open/closed or next-wave line, $10 fee),
+  a search box on top, then "Track your order" and the staff links at the bottom.
+  Tap a row -> its menu (menu.html) -> bottom sheet -> cart bar -> checkout.
   Restaurants, drivers and the owner have their own addresses (/r, /d, /admin)
-  that are never linked from here.
+  that are never linked prominently from here.
 -->
 <html lang="en">
 <head>
-    <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b0b0b" />
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Skip the Line | Festival Food Delivered to Your Campsite</title>
   <meta name="description" content="Skip the Line: order food from festival restaurants and get it delivered to your campsite. Flat $10 delivery." />
-  <link rel="stylesheet" href="/css/style.css?v=t125" />
+  <link rel="stylesheet" href="/css/shop.css?v=t145" />
 </head>
-<body>
-  <header class="brand" data-tagline="1"></header>
-  <main>
+<body class="shop">
+  <header class="bar"><div class="wrap"><a class="brand-name" href="/">Skip the Line</a><span class="fee" id="fee-pill">$10 delivery</span></div></header>
+  <main class="wrap">
     <h1 class="sr-only" id="title">Pick a restaurant</h1>
-    <p class="lead" id="subtitle" hidden></p>
+    <div class="search"><input id="q" type="search" placeholder="Search restaurants" aria-label="Search restaurants" autocomplete="off" enterkeyhint="search" /></div>
+    <div class="eventline" id="subtitle" hidden></div>
     <div class="stores" id="list"></div>
-    <a class="link" href="/order-lookup.html">📦 Track your order</a>
+    <div class="links"><a class="track" href="/order-lookup.html">📦 Track your order</a></div>
     <section class="staff" aria-label="Staff sign-in">
-      <a class="btn secondary" href="/r">🍳 Restaurant owners</a>
-      <a class="btn secondary" href="/d">🚚 Drivers</a>
-      <a class="btn secondary" href="/admin">🔑 Admin</a>
+      <a href="/r">Restaurant owners</a>
+      <a href="/d">Drivers</a>
+      <a href="/admin">Admin</a>
     </section>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <script src="/js/common.js?v=t125"></script>
   <script>
+    let all = [], feeText = '$10';
     const initials = (r) => (r.logo_text || r.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2)).toUpperCase();
-    function pill(cls, text) { return `<span class="pill store-pill ${cls}">${text}</span>`; }
     function status(r) {
-      if (!r.listed) return pill('wait', 'Menu coming soon');
-      if (r.paused) return pill('wait', 'Sold out for now');
-      if (r.closed_hours) return pill('wait', `Closed · open ${esc(r.hours.label)}`);
-      if (!r.open) return pill('wait', r.next_window ? `Closed · opens ${clock(r.next_window)}` : 'Closed');
-      const pickup = r.window && r.window.pickup_at ? ` · pickup ${clock(r.window.pickup_at)}` : '';
-      return pill('ok', `${r.window && r.window.status === 'upcoming' ? 'Pre-order' : 'Open'}${pickup}`);
+      const fee = `${feeText} delivery`;
+      if (!r.listed) return `<div class="status wait store-pill">Menu coming soon</div>`;
+      if (r.paused) return `<div class="status wait store-pill">Sold out for now</div><div class="meta">${fee}</div>`;
+      if (r.closed_hours) return `<div class="status wait store-pill">Closed · opens ${esc(r.hours.label.split('-')[0])}</div><div class="meta">${fee}</div>`;
+      if (!r.open) return `<div class="status wait store-pill">${r.next_window ? `Closed · opens ${clock(r.next_window)}` : 'Closed'}</div><div class="meta">${fee}</div>`;
+      const w = r.window || {};
+      const pre = w.status === 'upcoming' ? 'Pre-order' : 'Open';
+      return `<div class="status ok store-pill">${pre}${w.pickup_at ? ` · pickup ${clock(w.pickup_at)}` : ''}</div><div class="meta">${fee}</div>`;
     }
-    function cta(r) {
-      return (r.listed && r.open && !r.paused && !r.closed_hours)
-        ? '<span class="btn store-go">Order now</span>'
-        : '<span class="btn store-go secondary">See menu</span>';
+    function draw() {
+      const q = document.getElementById('q').value.trim().toLowerCase();
+      const rows = all.filter((r) => !q || `${r.name} ${r.tagline || ''}`.toLowerCase().includes(q));
+      document.getElementById('list').innerHTML = rows.map((r) => {
+        const logo = r.image ? `<div class="logo"><img src="${esc(r.image)}" alt="" loading="lazy" /></div>` : `<div class="logo">${esc(initials(r))}</div>`;
+        // Every row is a link, even before the restaurant adds its menu (that page says "Menu coming soon").
+        return `<a class="store ${r.listed ? '' : 'soon'}" href="/menu.html?r=${encodeURIComponent(r.id)}">${logo}
+          <div class="info"><div class="name">${esc(r.name)}</div>${r.tagline ? `<div class="sub">${esc(r.tagline)}</div>` : ''}${status(r)}</div><span class="chev" aria-hidden="true">›</span></a>`;
+      }).join('') || (all.length ? '<div class="none">No restaurants match that search.</div>'
+        : '<div class="none"><b>Coming soon</b><br>Restaurants haven\'t been added yet. Check back soon!</div>');
     }
     function loadList() {
-      return api('/api/restaurants').then((data) => {
+      return Promise.all([api('/api/restaurants'), api('/api/config').catch(() => null)]).then(([data, cfg]) => {
+        if (cfg) {
+          feeText = cfg.delivery_fee_cents % 100 ? money(cfg.delivery_fee_cents) : '$' + cfg.delivery_fee_cents / 100;
+          document.getElementById('fee-pill').textContent = `${feeText} delivery`;
+        }
         const sub = document.getElementById('subtitle');
         if (data.event && data.event.name) {
           sub.hidden = false;
           sub.textContent = `${data.event.name}${data.event.dates ? ' · ' + data.event.dates : ''}`;
         } else { sub.hidden = true; }
-        const html = data.restaurants.map((r) => {
-          const dot = r.image
-            ? `<div class="logo-dot"><img src="${esc(r.image)}" alt="" /></div>`
-            : `<div class="logo-dot">${esc(initials(r))}</div>`;
-          const inner = `<div class="store-top">${dot}
-            <div class="info"><div class="name">${esc(r.name)}</div>${r.tagline ? `<div class="sub">${esc(r.tagline)}</div>` : ''}${status(r)}</div></div>${cta(r)}`;
-          // Every card is a link, even before the restaurant adds its menu (that page says "Menu coming soon").
-          return `<a class="store ${r.listed ? '' : 'soon'}" href="/menu.html?r=${encodeURIComponent(r.id)}">${inner}</a>`;
-        }).join('');
-        document.getElementById('list').innerHTML = html || '<div class="card center"><h3>Coming soon</h3><p class="muted">Restaurants haven\'t been added yet. Check back soon!</p></div>';
-      }).catch((e) => { document.getElementById('list').innerHTML = `<p class="error">${esc(e.message)}</p>`; });
+        all = data.restaurants;
+        draw();
+      }).catch((e) => { document.getElementById('list').innerHTML = `<p class="error" style="padding:16px">${esc(e.message)}</p>`; });
     }
+    document.getElementById('q').addEventListener('input', draw);
     loadList();
     setInterval(() => { if (document.visibilityState === 'visible') loadList(); }, 15000);
   </script>

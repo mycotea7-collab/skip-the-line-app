@@ -224,6 +224,13 @@ const slug = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
  * Keeps existing item ids (so carts keep working), makes ids for new items,
  * price in dollars (2 decimals), category default "Menu", available = not sold out.
  */
+/** Optional item photo: a small png/jpeg/webp data URL (the portal shrinks it first). Anything else is dropped. */
+const ITEM_IMAGE = /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/]+={0,2}$/i;
+const ITEM_IMAGE_MAX_CHARS = 90000; // ~65 KB of image, so a 40-item menu stays well under 3 MB
+function cleanItemImage(v) {
+  return typeof v === 'string' && v.length <= ITEM_IMAGE_MAX_CHARS && ITEM_IMAGE.test(v.trim()) ? v.trim() : '';
+}
+
 function normaliseMenu(menu) {
   if (!Array.isArray(menu)) throw Object.assign(new Error('menu must be a list.'), { status: 400 });
   const used = new Set();
@@ -238,6 +245,7 @@ function normaliseMenu(menu) {
       price: Math.round(Number(i.price) * 100) / 100,
       category: String(i.category || 'Menu').trim().slice(0, 40) || 'Menu',
       available: i.available !== false,
+      ...(cleanItemImage(i.image) ? { image: cleanItemImage(i.image) } : {}),
     };
   });
 }

@@ -342,6 +342,7 @@
     let menu = [];
     const toPrice = (v) => parseFloat(String(v).replace(/[$\s]/g, ''));
     const rowHtml = (m, i) => `<div class="mrow ${m.available === false ? 'off' : ''}">
+          <button type="button" class="ph ${m.image ? 'has' : ''}" data-photo="${i}" aria-label="${m.image ? 'Change photo' : 'Add photo'}" title="${m.image ? 'Change photo' : 'Add photo'}">${m.image ? `<img src="${esc(m.image)}" alt="" />` : '📷'}</button>
           <input data-name="${i}" value="${esc(m.name)}" aria-label="Item name" />
           <input data-price="${i}" value="${esc(Number(m.price).toFixed(2))}" inputmode="decimal" aria-label="Price" />
           <button type="button" class="tog ${m.available === false ? '' : 'on'}" data-toggle="${i}" aria-label="${m.available === false ? 'Hidden' : 'Showing'}" title="${m.available === false ? 'Hidden' : 'Showing'}"></button>
@@ -357,6 +358,17 @@
     $('menu').addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
+      if (b.dataset.photo !== undefined) {
+        const i = Number(b.dataset.photo), m = menu[i];
+        if (m.image && confirm(`Remove the photo from ${m.name}? (Cancel lets you pick a new one.)`)) { delete m.image; saveMenu('Photo removed'); return; }
+        const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/png,image/jpeg,image/webp';
+        f.onchange = async () => {
+          const file = f.files && f.files[0]; if (!file) return;
+          try { m.image = await resizeItemPhoto(file); saveMenu(`Photo added to ${m.name}`); } catch (x) { $('menu-msg').innerHTML = bad(x.message); }
+        };
+        f.click();
+        return;
+      }
       if (b.dataset.toggle) { const m = menu[Number(b.dataset.toggle)]; m.available = m.available === false; saveMenu(m.available ? `${m.name} showing` : `${m.name} hidden`); }
       if (b.dataset.del && confirm(`Delete ${menu[Number(b.dataset.del)].name}?`)) { const [gone] = menu.splice(Number(b.dataset.del), 1); saveMenu(`Deleted ${gone.name}`); }
     });

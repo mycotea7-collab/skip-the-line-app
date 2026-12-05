@@ -1391,3 +1391,19 @@ body.track .live-line { margin: 8px 0 12px; }
 @media (max-width: 400px) {
   .set-row-3 { grid-template-columns: 1fr; }
 }
+
+
+/* Menu item photo button in the restaurant portal (Menu & hours) */
+.mrow { grid-template-columns: 40px 1fr 70px 44px 36px; }
+.mrow .ph { width: 40px; height: 40px; min-height: 40px; padding: 0; overflow: hidden; border-radius: 10px; background: transparent; border: 1px dashed var(--gold); font-size: 1.1rem; line-height: 1; }
+.mrow .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.setup .mrow { grid-template-columns: 1fr 78px 36px; }
+
+
+/* Driver: big, obvious pickup / delivered buttons right on the list */
+.big-go { min-height: 64px; font-size: 1.3rem; font-weight: 800; margin: 10px 0; width: 100%; }
+.pickup-go { position: sticky; bottom: 8px; z-index: 5; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
+.waiting-kitchen { margin: 8px 0; text-align: center; color: var(--muted); font-weight: 700; }
+.stopcard .stoplink { display: block; color: inherit; text-decoration: none; }
+.stopcard .deliver-ask { margin: 12px 0 6px; font-weight: 700; }
+.stopcard .code-entry { width: 100%; text-align: center; font-size: 1.6rem; letter-spacing: .3em; min-height: 56px; }

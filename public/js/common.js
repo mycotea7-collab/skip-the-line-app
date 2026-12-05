@@ -209,6 +209,34 @@ function resizeLogoFile(file) {
   });
 }
 
+/**
+ * Shrink a menu-item photo to a 224x224 square data URL (jpeg/webp, about 15-40 KB)
+ * for the small thumbnail on the customer menu.
+ */
+function resizeItemPhoto(file) {
+  return new Promise((resolve, reject) => {
+    if (!file) return reject(new Error('Pick an image file.'));
+    if (!/^image\/(png|jpeg|jpg|webp)$/i.test(file.type)) return reject(new Error('Use a PNG, JPG, or WebP image.'));
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const size = 224;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      const side = Math.min(img.width, img.height) || size;
+      canvas.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      let out = canvas.toDataURL('image/webp', 0.78);
+      if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', 0.78);
+      if (out.length > 85000) out = canvas.toDataURL('image/jpeg', 0.55);
+      if (out.length > 85000) return reject(new Error('That photo is still too large. Try a simpler one.'));
+      resolve(out);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not read that image.')); };
+    img.src = url;
+  });
+}
+
 const STATUS_LABELS = {
   placed: 'Order placed', accepted: 'Accepted', preparing: 'Preparing',
   out_for_delivery: 'Out for delivery', delivered: 'Delivered', cancelled: 'Cancelled',

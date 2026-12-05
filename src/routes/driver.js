@@ -87,7 +87,7 @@ router.get('/:id/deliveries', (req, res) => {
        ORDER BY b.pickup_at, o.id`
     )
     .all()
-    .filter((o) => dispatch.canClaim(driver, o))
+    .filter((o) => dispatch.canClaim(driver, o, o.batch_status))
     .map((o) => ({ ...publicDelivery(o), unassigned: true, claimable: true }));
   const seenIds = new Set(rows.map((o) => o.id));
   waiting.forEach((o) => { if (!seenIds.has(o.id)) rows.push(o); });
@@ -246,7 +246,8 @@ router.post('/:id/orders/:orderId/accept', (req, res) => {
   if (o.driver_id && o.driver_id !== driver.id) return res.status(404).json({ error: 'Delivery not assigned to this driver.' });
   if (['delivered', 'cancelled'].includes(o.status)) return res.status(409).json({ error: `This order is ${o.status}.` });
   if (!o.driver_id) {
-    if (!dispatch.canClaim(driver, o)) return res.status(409).json({ error: "This order is waiting for this restaurant's team." });
+    const ob = o.batch_id ? batches.getBatch(o.batch_id) : null;
+    if (!dispatch.canClaim(driver, o, ob && ob.status)) return res.status(409).json({ error: "This order is waiting for this restaurant's team." });
     if (!driver.is_available) return res.status(409).json({ error: 'Go on shift to take this order.' });
     const room = settings.live().max_stops_per_driver - activeCount(driver.id);
     if (room < 1) return res.status(409).json({ error: 'You already have 10 stops.' });
@@ -302,8 +303,11 @@ router.post('/:id/batches/:batchId/pickup', async (req, res) => {
   let claimed = 0;
   for (const o of candidates) {
     if (o.driver_id === driver.id) { mine.push(o); continue; }
-    if (!dispatch.canClaim(driver, o)) continue;
-    if (!driver.is_available) return res.status(409).json({ error: 'Go on shift to take this order.' });
+    if (!dispatch.canClaim(driver, o, batch.status)) continue;
+    if (!driver.is_available) { // tapping "Picked up the food" means you are working: put the driver on shift
+      db.prepare('UPDATE drivers SET is_available = 1 WHERE id = ?').run(driver.id);
+      driver.is_available = 1;
+    }
     const room = settings.live().max_stops_per_driver - activeCount(driver.id) - claimed;
     if (room < 1) return res.status(409).json({ error: 'You already have 10 stops.' });
     mine.push(o);
@@ -331,6 +335,8 @@ router.post('/:id/batches/:batchId/pickup', async (req, res) => {
     if (o.status === 'accepted') orders.setStatus(o.id, 'preparing', `Picked up by driver #${driver.id}`);
     const cur = orders.getOrder(row.id);
     if (cur.status === 'preparing') orders.setStatus(cur.id, 'out_for_delivery', `Picked up by driver #${driver.id}`);
+    // "Picked up" and "on the way" are one step: no separate "Start delivery" tap.
+    db.prepare("UPDATE orders SET on_the_way_at = COALESCE(on_the_way_at, ?), updated_at = datetime('now') WHERE id = ? AND status = 'out_for_delivery'").run(new Date().toISOString(), row.id);
   }
   batches.refreshStatus(batch.id);
   const etas = await alerts.onPickup(driver.id, batch);

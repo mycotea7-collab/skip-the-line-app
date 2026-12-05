@@ -1,6 +1,6 @@
 /* Minimal service worker so Chrome can offer "Install app" (Add to Home screen).
    Network-first for pages; cache fallback when offline. API requests always hit the network. */
-const CACHE = 'stl-t125';
+const CACHE = 'stl-t145';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

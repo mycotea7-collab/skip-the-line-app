@@ -6,11 +6,11 @@
   Earned today + this run, "Today's run" (one restaurant per run; smart routing), one card per stop
   in closest-first order (restaurant, items, stop # + site, status word, payout, ETA), then the
   MAP (you on live GPS + numbered pins + route line).
-  Tap a stop -> DETAIL (#o=<id>): "‹ Orders", restaurant name, status word, Customer /
-  Deliver to / Order / Your payout, "Get directions", and ONE gold button:
-    New -> "Accept order"; Accepted -> "Picked up the food" (whole batch, once the kitchen
-    is ready); Picked up -> "Start delivery"; On the way -> "Ask the customer for their
-    4-digit code" + code box + "Confirm delivery". Refreshes every 10 s.
+  The LIST itself carries the buttons (no hunting): once the kitchen is ready each restaurant block
+  shows ONE big gold "Picked up the food" button (assigns + sends the whole batch out, no accept
+  step); after that every stop card has the 4-digit code box and a big "Delivered" button.
+  Tap a stop's text -> DETAIL (#o=<id>): "‹ Orders", Customer / Deliver to / Order / Your payout,
+  "Get directions" and the same one gold button. Refreshes every 10 s.
 -->
 <html lang="en">
 <head>
@@ -109,33 +109,26 @@
     // Where an order is in the driver's 4 steps.
     function stateOf(o) {
       if (o.status === 'delivered') return { key: 'done', word: 'Delivered' };
-      if (o.status === 'out_for_delivery' && o.on_the_way_at) return { key: 'way', word: 'On the way' };
-      if (o.status === 'out_for_delivery') return { key: 'picked', word: 'Picked up' };
+      if (o.status === 'out_for_delivery') return { key: 'way', word: 'On the way' }; // picked up = on the way, one step
       const ready = o.ready_for_pickup || o.batch_status === 'ready';
       if (o.unassigned || o.claimable) return { key: 'claim', word: ready ? 'Ready for pickup' : 'Waiting' };
       if (!o.driver_accepted_at && ['accepted', 'preparing', 'placed'].includes(o.status)) return { key: ready ? 'new' : 'new', word: ready ? 'Ready for pickup' : 'New' };
       return { key: 'accepted', word: ready ? 'Ready for pickup' : 'Accepted' };
     }
-    // The one gold button for the order's state.
+    // Is the kitchen done with this order (batch marked ready, or the pickup time has come)?
+    const isReady = (o) => o.batch_status === 'ready' || Boolean(o.ready_for_pickup) || Boolean(o.pickup_at && Date.now() >= Date.parse(o.pickup_at));
+    // Code box + "Delivered" button for an order that is out for delivery.
+    const deliverBox = (o) => `<p class="deliver-ask">Ask the customer for their 4-digit code</p>
+          <input class="code-entry" id="code-${o.id}" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="• • • •" />
+          <button class="block big-go" data-done="${o.id}">Delivered</button>`;
+    // The one big gold button for the order's state. No separate "accept" step:
+    // "Picked up the food" assigns the order to this driver and sends it out in one tap.
     function actionFor(o) {
       const st = stateOf(o).key;
-      const kitchenReady = o.batch_status === 'ready' || o.ready_for_pickup || (o.pickup_at && Date.now() >= Date.parse(o.pickup_at));
-      // One gold button when the food is ready: "Picked up the food" also assigns/accepts.
-      // The old "Accept — ready for pickup" label looked like pickup but left the
-      // customer stuck on "Being made."
-      if ((st === 'claim' || st === 'new' || st === 'accepted') && kitchenReady && o.batch_id) {
-        return `<button class="block" data-pick="${o.batch_id}">Picked up the food</button>`;
-      }
-      if (st === 'claim') return `<button class="block" data-accept="${o.id}">Take this order</button>${data && data.driver && !data.driver.is_available ? '<p class="muted">Go on shift first.</p>' : ''}`;
-      if (st === 'new') return `<button class="block" data-accept="${o.id}">Accept order</button>`;
-      if (st === 'accepted') {
-        return `<button class="block" disabled>Picked up the food</button><p class="muted">The kitchen has it ready about ${clock(o.pickup_at)}.</p>`;
-      }
-      if (st === 'picked') return `<button class="block" data-way="${o.id}">Start delivery</button>`;
-      if (st === 'way') return `<p style="margin:16px 0 8px;font-weight:700">Ask the customer for their 4-digit code</p>
-          <input class="code-entry" id="code-${o.id}" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="• • • •" />
-          <button class="block" data-done="${o.id}">Confirm delivery</button>`;
-      return '';
+      if (st === 'way') return deliverBox(o);
+      if (st === 'done') return '';
+      if (isReady(o) && o.batch_id) return `<button class="block big-go" data-pick="${o.batch_id}">Picked up the food</button>`;
+      return `<p class="waiting-kitchen">Waiting for the kitchen · ready about ${clock(o.pickup_at)}</p>`;
     }
     const items = (o) => o.items.map((i) => `${i.qty}× ${esc(i.name)}${i.note ? ` <em class="item-note">(${esc(i.note)})</em>` : ''}`).join(', ');
     const itemList = (o) => (o.items || []).map((i) => `<li>${i.qty}× ${esc(i.name)}${i.note ? ` <em class="item-note">${esc(i.note)}</em>` : ''}</li>`).join('');
@@ -227,11 +220,23 @@
           const runs = (data.runs && data.runs.length) ? data.runs : [{ restaurant_id: '', restaurant_name: '', pickup_at: (data.next_pickup||{}).pickup_at, ready: !!(data.next_pickup||{}).ready, status: (data.next_pickup||{}).status, order_count: active.length }];
           const byRid = {};
           active.forEach((o) => { (byRid[o.restaurant_id] || (byRid[o.restaurant_id] = [])).push(o); });
-          const stopCard = (o) => `<a class="card stopcard" href="#o=${o.id}">
-              <div class="top"><span class="rn">#${o.route_seq || '?'} ${esc(o.campsite || 'Pin')} · ${esc(o.customer_name)}</span><span class="pay">${money(o.payout_cents)}</span></div>
-              <div class="items-line">${items(o)}</div>
-              <div class="muted">${esc(o.restaurant_name)} · <span class="${(o.ready_for_pickup || o.batch_status === 'ready') && !['out_for_delivery','delivered'].includes(o.status) ? 'ready-tag' : ''}">${esc(stateOf(o).word)}</span>${o.eta && o.eta.eta_at ? ` · ETA ${clock(o.eta.eta_at)}` : ` · pickup ${clock(o.pickup_at)}`}</div>
-            </a>`;
+          const stopCard = (o) => `<div class="card stopcard">
+              <a class="stoplink" href="#o=${o.id}">
+                <div class="top"><span class="rn">#${o.route_seq || '?'} ${esc(o.campsite || 'Pin')} · ${esc(o.customer_name)}</span><span class="pay">${money(o.payout_cents)}</span></div>
+                <div class="items-line">${items(o)}</div>
+                <div class="muted">${esc(o.restaurant_name)} · <span class="${isReady(o) && o.status !== 'out_for_delivery' ? 'ready-tag' : ''}">${esc(stateOf(o).word)}</span>${o.eta && o.eta.eta_at ? ` · ETA ${clock(o.eta.eta_at)}` : ` · pickup ${clock(o.pickup_at)}`}</div>
+              </a>
+              ${o.status === 'out_for_delivery' ? deliverBox(o) : ''}
+            </div>`;
+          // One big "Picked up the food" button per batch waiting at the restaurant (only when the kitchen is done).
+          const pickupBar = (list) => {
+            const waiting = list.filter((o) => o.status !== 'out_for_delivery' && o.batch_id);
+            const byBatch = {};
+            waiting.forEach((o) => { (byBatch[o.batch_id] || (byBatch[o.batch_id] = [])).push(o); });
+            return Object.entries(byBatch).map(([bid, os]) => isReady(os[0]) || os.some(isReady)
+              ? `<button class="block big-go pickup-go" data-pick="${bid}">Picked up the food${os.length > 1 ? ` (${os.length} orders)` : ''}</button>`
+              : `<p class="waiting-kitchen">Waiting for the kitchen · ready about ${clock(os[0].pickup_at)}</p>`).join('');
+          };
           const sections = runs.map((run) => {
             const list = (run.restaurant_id ? byRid[run.restaurant_id] : active) || [];
             const ready = !run.picked_up && (run.ready || run.status === 'ready' || list.some((o) => o.ready_for_pickup || o.batch_status === 'ready'));
@@ -240,7 +245,7 @@
             const manifest = list.length ? `<div class="card pickup-manifest"><h3>Items to pick up</h3>${list.map((o) =>
               `<div class="pickup-stop"><strong>Stop ${o.route_seq || '?'} · ${esc(o.campsite || 'Pin')}</strong> · ${esc(o.customer_name)}<ul class="pickup-items">${itemList(o)}</ul></div>`
             ).join('')}</div>` : '';
-            return `<section class="run-block" data-restaurant="${esc(run.restaurant_id || '')}">${banner}${manifest}${list.map(stopCard).join('')}</section>`;
+            return `<section class="run-block" data-restaurant="${esc(run.restaurant_id || '')}">${banner}${pickupBar(list)}${manifest}${list.map(stopCard).join('')}</section>`;
           }).join('');
           $('jobs').innerHTML = (active.length || (data.runs && data.runs.length) ? sections : '') || '<div class="card center muted">No deliveries yet. Stay on shift — orders show up here when a window closes or the kitchen marks them ready.</div>';
           if (done.length) $('jobs').insertAdjacentHTML('beforeend', `<details class="card"><summary>Delivered today (${done.length})</summary>${done.map((o) => `<div class="muted">#${o.id} ${esc(o.campsite || '')} · ${esc(o.restaurant_name)} · ${money(o.payout_cents)}</div>`).join('')}</details>`);
@@ -266,18 +271,21 @@
     };
     $('run').onchange = (e) => act(() => dapi(`/api/drivers/${driverId}/run`, { method: 'POST', body: { restaurant_id: e.target.value || null } }));
     $('signout').onclick = () => { localStorage.removeItem('driverLogin'); location.href = token ? '/d' : '/admin'; };
-    $('detail-view').onclick = (e) => {
+    // Buttons work the same on the list and on the order detail.
+    const onAction = (e) => {
       if (e.target.closest('.backlink')) { e.preventDefault(); location.hash = ''; return; }
       const b = e.target.closest('button');
       if (!b) return;
       if (b.dataset.accept) act(() => dapi(`/api/drivers/${driverId}/orders/${b.dataset.accept}/accept`, { method: 'POST' }));
-      if (b.dataset.pick) act(() => dapi(`/api/drivers/${driverId}/batches/${b.dataset.pick}/pickup`, { method: 'POST' }));
+      if (b.dataset.pick) { b.disabled = true; act(() => dapi(`/api/drivers/${driverId}/batches/${b.dataset.pick}/pickup`, { method: 'POST' })).then(() => { b.disabled = false; }); }
       if (b.dataset.way) act(() => dapi(`/api/drivers/${driverId}/orders/${b.dataset.way}/on-the-way`, { method: 'POST' }));
       if (b.dataset.done) {
         const code = $(`code-${b.dataset.done}`).value;
         act(async () => { await dapi(`/api/drivers/${driverId}/orders/${b.dataset.done}/status`, { method: 'POST', body: { status: 'delivered', code } }); location.hash = ''; });
       }
     };
+    $('detail-view').onclick = onAction;
+    $('jobs').onclick = onAction;
     setInterval(() => {
       const el = $('pickup-count');
       if (!el || el.hidden || !el.dataset.until) return;

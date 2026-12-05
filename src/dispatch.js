@@ -295,10 +295,15 @@ function unassignedWaiting(eventId) {
   });
 }
 
-/** Can this driver take an unassigned order? Same team, no team, or no one on that team is on shift. */
-function canClaim(driver, order) {
+/**
+ * Can this driver take an unassigned order? Same team, no team, or no one on that team is on shift.
+ * Once the kitchen has marked the batch READY (batchStatus === 'ready') any driver can take it:
+ * a team only decides who gets the work first, it must never leave ready food with no button.
+ */
+function canClaim(driver, order, batchStatus) {
   if (!driver || !order || order.driver_id) return false;
   if (['delivered', 'cancelled', 'out_for_delivery'].includes(order.status)) return false;
+  if (batchStatus === 'ready') return true;
   if (!driver.run_restaurant_id || driver.run_restaurant_id === order.restaurant_id) return true;
   return teamDrivers(order.restaurant_id).length === 0;
 }
