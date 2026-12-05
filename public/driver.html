@@ -86,7 +86,7 @@
         (data.pickups || []).forEach((p) => L.marker([p.lat, p.lng], { icon: pinIcon('▣', 'rest') }).bindTooltip(`Pickup: ${p.name}`).addTo(layer));
         // Numbered pin per delivery, in delivery order.
         stops.forEach((o) => L.marker([o.lat, o.lng], { icon: pinIcon(o.route_seq || '?') })
-          .bindPopup(`<strong>Stop #${o.route_seq || '?'}</strong> · ${esc(o.campsite || 'Pin')}<br>${esc(o.customer_name)}<br>${o.eta && o.eta.eta_at ? 'ETA ' + clock(o.eta.eta_at) + ' (' + windowText(o.eta) + ')' : ''}`)
+          .bindPopup(`<strong>Stop #${o.route_seq || '?'}</strong> · ${esc(o.campsite || 'Pin')}<br>${esc(o.customer_name)}${o.location_updated_at ? '<br>Updated ' + ago(o.location_updated_at) : ''}<br>${o.eta && o.eta.eta_at ? 'ETA ' + clock(o.eta.eta_at) + ' (' + windowText(o.eta) + ')' : ''}`)
           .addTo(layer));
         // Route line: you -> stop 1 -> stop 2 ...
         const line = [...(me ? [[me.lat, me.lng]] : []), ...stops.map((o) => [o.lat, o.lng])];
@@ -121,14 +121,14 @@
           <button class="block" data-done="${o.id}">Confirm delivery</button>`;
       return '';
     }
-    const items = (o) => o.items.map((i) => `${i.qty}× ${esc(i.name)}`).join(', ');
+    const items = (o) => o.items.map((i) => `${i.qty}× ${esc(i.name)}${i.note ? ` <em class="item-note">(${esc(i.note)})</em>` : ''}`).join(', ');
     function renderDetail(o) {
       const st = stateOf(o);
       $('detail-view').innerHTML = `<a class="backlink" href="#">‹ Orders</a>
         <h1>${esc(o.restaurant_name)}</h1><p class="statusword">${esc(st.word)}</p>
         <div class="kvlist">
           <div><span>Customer</span><em>${esc(o.customer_name)}${o.customer_phone ? ` · <a href="tel:${esc(o.customer_phone)}">Call</a>` : ''}</em></div>
-          <div><span>Deliver to</span><em>${esc(o.campsite || 'Map pin')}${o.location_note ? `<br><span class="muted">${esc(o.location_note)}</span>` : ''}</em></div>
+          <div><span>Deliver to</span><em>${esc(o.campsite || 'Map pin')}${o.location_note ? `<br><span class="muted">${esc(o.location_note)}</span>` : ''}${o.location_updated_at ? `<br><span class="muted">Updated ${ago(o.location_updated_at)}</span>` : ''}</em></div>
           <div><span>Order</span><em>${items(o)}${o.notes ? `<br><span class="muted">${esc(o.notes)}</span>` : ''}</em></div>
           ${o.eta && o.eta.eta_at ? `<div><span>ETA</span><em>${clock(o.eta.eta_at)} (stop ${o.route_seq || '?'})</em></div>` : ''}
           ${o.payment_status === 'due_on_delivery' ? `<div><span>Collect</span><b class="error">${money(o.total_cents)}</b></div>` : ''}

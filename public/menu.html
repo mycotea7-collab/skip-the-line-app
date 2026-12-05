@@ -36,20 +36,24 @@
       const cats = [];
       restaurant.menu = restaurant.menu.filter((m) => m.available !== false); // "Hidden" items stay off the menu
       restaurant.menu.forEach((m) => { const c = m.category || 'Menu'; if (!cats.includes(c)) cats.push(c); });
+      const linesFor = (id) => cart.lines.map((l, idx) => ({ ...l, idx })).filter((l) => l.id === id);
       const row = (m) => {
-        const q = cart.items[m.id] || 0;
         const soldOut = m.available === false;
-        const ctl = soldOut ? '<span class="muted">Sold out</span>'
-          : !restaurant.open ? ''
-          : q ? `<div class="stepper-qty"><button class="secondary" data-id="${esc(m.id)}" data-d="-1" aria-label="One less">−</button><span>${q}</span><button data-id="${esc(m.id)}" data-d="1" aria-label="One more">+</button></div>`
-          : `<button class="add" data-id="${esc(m.id)}" data-d="1">Add</button>`;
-        return `<div class="item ${soldOut ? 'soldout' : ''}"><div class="nm">${esc(m.name)}${m.description ? `<small>${esc(m.description)}</small>` : ''}</div>
-          <div class="pr">${money(Math.round(m.price * 100))}</div>${ctl}</div>`;
+        const open = restaurant.open && !soldOut;
+        const existing = linesFor(m.id).map((l) =>
+          `<div class="cart-line"><span>${l.qty}×${l.note ? ` <em class="item-note">${esc(l.note)}</em>` : ''}</span>
+            <div class="stepper-qty"><button class="secondary" data-line="${l.idx}" data-d="-1" aria-label="One less">−</button><span>${l.qty}</span><button data-line="${l.idx}" data-d="1" aria-label="One more">+</button></div></div>`
+        ).join('');
+        const add = !open ? (soldOut ? '<span class="muted">Sold out</span>' : '')
+          : `<div class="add-note"><input data-note-for="${esc(m.id)}" maxlength="140" placeholder="Special instructions? e.g. no mayo, Coke" aria-label="Special instructions for ${esc(m.name)}" /><button class="add" data-add="${esc(m.id)}">Add</button></div>`;
+        return `<div class="item ${soldOut ? 'soldout' : ''}"><div class="item-main"><div class="nm">${esc(m.name)}${m.description ? `<small>${esc(m.description)}</small>` : ''}</div>
+          <div class="pr">${money(Math.round(m.price * 100))}</div></div>${existing}${add}</div>`;
       };
       document.getElementById('menu').innerHTML = cats.map((c) => (cats.length > 1 ? `<div class="cat">${esc(c)}</div>` : '')
         + restaurant.menu.filter((m) => (m.category || 'Menu') === c).map(row).join('')).join('') || '<p class="muted">No items yet. <a href="/">See the other restaurants</a></p>';
-      const count = Object.values(cart.items).reduce((a, b) => a + b, 0);
-      const sub = restaurant.menu.reduce((s, m) => s + Math.round(m.price * 100) * (cart.items[m.id] || 0), 0);
+      const count = Cart.count(cart);
+      const menuById = new Map(restaurant.menu.map((m) => [m.id, m]));
+      const sub = cart.lines.reduce((s, l) => s + Math.round(((menuById.get(l.id) || {}).price || 0) * 100) * l.qty, 0);
       document.getElementById('cart-bar').hidden = !(count && restaurant.open);
       document.getElementById('cart-count').textContent = count;
       document.getElementById('cart-total').textContent = money(sub);
@@ -57,13 +61,20 @@
     }
 
     document.getElementById('menu').addEventListener('click', (e) => {
-      const b = e.target.closest('button[data-id]');
-      if (!b) return;
-      const id = b.dataset.id;
-      cart.items[id] = Math.max(0, Math.min(99, (cart.items[id] || 0) + Number(b.dataset.d)));
-      if (!cart.items[id]) delete cart.items[id];
-      Cart.save(cart);
-      render();
+      const add = e.target.closest('[data-add]');
+      const adj = e.target.closest('[data-line]');
+      if (add) {
+        const id = add.dataset.add;
+        const input = add.closest('.item') && add.closest('.item').querySelector('[data-note-for]');
+        Cart.add(cart, id, input ? input.value : '', 1);
+        if (input) input.value = '';
+        Cart.save(cart); render();
+        return;
+      }
+      if (adj) {
+        Cart.adjust(cart, Number(adj.dataset.line), Number(adj.dataset.d));
+        Cart.save(cart); render();
+      }
     });
 
     api(`/api/restaurants/${encodeURIComponent(rid)}`).then((r) => {

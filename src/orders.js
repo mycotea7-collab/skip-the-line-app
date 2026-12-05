@@ -162,9 +162,10 @@ function publicView(order) {
     lat: order.lat,
     lng: order.lng,
     location_accuracy_m: order.location_accuracy_m,
+    location_source: order.location_source,
     location_updated_at: order.location_updated_at,
-    // Customers may re-share their location until the order leaves with the driver.
-    can_update_location: ['placed', 'accepted', 'preparing'].includes(order.status),
+    // Live tracking stays on until the order is delivered or cancelled.
+    can_update_location: !['delivered', 'cancelled'].includes(order.status),
     batch: order.batch_id ? require('./db').db.prepare('SELECT closes_at, pickup_at, status FROM batches WHERE id = ?').get(order.batch_id) : null,
     route_seq: order.route_seq,
     driver,

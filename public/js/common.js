@@ -34,22 +34,116 @@ function param(name) {
   return new URLSearchParams(location.search).get(name);
 }
 
+const NOTE_MAX = 140;
+function cleanItemNote(value) {
+  return String(value == null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
+}
+
 /* Cart: one cart per restaurant, stored in the browser (localStorage).
- * Shape: { eventId, restaurantId, items: { [itemId]: qty } }
+ * Shape: { eventId, restaurantId, lines: [{ id, qty, note }] }
+ * The same item with different special-instruction notes is a separate line.
+ * Old carts shaped { items: { [itemId]: qty } } are converted on load.
  * A cart from a previous weekend's event is ignored automatically. */
 const Cart = {
   key: (rid) => `cart-${rid}`,
   load(rid, eventId) {
     try {
       const c = JSON.parse(localStorage.getItem(this.key(rid)));
-      if (c && c.eventId === eventId) return c;
+      if (c && c.eventId === eventId) return this.normalize(c, rid, eventId);
     } catch {}
-    return { eventId, restaurantId: rid, items: {} };
+    return { eventId, restaurantId: rid, lines: [] };
   },
-  save(cart) { localStorage.setItem(this.key(cart.restaurantId), JSON.stringify(cart)); },
+  normalize(c, rid, eventId) {
+    const fromOld = Object.entries(c.items || {}).filter(([, q]) => q > 0).map(([id, qty]) => ({ id, qty, note: '' }));
+    const lines = (Array.isArray(c.lines) ? c.lines : fromOld)
+      .map((l) => ({ id: l.id, qty: Number(l.qty) || 0, note: cleanItemNote(l.note) }))
+      .filter((l) => l.id && l.qty > 0);
+    return { eventId, restaurantId: rid, lines };
+  },
+  save(cart) { localStorage.setItem(this.key(cart.restaurantId), JSON.stringify({ eventId: cart.eventId, restaurantId: cart.restaurantId, lines: cart.lines })); },
   clear(rid) { localStorage.removeItem(this.key(rid)); },
-  lines(cart) { return Object.entries(cart.items).filter(([, q]) => q > 0).map(([id, qty]) => ({ id, qty })); },
+  lines(cart) { return (cart.lines || []).filter((l) => l.qty > 0).map((l) => ({ id: l.id, qty: l.qty, ...(l.note ? { note: l.note } : {}) })); },
+  count(cart) { return this.lines(cart).reduce((n, l) => n + l.qty, 0); },
+  add(cart, id, note, d = 1) {
+    const n = cleanItemNote(note);
+    const i = cart.lines.findIndex((l) => l.id === id && cleanItemNote(l.note) === n);
+    if (i < 0) { if (d > 0) cart.lines.push({ id, qty: Math.min(99, d), note: n }); }
+    else {
+      cart.lines[i].qty = Math.max(0, Math.min(99, cart.lines[i].qty + d));
+      if (!cart.lines[i].qty) cart.lines.splice(i, 1);
+    }
+    return cart;
+  },
+  adjust(cart, index, d) {
+    if (!cart.lines[index]) return cart;
+    cart.lines[index].qty = Math.max(0, Math.min(99, cart.lines[index].qty + d));
+    if (!cart.lines[index].qty) cart.lines.splice(index, 1);
+    return cart;
+  },
 };
+
+/** Format a short "updated X min ago" (or "just now") from an ISO timestamp. */
+function ago(iso) {
+  if (!iso) return '';
+  const t = Date.parse(String(iso).includes('T') ? iso : String(iso).replace(' ', 'T') + 'Z');
+  if (!Number.isFinite(t)) return '';
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (m < 1) return 'just now';
+  if (m === 1) return '1 min ago';
+  if (m < 60) return m + ' min ago';
+  const h = Math.round(m / 60);
+  return h === 1 ? '1 hour ago' : h + ' hours ago';
+}
+
+function movedMeters(a, b) {
+  if (!a || !b || !Number.isFinite(+a.lat) || !Number.isFinite(+b.lat)) return Infinity;
+  const to = (d) => (d * Math.PI) / 180;
+  const dLat = to(b.lat - a.lat), dLng = to(b.lng - a.lng);
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(to(a.lat)) * Math.cos(to(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+
+/**
+ * Watch the customer's GPS on the tracking page and send throttled updates
+ * until the order is delivered or cancelled. Returns a stop() function.
+ * opts: { url, token, enabled, onStatus(text, kind) }
+ */
+function startLiveTracking(opts) {
+  let watch = null, lastSent = null, lastAt = 0, stopped = false;
+  const status = (msg, kind) => { if (opts.onStatus) opts.onStatus(msg, kind); };
+  function stop() {
+    stopped = true;
+    if (watch != null && navigator.geolocation) navigator.geolocation.clearWatch(watch);
+    watch = null;
+  }
+  async function send(p, source) {
+    const loc = { lat: p.lat, lng: p.lng, accuracy_m: p.accuracy_m ?? null, source };
+    const now = Date.now();
+    if (lastSent && now - lastAt < 20000 && movedMeters(lastSent, loc) < 25) return;
+    lastSent = loc; lastAt = now;
+    try {
+      await api(opts.url, { method: 'POST', body: { token: opts.token, location: loc } });
+      status('Sharing your live location with your driver — keep this page open.', 'ok');
+    } catch (e) {
+      if (/finished|no longer updating|not found/i.test(e.message)) { stop(); status(e.message, 'err'); }
+      else status(e.message, 'err');
+    }
+  }
+  if (!opts.enabled) return stop;
+  if (!navigator.geolocation) {
+    status('This phone cannot share live location. Your driver will use the pin you already set.', 'err');
+    return stop;
+  }
+  watch = navigator.geolocation.watchPosition(
+    (p) => { if (!stopped) send({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy_m: Math.round(p.coords.accuracy) }, 'live'); },
+    (e) => {
+      if (e.code === 1) status('Location sharing is off. Your driver will use the last pin we have. Tap Try sharing again, or keep this page open.', 'err');
+      else status('Could not update live location. Your driver will use the last pin we have. Tap Try sharing again if you can.', 'err');
+    },
+    { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 }
+  );
+  return stop;
+}
 
 /** Delivery pin for this visit: share GPS once, reuse through checkout (and keep a way to adjust). */
 const DeliveryLoc = {

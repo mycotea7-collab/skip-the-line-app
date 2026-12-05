@@ -261,22 +261,29 @@ router.get('/orders/:id', async (req, res, next) => {
   }
 });
 
-/** Customer moved? Re-share location until the order is picked up. Body: { token, location } */
+/** Customer moved? Live (or manual) location until delivered/cancelled. Body: { token, location }. Auth is the order's tracking token. */
 router.post('/orders/:id/location', async (req, res, next) => {
   try {
     const order = findOrder(req);
     if (!order) return res.status(404).json({ error: 'Order not found.' });
-    if (!['placed', 'accepted', 'preparing'].includes(order.status)) {
-      return res.status(409).json({ error: 'Your order is already on its way - call or text your driver instead.' });
+    if (['delivered', 'cancelled'].includes(order.status)) {
+      return res.status(409).json({ error: 'This order is finished, so we are no longer updating its location.' });
     }
     const ev = events.loadEvent(order.event_id);
     const loc = validateLocation(req.body && req.body.location, ev && ev.location);
     if (!loc.ok) return res.status(400).json({ error: loc.reason });
-    db.prepare("UPDATE orders SET lat = ?, lng = ?, location_accuracy_m = ?, location_source = ?, location_updated_at = ?, updated_at = datetime('now') WHERE id = ?")
-      .run(loc.lat, loc.lng, loc.accuracy_m, loc.source, new Date().toISOString(), order.id);
-    orders.addOrderEvent(order.id, order.status, 'Customer updated location');
-    // Re-plan the driver's route if one is already assigned.
-    if (order.driver_id) await require('../dispatch').rerouteDriver(order.batch_id, order.driver_id);
+    const { distanceM } = require('../geo');
+    const moved = distanceM({ lat: order.lat, lng: order.lng }, loc);
+    const last = order.location_updated_at ? Date.parse(order.location_updated_at) : 0;
+    const recent = last && (Date.now() - last) < 15000 && moved < 10;
+    if (!recent) {
+      db.prepare("UPDATE orders SET lat = ?, lng = ?, location_accuracy_m = ?, location_source = ?, location_updated_at = ?, updated_at = datetime('now') WHERE id = ?")
+        .run(loc.lat, loc.lng, loc.accuracy_m, loc.source, new Date().toISOString(), order.id);
+      // Don't flood the history with live pings; log a manual pin/GPS change.
+      if (loc.source !== 'live') orders.addOrderEvent(order.id, order.status, 'Customer updated location');
+      // Re-plan only when the pin actually moved a noticeable amount.
+      if (order.driver_id && order.batch_id && moved >= 40) await require('../dispatch').rerouteDriver(order.batch_id, order.driver_id);
+    }
     res.json(orders.publicView(orders.getOrder(order.id)));
   } catch (e) {
     next(e);

@@ -46,7 +46,9 @@ check "owner screen: per-restaurant cards, Owed to vendor, total owed" "$(cat pu
 check "admin Drivers: team picker + smart split panel; driver page shows team" "$(grep -cE 'data-team=|id="teams"|data-resplit=|Smart split' public/admin.html | tr -d ' '),$(grep -cE 'id="team-note"|smart routing|Smart routing' public/driver.html | tr -d ' ')" "5,2"
 check "restaurant page: name field first, demo warning, customer-page link; admin can rename; home page refreshes" "$(grep -cE 'id="p-name"|id="demo-note"|Your name on the home page|View the customer home page' public/restaurant.html | tr -d ' '),$(grep -cE 'data-rename=|Orders per window|hourly_order_cap' public/admin.html | tr -d ' '),$(grep -c 'setInterval' public/index.html | tr -d ' ')" "4,2,1"
 check "logo upload on restaurant and admin pages; home cards use the image" "$(grep -cE 'id="logo-file"|id="logo-dot"|resizeLogoFile' public/restaurant.html | tr -d ' '),$(grep -cE 'data-logo=|data-logo-clear=' public/admin.html | tr -d ' '),$(grep -c 'r.image' public/index.html | tr -d ' '),$(grep -c 'logo-dot img' public/css/style.css | tr -d ' ')" "3,2,2,2"
-check "one location button in checkout, GPS reused, pin can be adjusted" "$(grep -c 'id="gps"' public/checkout.html),$(grep -c DeliveryLoc public/js/common.js | tr -d ' '),$(grep -c askGps public/checkout.html | tr -d ' '),$(grep -cE 'Update with GPS|Drag my pin' public/order.html | tr -d ' ')" "1,1,3,1"
+check "one location button in checkout, GPS reused; tracking page has no manual GPS button after pay" "$(grep -c 'id="gps"' public/checkout.html),$(grep -c DeliveryLoc public/js/common.js | tr -d ' '),$(grep -c askGps public/checkout.html | tr -d ' '),$(grep -cE 'Update with GPS|Drag my pin|id="loc-gps"|id="loc-pin"' public/order.html | tr -d ' ')" "1,1,3,0"
+check "menu has a special-instructions box; same item can be added with different notes" "$(grep -c 'Special instructions' public/menu.html),$(grep -c 'data-note-for' public/menu.html),$(grep -c 'cleanItemNote' public/js/common.js | tr -d ' '),$(grep -c 'item-note' public/checkout.html | tr -d ' ')" "1,2,4,1"
+check "tracking page auto-shares live location until delivered" "$(grep -c 'Sharing your live location with your driver' public/order.html),$(grep -c startLiveTracking public/js/common.js | tr -d ' '),$(grep -c 'id="live-retry"' public/order.html | tr -d ' '),$(grep -c "loc.source === 'live'" src/geo.js | tr -d ' ')" "1,1,1,1"
 check "defaults are 10 stops per driver and 20 orders per window" "$(MAX_STOPS_PER_DRIVER= HOURLY_ORDER_CAP= node -e 'const c=require("./src/config"); console.log(c.maxStopsPerDriver+","+c.hourlyOrderCap)')" "10,20"
 check "opening hours use Eastern time even if the server clock is UTC" "$(TZ=UTC node -e '
 const ev=require("./src/events");
@@ -130,6 +132,8 @@ check "negative tip rejected" "$(post /api/orders "{$ORDER_BASE,$LOC,\"tip_cents
 check "public config: \$4 platform / \$6 driver of the \$10 fee" "$(curl -s $B/api/config | j '[o.delivery_fee_cents,o.platform_delivery_cut_cents,o.driver_delivery_share_cents].join()')" "1000,400,600"
 check "quote: no tip -> 29.00 + 10.00 = 39.00" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":2},{"id":"fries","qty":1}]}' | j '[o.subtotal_cents,o.delivery_fee_cents,o.tip_cents,o.total_cents].join()')" "3000,1000,0,4000"
 check "quote: \$5 tip split 70/30" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"fries","qty":1}],"tip_cents":500}' | j '[o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents,o.total_cents].join()')" "500,350,150,2000"
+check "same item with different notes stays two lines; same note merges" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":1,"note":"no mayo"},{"id":"burger","qty":2,"note":"  no   mayo  "},{"id":"burger","qty":1,"note":"Coke"}]}' | j 'o.items.map(i=>i.qty+"x:"+(i.note||"")).join("|")+","+o.subtotal_cents')" "3x:no mayo|1x:Coke,5000"
+check "item note is capped at 140 characters" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"fries","qty":1,"note":"'"$(python3 -c 'print("x"*200)')"'"}]}' | j 'o.items[0].note.length')" "140"
 
 echo "== Batch of 5 orders with sample coordinates (pickup at 40,-75)"
 # Stops lie east of the restaurant; 0.001 deg lng ~ 85 m here. Expected closest-first: B, D, A, C, E.
@@ -139,7 +143,8 @@ declare -A ID TOK CODE
 for k in A B C D E; do
   LNG=$(node -e "console.log((-75+${OFF[$k]}).toFixed(6))")
   OPT=true; [[ $k == E ]] && OPT=false   # E opted out of texts
-  R=$(post /api/orders "{\"restaurant_id\":\"restaurant-1\",\"items\":[{\"id\":\"burger\",\"qty\":1}],\"customer\":{\"name\":\"Customer $k\",\"phone\":\"555000000${#k}\"},\"delivery\":{\"campsite\":\"Site-$k\"},\"location\":{\"lat\":40,\"lng\":$LNG,\"source\":\"pin\"},\"tip_cents\":${TIP[$k]},\"sms_opt_in\":$OPT}")
+  NOTE=''; [[ $k == C ]] && NOTE=',"note":"no mayo"'
+  R=$(post /api/orders "{\"restaurant_id\":\"restaurant-1\",\"items\":[{\"id\":\"burger\",\"qty\":1$NOTE}],\"customer\":{\"name\":\"Customer $k\",\"phone\":\"555000000${#k}\"},\"delivery\":{\"campsite\":\"Site-$k\"},\"location\":{\"lat\":40,\"lng\":$LNG,\"source\":\"pin\"},\"tip_cents\":${TIP[$k]},\"sms_opt_in\":$OPT}")
   ID[$k]=$(echo "$R" | j 'o.order_id'); TOK[$k]=$(echo "$R" | j 'o.token'); CODE[$k]=$(echo "$R" | j 'o.order.delivery_code')
 done
 echo "== 4-digit delivery codes: shown to the customer, texted to their phone, unique"
@@ -163,6 +168,8 @@ check "bad re-share rejected" "$(post "/api/orders/${ID[C]}/location" "{\"token\
 DASH=$(curl -s -H "X-Restaurant-Token: $TOKEN" $B/api/restaurant/restaurant-1/dashboard)
 check "dashboard slot: open, 5 orders, \$62.50 food" "$(echo "$DASH" | j 'const s=o.slots[0]; [s.status,s.order_count,s.food_revenue_cents].join()')" "open,5,6250"
 check "dashboard prep list aggregated" "$(echo "$DASH" | j 'o.slots[0].prep_list.map(p=>p.name+" x"+p.qty).join()')" "Burger x5"
+check "kitchen order shows special instructions" "$(echo "$DASH" | j 'o.slots[0].orders.find(x=>x.items.some(i=>i.note)).items[0].note')" "no mayo"
+check "customer track view shows the item note" "$(curl -s "$B/api/orders/${ID[C]}?token=${TOK[C]}" | j 'o.items[0].note')" "no mayo"
 
 D1=$(apost /api/admin/drivers '{"name":"Driver One","phone":"5550001111","restaurant_id":"any"}')
 apost /api/admin/drivers '{"name":"Driver Two","restaurant_id":"any"}' >/dev/null
@@ -219,7 +226,9 @@ check "stop 1 (340 m) got 'driver is close' once" "$(count ${ID[B]} close)$(coun
 OUT=$(curl -s "$B/api/orders/${ID[C]}?token=${TOK[C]}")
 check "driver view: stops in delivery order with ETAs + map data" "$(curl -s $DH $B/api/drivers/1/deliveries | j 'o.deliveries.filter(d=>d.status==="out_for_delivery").map(d=>d.route_seq+(d.eta&&d.eta.eta_at?"t":"")).join()+","+(o.driver.lat!=null)')" "1t,2t,3t,4t,5t,true"
 check "status page: out, stop #4, live ETA, driver on map" "$(echo "$OUT" | j 'o.status+","+o.eta.stop+","+o.eta.basis+","+Boolean(o.driver_position)')" "out_for_delivery,4,driver GPS,true"
-check "no location change once picked up" "$(post "/api/orders/${ID[C]}/location" "{\"token\":\"${TOK[C]}\",\"location\":{\"lat\":40,\"lng\":-74.98}}")" "already on its way"
+check "live location still updates after pickup" "$(post "/api/orders/${ID[C]}/location" "{\"token\":\"${TOK[C]}\",\"location\":{\"lat\":40.0003,\"lng\":-74.984,\"accuracy_m\":10,\"source\":\"live\"}}" | j '[o.lat,o.lng,o.location_source,o.can_update_location].join()')" "40.0003,-74.984,live,true"
+check "wrong tracking token cannot update location" "$(post "/api/orders/${ID[C]}/location" "{\"token\":\"wrong\",\"location\":{\"lat\":40.0003,\"lng\":-74.984,\"source\":\"live\"}}")" "not found"
+check "driver stop shows item note and latest pin" "$(curl -s $DH $B/api/drivers/1/deliveries | j 'const d=o.deliveries.find(x=>x.id=='"${ID[C]}"'); [d.items[0].note,d.lat,d.nav_url.includes("40.0003,-74.984")].join()')" "no mayo,40.0003,true"
 check "customer stage after pickup = picked_up" "$(curl -s "$B/api/orders/${ID[B]}?token=${TOK[B]}" | j 'o.stage')" "picked_up"
 check "step 3: On the way -> customer sees on_the_way" "$(dpost /api/drivers/1/orders/${ID[B]}/on-the-way | j 'o.stage')$(curl -s "$B/api/orders/${ID[B]}?token=${TOK[B]}" | j '","+o.stage')" "on_the_way,on_the_way"
 check "delivered needs the code" "$(dpost /api/drivers/1/orders/${ID[B]}/status '{"status":"delivered"}')" "4-digit code"
@@ -238,6 +247,8 @@ done
 check "ETA update texts: D=1, A=2, C=3, E=0 (opted out)" "$(for k in D A C E; do echo -n "$(count ${ID[$k]} eta_update)"; done)" "1230"
 dpost /api/drivers/1/location '{"lat":40,"lng":-74.98}' >/dev/null; dpost /api/drivers/1/location '{"lat":40,"lng":-74.98}' >/dev/null
 check "close warning exactly once per opted-in order" "$(for k in A B C D E; do echo -n "$(count ${ID[$k]} close)"; done)" "11110"
+check "live location stops after the order is delivered" "$(post "/api/orders/${ID[C]}/location" "{\"token\":\"${TOK[C]}\",\"location\":{\"lat\":40.0004,\"lng\":-74.984,\"source\":\"live\"}}")" "no longer updating"
+check "can_update_location is off once delivered" "$(curl -s "$B/api/orders/${ID[C]}?token=${TOK[C]}" | j 'o.status+","+o.can_update_location')" "delivered,false"
 check "opted-out customer got only the code text" "$(texts ${ID[E]} | j 'o.map(n=>n.kind).join()')" "code"
 check "customer stage = delivered" "$(curl -s "$B/api/orders/${ID[A]}?token=${TOK[A]}" | j 'o.stage+","+Boolean(o.delivered_at)')" "delivered,true"
 check "driver Earned today = 5 x \$6 fee share + tip shares (\$14.35)" "$(curl -s $DH $B/api/drivers/1/deliveries | j 'o.earned_today_cents+","+o.delivered_today')" "4435,5"

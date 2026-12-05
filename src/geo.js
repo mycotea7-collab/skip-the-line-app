@@ -37,7 +37,7 @@ function validateLocation(loc, area) {
   if (lat === 0 && lng === 0) return { ok: false, reason: 'Your location looks wrong (0,0). Please share it again.' };
   let accuracy = loc.accuracy_m === undefined || loc.accuracy_m === null || loc.accuracy_m === '' ? null : Number(loc.accuracy_m);
   if (accuracy !== null && (!Number.isFinite(accuracy) || accuracy < 0)) accuracy = null;
-  const source = loc.source === 'gps' ? 'gps' : 'pin';
+  const source = loc.source === 'gps' || loc.source === 'live' ? loc.source : 'pin';
   if (area && Number.isFinite(area.lat) && Number.isFinite(area.lng) && Number.isFinite(area.radius_km)) {
     const km = distanceM({ lat, lng }, area) / 1000;
     if (km > area.radius_km) {

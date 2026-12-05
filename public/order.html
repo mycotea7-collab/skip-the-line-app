@@ -4,7 +4,7 @@
   Time strip: Now · Cooking starts · Driver pickup (live countdowns).
   Shows the batch timeline (window closes -> cooking -> pickup), a live map
   (your pin, the restaurant, your driver once picked up), your stop # and ETA
-  (the same numbers your texts use), and "Update my location" until pickup.
+  (the same numbers your texts use), and live location sharing until delivery.
   Polls every 10 seconds.
 -->
 <html lang="en">
@@ -33,11 +33,10 @@
     </div>
     <div class="paper"><ul class="steps" id="steps"></ul></div>
     <div class="map" id="map"></div>
-    <div class="card" id="loc-card" hidden>
-      <strong>Moved?</strong> <span class="muted">Your delivery pin is already set. Drag it on the map, or update it, until the driver picks up.</span>
-      <div class="row" style="margin-top:8px"><button class="small secondary" id="loc-pin">Drag my pin</button><button class="small secondary" id="loc-gps">📍 Update with GPS</button></div>
-      <p class="muted" id="loc-msg"></p>
-    </div>
+    <p class="live-line" id="live-note" hidden>
+      <span id="live-status">Sharing your live location with your driver — keep this page open.</span>
+      <button type="button" class="small secondary" id="live-retry" hidden>Try sharing again</button>
+    </p>
     <div class="paper" id="summary"></div>
     <p class="muted">This page updates by itself. Bookmark it to check back.</p>
   </main>
@@ -92,8 +91,9 @@
         const live = o.eta && o.eta.eta_at && !['delivered', 'cancelled'].includes(o.status);
         $('eta').textContent = live ? `~${clock(o.eta.eta_at)}` : o.status === 'delivered' ? '✓' : '--';
         $('eta-label').textContent = live ? `Estimated arrival${o.eta.minutes != null ? ` · about ${o.eta.minutes} min` : ''}` : 'Estimated arrival';
-        $('loc-card').hidden = !o.can_update_location;
-        $('summary').innerHTML = `${o.items.map((i) => `<div class="menu-item"><div>${i.qty} × ${esc(i.name)}</div><div class="price">${money(i.line_total_cents)}</div></div>`).join('')}
+        $('live-note').hidden = !o.can_update_location;
+        syncLive(o);
+        $('summary').innerHTML = `${o.items.map((i) => `<div class="menu-item"><div>${i.qty} × ${esc(i.name)}${i.note ? `<small class="item-note">${esc(i.note)}</small>` : ''}</div><div class="price">${money(i.line_total_cents)}</div></div>`).join('')}
           <table class="totals"><tr><td>Subtotal</td><td>${money(o.subtotal_cents)}</td></tr><tr><td>Delivery (flat)</td><td>${money(o.delivery_fee_cents)}</td></tr>
           ${o.tax_cents ? `<tr><td>Tax</td><td>${money(o.tax_cents)}</td></tr>` : ''}<tr><td>Tip</td><td>${o.tip_cents ? money(o.tip_cents) : 'No tip'}</td></tr>
           <tr class="grand"><td>Total</td><td>${money(o.total_cents)}</td></tr></table>
@@ -103,24 +103,27 @@
       } catch (e) { $('detail').innerHTML = `<span class="error">${esc(e.message)}</span>`; }
     }
 
-    async function sendLoc(l) {
-      try {
-        await api(`/api/orders/${encodeURIComponent(id)}/location`, { method: 'POST', body: { token: param('token'), location: l } });
-        $('loc-msg').innerHTML = '<span class="ok-text">✓ Location updated. Your driver will come here.</span>';
-        load();
-      } catch (e) { $('loc-msg').innerHTML = `<span class="error">${esc(e.message)}</span>`; }
+    let stopLive = null;
+    function setLiveStatus(msg, kind) {
+      const ok = kind === 'ok';
+      $('live-status').innerHTML = ok ? esc(msg) : `<span class="error">${esc(msg)}</span>`;
+      $('live-retry').hidden = ok;
     }
-    $('loc-gps').onclick = async () => {
-      $('loc-msg').textContent = 'Finding you...';
-      try { const p = await getGps(); sendLoc({ ...p, source: 'gps' }); } catch (e) { $('loc-msg').innerHTML = `<span class="error">${esc(e.message)}</span>`; }
-    };
-    $('loc-pin').onclick = () => {
-      const m = layers.me;
-      if (!m) return;
-      m.dragging.enable(); dragging = true;
-      $('loc-msg').textContent = 'Drag the 📍 pin on the map to your spot.';
-      m.once('dragend', () => { dragging = false; m.dragging.disable(); const p = m.getLatLng(); sendLoc({ lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6), source: 'pin' }); });
-    };
+    function startWatch() {
+      if (stopLive) { stopLive(); stopLive = null; }
+      stopLive = startLiveTracking({
+        url: `/api/orders/${encodeURIComponent(id)}/location`,
+        token: param('token'),
+        enabled: true,
+        onStatus: setLiveStatus,
+      });
+    }
+    function syncLive(o) {
+      const on = !!o.can_update_location;
+      if (on && !stopLive) startWatch();
+      if (!on && stopLive) { stopLive(); stopLive = null; $('live-retry').hidden = true; }
+    }
+    $('live-retry').onclick = () => startWatch();
 
     load();
     setInterval(load, 10000);

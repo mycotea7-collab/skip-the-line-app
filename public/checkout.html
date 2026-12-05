@@ -119,16 +119,14 @@
         ? `<strong>${money(quote.tip_driver_cents)}</strong> to your driver · <strong>${money(quote.tip_restaurant_cents)}</strong> to the kitchen`
         : `<span class="muted">Tips are split ${cfg.tip_driver_percent}% driver / ${100 - cfg.tip_driver_percent}% kitchen.</span>`;
       // Cart lines with - / + so the amount can be changed right here.
-      $('lines').innerHTML = quote.items.map((i) => `<div class="item"><div class="nm">${esc(i.name)}<small>${money(i.line_total_cents)}</small></div>
-        <div class="stepper-qty"><button class="secondary" data-q="${esc(i.id)}" data-d="-1" aria-label="One less">−</button><span>${i.qty}</span>
-        <button data-q="${esc(i.id)}" data-d="1" aria-label="One more">+</button></div></div>`).join('');
+      $('lines').innerHTML = quote.items.map((i) => `<div class="item"><div class="nm">${esc(i.name)} × ${i.qty}${i.note ? `<small class="item-note">${esc(i.note)}</small>` : ''}<small>${money(i.line_total_cents)}</small></div>
+        <div class="stepper-qty"><button class="secondary" data-id="${esc(i.id)}" data-note="${esc(i.note || '')}" data-d="-1" aria-label="One less">−</button><span>${i.qty}</span>
+        <button data-id="${esc(i.id)}" data-note="${esc(i.note || '')}" data-d="1" aria-label="One more">+</button></div></div>`).join('');
     }
     $('lines').onclick = (e) => {
-      const b = e.target.closest('[data-q]');
+      const b = e.target.closest('[data-id]');
       if (!b) return;
-      const id = b.dataset.q;
-      cart.items[id] = Math.max(0, Math.min(99, (cart.items[id] || 0) + Number(b.dataset.d)));
-      if (!cart.items[id]) delete cart.items[id];
+      Cart.add(cart, b.dataset.id, b.dataset.note || '', Number(b.dataset.d));
       Cart.save(cart); requote();
     };
 
@@ -199,7 +197,7 @@
 
     // ---- Step 4: pay ----
     function renderReview() {
-      $('review').innerHTML = `<p><strong style="color:var(--ink)">${esc(restaurant.name)}</strong> · ${quote.items.map((i) => `${i.qty} × ${esc(i.name)}`).join(', ')}<br />
+      $('review').innerHTML = `<p><strong style="color:var(--ink)">${esc(restaurant.name)}</strong> · ${quote.items.map((i) => `${i.qty} × ${esc(i.name)}${i.note ? ` (${esc(i.note)})` : ''}`).join(', ')}<br />
         📍 ${esc($('campsite').value || 'Pin on map')}${$('location_note').value ? ' · ' + esc($('location_note').value) : ''}
         ${loc ? `(${loc.source === 'gps' ? 'GPS ±' + loc.accuracy_m + ' m' : 'map pin'})` : ''}</p>
         <p>${esc(windowSentence(restaurant.window))}</p>`;

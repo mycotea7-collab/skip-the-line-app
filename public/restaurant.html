@@ -148,7 +148,7 @@
         : x.status === 'cooking' ? `<button class="black" data-ready="${x.id}">Batch ready for pickup</button>` : '';
       const chips = data.slots.length > 1 ? `<div class="chips">${data.slots.slice(0, 8).map((s) => `<button type="button" class="chip small ${s.id === x.id ? 'on' : ''}" data-slot="${s.id}">${clock(s.opens_at)} · ${s.order_count}</button>`).join('')}</div>` : '';
       const table = `<div class="smallcaps">Orders</div><table class="plain"><tr><th>#</th><th>Name</th><th>Time</th>${names.map((n) => `<th class="c" title="${esc(n)}">${esc(short(n))}</th>`).join('')}</tr>
-          ${x.orders.map((o) => `<tr class="${o.status === 'cancelled' ? 'cancelled' : ''}"><td>${o.id}</td><td class="nm" title="${esc(o.customer_name)}${o.campsite ? ' · ' + esc(o.campsite) : ''}">${esc(o.customer_name)}</td>
+          ${x.orders.map((o) => `<tr class="${o.status === 'cancelled' ? 'cancelled' : ''}"><td>${o.id}</td><td class="nm" title="${esc(o.customer_name)}${o.campsite ? ' · ' + esc(o.campsite) : ''}">${esc(o.customer_name)}${(o.items.filter((i) => i.note).map((i) => `<div class="req">${esc(i.qty + '× ' + i.name + ': ' + i.note)}</div>`).join(''))}${o.notes ? `<div class="req">${esc(o.notes)}</div>` : ''}</td>
             <td class="t">${new Date(String(o.created_at).replace(' ', 'T') + 'Z').toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, '')}</td>
             ${names.map((n) => `<td class="c n">${qty(o, n) || '<span style="color:#bbb">_</span>'}</td>`).join('')}</tr>`).join('')}
           <tr class="total"><td colspan="3">Total</td>${totals.map((t) => `<td class="c n">${t}</td>`).join('')}</tr></table>

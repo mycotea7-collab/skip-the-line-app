@@ -16,6 +16,12 @@ const config = require('./config');
 
 const fail = (msg) => Object.assign(new Error(msg), { status: 400 });
 
+const NOTE_MAX = 140;
+/** Trim and cap a per-item special-instructions note (empty string if none). */
+function cleanItemNote(value) {
+  return String(value == null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
+}
+
 /** Validate a tip in cents (integer, 0..MAX_TIP). Missing = no tip. */
 function parseTipCents(value) {
   if (value === undefined || value === null || value === '') return 0;
@@ -36,7 +42,7 @@ function splitTip(tipCents) {
 
 /**
  * @param {object} restaurant - from events.getActiveRestaurant()
- * @param {Array<{id:string, qty:number}>} cartItems
+ * @param {Array<{id:string, qty:number, note?:string}>} cartItems
  * @param {number} [tipCents=0] - tip in cents (split driver/restaurant)
  * @returns {{items, subtotal_cents, delivery_fee_cents, tax_cents, tip_cents, tip_driver_cents, tip_restaurant_cents, total_cents}}
  * @throws Error with .status = 400 on bad input
@@ -47,21 +53,27 @@ function priceCart(restaurant, cartItems, tipCents = 0) {
   const tip = parseTipCents(tipCents);
 
   const menuById = new Map(restaurant.menu.map((m) => [m.id, m]));
-  const merged = new Map(); // combine duplicate lines of the same item
+  const merged = new Map(); // same item + same note combines; different notes stay separate
 
   for (const line of cartItems) {
     const item = menuById.get(String(line && line.id));
     const qty = Number(line && line.qty);
+    const note = cleanItemNote(line && line.note);
     if (!item) throw fail(`Item "${line && line.id}" is not on this menu.`);
     if (item.available === false) throw fail(`"${item.name}" is sold out.`);
     if (!Number.isInteger(qty) || qty < 1 || qty > 99) throw fail(`Quantity for "${item.name}" must be 1-99.`);
-    merged.set(item.id, (merged.get(item.id) || 0) + qty);
+    const key = item.id + '\n' + note;
+    const prev = merged.get(key);
+    if (prev) prev.qty += qty;
+    else merged.set(key, { id: item.id, note, qty });
   }
 
-  const items = [...merged].map(([id, qty]) => {
-    const m = menuById.get(id);
+  const items = [...merged.values()].map((line) => {
+    const m = menuById.get(line.id);
     const unit = Math.round(m.price * 100);
-    return { id, name: m.name, unit_price_cents: unit, qty, line_total_cents: unit * qty };
+    const out = { id: line.id, name: m.name, unit_price_cents: unit, qty: line.qty, line_total_cents: unit * line.qty };
+    if (line.note) out.note = line.note;
+    return out;
   });
 
   const subtotal = items.reduce((s, i) => s + i.line_total_cents, 0);
@@ -78,4 +90,4 @@ function priceCart(restaurant, cartItems, tipCents = 0) {
   };
 }
 
-module.exports = { priceCart, parseTipCents, splitTip };
+module.exports = { priceCart, parseTipCents, splitTip, cleanItemNote, NOTE_MAX };
