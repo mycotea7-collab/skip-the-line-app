@@ -150,6 +150,12 @@ addColumn('orders', 'on_the_way_at', 'TEXT');        // driver tapped "On the wa
 addColumn('orders', 'picked_up_at', 'TEXT');         // driver marked the batch/order picked up
 addColumn('orders', 'delivered_at', 'TEXT');         // handoff confirmed with the code
 addColumn('drivers', 'run_restaurant_id', 'TEXT');   // "Today's run": the one restaurant this driver works (NULL = any)
+// Snapshot of the fee/tax/tip rules used at checkout so later settings changes
+// do not rewrite payouts on older orders.
+addColumn('orders', 'platform_delivery_cut_cents', 'INTEGER');
+addColumn('orders', 'tip_driver_percent', 'INTEGER');
+addColumn('orders', 'tax_rate_percent', 'REAL');
+addColumn('orders', 'tax_on', 'TEXT');
 db.exec('CREATE INDEX IF NOT EXISTS idx_orders_code ON orders(delivery_code)');
 
 /** Read a setting (returns null if missing). */

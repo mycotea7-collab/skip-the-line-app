@@ -41,6 +41,7 @@
  * tick() runs every 15 seconds to close windows and update batch status.
  */
 const config = require('./config');
+const settings = require('./settings');
 const { db } = require('./db');
 const events = require('./events');
 const orders = require('./orders');
@@ -149,7 +150,7 @@ function targetWindow(eventId, restaurantId, { create = false } = {}) {
 /** This restaurant's orders-per-window limit (its own setting, else HOURLY_ORDER_CAP). */
 function hourlyCap(r) {
   const n = Number(r && r.hourly_cap);
-  return Number.isInteger(n) && n > 0 ? n : config.hourlyOrderCap;
+  return Number.isInteger(n) && n > 0 ? n : settings.live().hourly_order_cap;
 }
 
 /** Orders counted against a window's cap (everything except cancelled). */

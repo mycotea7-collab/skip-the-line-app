@@ -1329,3 +1329,65 @@ body.track .map { height: 220px; margin: 0 0 16px; border-radius: 16px; }
 }
 .track-items summary { font-size: 1.1rem; font-weight: 800; min-height: 48px; display: flex; align-items: center; cursor: pointer; }
 body.track .live-line { margin: 8px 0 12px; }
+
+/* =====================================================================
+   t125u - editable admin settings (phone-first) + tax on money cards
+   ===================================================================== */
+.settings-form { margin: 0; }
+.settings-form fieldset {
+  border: 2px solid var(--gold);
+  border-radius: 16px;
+  margin: 0 0 16px;
+  padding: 14px 14px 16px;
+  background: #141414;
+}
+.settings-form legend {
+  font-size: 1.15rem;
+  font-weight: 900;
+  color: var(--gold);
+  padding: 0 8px;
+}
+.settings-form label {
+  display: block;
+  font-weight: 800;
+  color: #f5f1e6;
+  margin: 8px 0 0;
+}
+.settings-form input[type="number"] {
+  width: 100%;
+  min-height: 52px;
+  font-size: 1.3rem;
+  font-weight: 800;
+  background: #111;
+  color: var(--gold);
+  border: 2px solid var(--gold);
+  border-radius: 12px;
+}
+.set-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.set-row-3 { grid-template-columns: 1fr 1fr 1fr; }
+.set-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.set-presets button {
+  flex: 1 1 30%;
+  min-height: 52px;
+  margin: 0;
+  background: #111;
+  color: var(--gold);
+  border: 2px solid var(--gold);
+  font-weight: 800;
+}
+.set-presets button.on { background: var(--gold); color: #111; }
+#set-save { width: 100%; margin: 8px 0 12px; }
+.set-note, #set-persist { color: #e8dfc8; font-size: 1rem; font-weight: 700; margin: 0 0 14px; }
+.set-toast {
+  background: var(--gold);
+  color: #111;
+  font-weight: 900;
+  text-align: center;
+  border-radius: 12px;
+  padding: 14px;
+  min-height: 48px;
+}
+#settings-keys { margin-top: 18px; }
+@media (max-width: 400px) {
+  .set-row-3 { grid-template-columns: 1fr; }
+}

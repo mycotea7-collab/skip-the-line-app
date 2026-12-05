@@ -6,13 +6,14 @@
  *
  *   total = subtotal + flat delivery fee ($10) + tax + tip
  *
- * ASSUMPTION: tax applies to the food subtotal only (not delivery or tip).
+ * Tax applies to food, or to food plus the delivery fee, based on live settings.
  * TIPS: the customer leaves one tip, split between the delivering driver and
  * the restaurant by TIP_DRIVER_PERCENT (default 70% driver / 30% restaurant).
  * Both shares are stored on the order (tip_driver_cents, tip_restaurant_cents)
  * and are never counted as platform revenue.
  */
 const config = require('./config');
+const settings = require('./settings');
 
 const fail = (msg) => Object.assign(new Error(msg), { status: 400 });
 
@@ -36,7 +37,8 @@ function parseTipCents(value) {
  * restaurant gets the remainder, so the two always add up to the full tip.
  */
 function splitTip(tipCents) {
-  const driver = Math.round((tipCents * config.tipDriverPercent) / 100);
+  const tipPct = settings.live().tip_driver_percent;
+  const driver = Math.round((tipCents * tipPct) / 100);
   return { tip_driver_cents: driver, tip_restaurant_cents: tipCents - driver };
 }
 
@@ -77,14 +79,20 @@ function priceCart(restaurant, cartItems, tipCents = 0) {
   });
 
   const subtotal = items.reduce((s, i) => s + i.line_total_cents, 0);
-  const tax = Math.round(subtotal * config.taxRate);
-  const fee = config.deliveryFeeCents;
+  const live = settings.live();
+  const fee = live.delivery_fee_cents;
+  const taxBase = live.tax_on === 'food_and_delivery' ? subtotal + fee : subtotal;
+  const tax = Math.round(taxBase * (live.tax_rate_percent / 100));
   return {
     items,
     subtotal_cents: subtotal,
     delivery_fee_cents: fee,
+    platform_delivery_cut_cents: live.platform_delivery_cut_cents,
     tax_cents: tax,
+    tax_rate_percent: live.tax_rate_percent,
+    tax_on: live.tax_on,
     tip_cents: tip,
+    tip_driver_percent: live.tip_driver_percent,
     ...splitTip(tip),
     total_cents: subtotal + fee + tax + tip,
   };

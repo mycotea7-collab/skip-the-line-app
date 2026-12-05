@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Checkout | Skip the Line</title>
   <meta name="description" content="Checkout for your Skip the Line festival food order." />
-  <link rel="stylesheet" href="/css/style.css?v=t124" />
+  <link rel="stylesheet" href="/css/style.css?v=t125" />
 </head>
 <body>
   <header class="brand" id="brand" data-back="/" data-back-label="Menu"></header>
@@ -60,7 +60,7 @@
       <table class="totals">
         <tr><td>Subtotal</td><td id="t-sub"></td></tr>
         <tr><td>Delivery</td><td id="t-fee"></td></tr>
-        <tr id="tax-row"><td>Tax</td><td id="t-tax"></td></tr>
+        <tr id="tax-row"><td id="tax-label">Tax</td><td id="t-tax"></td></tr>
         <tr><td>Tip</td><td id="t-tip"></td></tr>
         <tr class="grand"><td>Total</td><td id="t-total"></td></tr>
       </table>
@@ -73,7 +73,7 @@
     </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t124"></script>
+  <script src="/js/common.js?v=t125"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const rid = param('r') || '';
@@ -87,7 +87,10 @@
       quote = await api('/api/quote', { method: 'POST', body: { restaurant_id: rid, items: Cart.lines(cart), tip_cents: tipCents } });
       $('t-sub').textContent = money(quote.subtotal_cents);
       $('t-fee').textContent = money(quote.delivery_fee_cents);
-      $('tax-row').hidden = !quote.tax_cents; $('t-tax').textContent = money(quote.tax_cents);
+      const taxOn = quote.tax_on || (cfg && cfg.tax_on) || 'food';
+      const taxPct = quote.tax_rate_percent != null ? quote.tax_rate_percent : (cfg && cfg.tax_rate_percent) || 0;
+      $('tax-label').textContent = taxPct ? `Tax (${taxPct}% on ${taxOn === 'food_and_delivery' ? 'food + delivery' : 'food'})` : 'Tax';
+      $('tax-row').hidden = !(quote.tax_cents || taxPct); $('t-tax').textContent = money(quote.tax_cents || 0);
       $('t-tip').textContent = quote.tip_cents ? money(quote.tip_cents) : 'No tip';
       if (!custom && typeof tipMode === 'number') {
         const next = Math.round(quote.subtotal_cents * tipMode / 100);
@@ -96,7 +99,10 @@
           quote = await api('/api/quote', { method: 'POST', body: { restaurant_id: rid, items: Cart.lines(cart), tip_cents: tipCents } });
           $('t-sub').textContent = money(quote.subtotal_cents);
           $('t-fee').textContent = money(quote.delivery_fee_cents);
-          $('tax-row').hidden = !quote.tax_cents; $('t-tax').textContent = money(quote.tax_cents);
+          const taxOn = quote.tax_on || (cfg && cfg.tax_on) || 'food';
+      const taxPct = quote.tax_rate_percent != null ? quote.tax_rate_percent : (cfg && cfg.tax_rate_percent) || 0;
+      $('tax-label').textContent = taxPct ? `Tax (${taxPct}% on ${taxOn === 'food_and_delivery' ? 'food + delivery' : 'food'})` : 'Tax';
+      $('tax-row').hidden = !(quote.tax_cents || taxPct); $('t-tax').textContent = money(quote.tax_cents || 0);
           $('t-tip').textContent = quote.tip_cents ? money(quote.tip_cents) : 'No tip';
         }
       }

@@ -29,6 +29,7 @@ const orders = require('../orders');
 const dispatch = require('../dispatch');
 const batches = require('../batches');
 const config = require('../config');
+const settings = require('../settings');
 const alerts = require('../deliveryAlerts');
 const { computeEta } = require('../eta');
 const { validateLocation } = require('../geo');
@@ -247,7 +248,7 @@ router.post('/:id/orders/:orderId/accept', (req, res) => {
   if (!o.driver_id) {
     if (!dispatch.canClaim(driver, o)) return res.status(409).json({ error: "This order is waiting for this restaurant's team." });
     if (!driver.is_available) return res.status(409).json({ error: 'Go on shift to take this order.' });
-    const room = config.maxStopsPerDriver - activeCount(driver.id);
+    const room = settings.live().max_stops_per_driver - activeCount(driver.id);
     if (room < 1) return res.status(409).json({ error: 'You already have 10 stops.' });
     db.prepare("UPDATE orders SET driver_id = ?, updated_at = datetime('now') WHERE id = ?").run(driver.id, o.id);
     orders.addOrderEvent(o.id, o.status, `Driver assigned: ${driver.name} (#${driver.id}) — took a waiting order`);
@@ -303,7 +304,7 @@ router.post('/:id/batches/:batchId/pickup', async (req, res) => {
     if (o.driver_id === driver.id) { mine.push(o); continue; }
     if (!dispatch.canClaim(driver, o)) continue;
     if (!driver.is_available) return res.status(409).json({ error: 'Go on shift to take this order.' });
-    const room = config.maxStopsPerDriver - activeCount(driver.id) - claimed;
+    const room = settings.live().max_stops_per_driver - activeCount(driver.id) - claimed;
     if (room < 1) return res.status(409).json({ error: 'You already have 10 stops.' });
     mine.push(o);
     claimed += 1;

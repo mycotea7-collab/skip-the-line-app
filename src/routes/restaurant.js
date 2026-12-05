@@ -14,6 +14,7 @@
  */
 const express = require('express');
 const config = require('../config');
+const settings = require('../settings');
 const { db } = require('../db');
 const events = require('../events');
 const batches = require('../batches');
@@ -92,7 +93,7 @@ router.get('/:rid/dashboard', (req, res) => {
     restaurant: { id: s.r.id, name: s.r.name, tagline: s.r.tagline || '', hourly_cap: batches.hourlyCap(s.r), window_offset: batches.windowOffset(s.r), hours: s.r.hours || null, hours_open: events.hoursState(s.r).open, logo_text: s.r.logo_text || '', listed: events.isListed(s.r), paused: Boolean(s.r.paused), menu: s.r.menu, image: s.r.image || '', demo: demoSeed.looksLikeDemo(s.r) },
     window_minutes: config.orderWindowMinutes,
     prep_minutes: config.prepMinutes,
-    tip_restaurant_percent: 100 - config.tipDriverPercent,
+    tip_restaurant_percent: settings.live().tip_restaurant_percent,
     next_window: batches.nextScheduled(s.r),
     slots,
     tips,

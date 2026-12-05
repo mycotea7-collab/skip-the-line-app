@@ -27,6 +27,7 @@
  * when a driver comes on shift, or when an admin presses "Re-run dispatch").
  */
 const config = require('./config');
+const settings = require('./settings');
 const { db } = require('./db');
 const events = require('./events');
 const { addOrderEvent } = require('./orders');
@@ -47,7 +48,7 @@ function availableDrivers(restaurantId = null) {
        ORDER BY active_count ASC, CASE WHEN d.last_assigned_at IS NULL THEN 0 ELSE 1 END, d.last_assigned_at ASC, d.id ASC`
     )
     .all()
-    .filter((d) => d.active_count < config.maxStopsPerDriver)
+    .filter((d) => d.active_count < settings.live().max_stops_per_driver)
     .filter((d) => !restaurantId || !d.run_restaurant_id || d.run_restaurant_id === restaurantId);
 }
 
@@ -111,7 +112,7 @@ async function dispatchBatch(batchId) {
     fallback = drivers.length > 0;
   }
   if (!drivers.length) return 0;
-  const k = Math.min(drivers.length, Math.ceil(waiting.length / config.maxStopsPerDriver));
+  const k = Math.min(drivers.length, Math.ceil(waiting.length / settings.live().max_stops_per_driver));
   const start = startPoint(batch, waiting);
 
   // Sweep: sort stops by compass direction from the pickup point, then cut into k groups.
@@ -121,7 +122,7 @@ async function dispatchBatch(batchId) {
   const touched = new Set();
   for (let i = 0; i < k; i++) {
     const d = drivers[i];
-    const room = config.maxStopsPerDriver - d.active_count;
+    const room = settings.live().max_stops_per_driver - d.active_count;
     const group = sorted.slice(i * size, (i + 1) * size).slice(0, room);
     for (const o of group) {
       db.prepare("UPDATE orders SET driver_id = ?, updated_at = datetime('now') WHERE id = ?").run(d.id, o.id);
@@ -149,7 +150,7 @@ async function dispatchBatch(batchId) {
 /** Smart split of `pool` between the restaurant's on-shift team drivers. Returns number assigned. */
 async function dispatchToTeam(batch, pool, team) {
   const start = startPoint(batch, pool);
-  const sizes = cappedSizes(pool.length, team.map((d) => d.active_count), config.maxStopsPerDriver);
+  const sizes = cappedSizes(pool.length, team.map((d) => d.active_count), settings.live().max_stops_per_driver);
   const groups = splitStops(start, pool, sizes);
   let assigned = 0;
   const touched = [];
@@ -170,7 +171,7 @@ async function dispatchToTeam(batch, pool, team) {
   const leftover = pool.length - assigned;
   const note = `Smart split between ${team.length} team driver${team.length === 1 ? '' : 's'}: ${touched.map((t) => `${t.d.name} ${t.n} stop${t.n === 1 ? '' : 's'}`).join(', ')}. ` +
     `Each driver gets one area; stops ordered nearest-first (+ 2-opt).` +
-    (leftover ? ` ${leftover} left unassigned (each driver takes up to ${config.maxStopsPerDriver} stops).` : '');
+    (leftover ? ` ${leftover} left unassigned (each driver takes up to ${settings.live().max_stops_per_driver} stops).` : '');
   db.prepare('UPDATE batches SET route_notes = ? WHERE id = ?').run(note, batch.id);
   return assigned;
 }

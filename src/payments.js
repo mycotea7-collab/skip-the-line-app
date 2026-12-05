@@ -10,6 +10,7 @@
  * Keys are NEVER hardcoded - they come from .env.
  */
 const config = require('./config');
+const settings = require('./settings');
 
 let stripe = null;
 if (config.stripeEnabled) {
@@ -32,7 +33,7 @@ async function createCheckoutSession(order) {
   });
   if (order.tip_cents > 0) {
     // Shown as its own line on the Stripe receipt (split driver/restaurant).
-    const pct = config.tipDriverPercent;
+    const pct = order.tip_driver_percent != null ? order.tip_driver_percent : settings.live().tip_driver_percent;
     line_items.push({
       quantity: 1,
       price_data: { currency: 'usd', unit_amount: order.tip_cents, product_data: { name: `Tip (${pct}% driver / ${100 - pct}% restaurant)` } },

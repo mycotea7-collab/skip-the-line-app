@@ -16,6 +16,7 @@
  */
 const express = require('express');
 const config = require('../config');
+const settings = require('../settings');
 const { db } = require('../db');
 const events = require('../events');
 const batches = require('../batches');
@@ -31,21 +32,25 @@ const router = express.Router();
 router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
 router.get('/config', (req, res) => {
+  const live = settings.live();
   res.json({
-    delivery_fee_cents: config.deliveryFeeCents,
-    platform_delivery_cut_cents: config.platformDeliveryCutCents,
-    driver_delivery_share_cents: config.driverDeliveryShareCents,
-    tax_rate: config.taxRate,
+    delivery_fee_cents: live.delivery_fee_cents,
+    platform_delivery_cut_cents: live.platform_delivery_cut_cents,
+    driver_delivery_share_cents: live.driver_delivery_share_cents,
+    tax_rate: live.tax_rate_percent / 100,
+    tax_rate_percent: live.tax_rate_percent,
+    tax_on: live.tax_on,
     payment_mode: payments.enabled ? 'stripe' : 'pay_on_delivery',
     zone_check: config.zoneCheck,
     tip_presets_cents: config.tipPresetsCents,
-    tip_percents: config.tipPercents,
-    tip_driver_percent: config.tipDriverPercent,
+    tip_percents: live.tip_percents,
+    tip_driver_percent: live.tip_driver_percent,
+    tip_restaurant_percent: live.tip_restaurant_percent,
     max_tip_cents: config.maxTipCents,
     order_window_minutes: config.orderWindowMinutes,
     prep_minutes: config.prepMinutes,
-    hourly_order_cap: config.hourlyOrderCap,
-    max_stops_per_driver: config.maxStopsPerDriver,
+    hourly_order_cap: live.hourly_order_cap,
+    max_stops_per_driver: live.max_stops_per_driver,
   });
 });
 

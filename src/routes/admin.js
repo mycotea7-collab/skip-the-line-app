@@ -28,6 +28,7 @@ const path = require('path');
 const express = require('express');
 const QRCode = require('qrcode');
 const config = require('../config');
+const settings = require('../settings');
 const { db } = require('../db');
 const events = require('../events');
 const tokens = require('../tokens');
@@ -392,28 +393,38 @@ router.get('/owed', (req, res) => {
       owner_cut_cents: ownerCut,
       owed_cents: food - ownerCut,
       tip_share_cents: days.reduce((n, d) => n + d.tip_cents, 0),
+      tax_cents: 0,
       days: days.map((d) => ({ date: d.date, orders: d.orders, food_cents: d.food_cents })),
       items: Object.values(items).sort((a, b) => b.qty - a.qty), // what sold, for the Owner screen
 
     };
   });
-  // Platform / driver split of the $10 fee, plus driver tip share, on delivered orders only.
-  const delivered = db.prepare("SELECT delivery_fee_cents, tip_driver_cents, delivered_at FROM orders WHERE event_id = ? AND status = 'delivered'").all(ev.id)
-    .filter((o) => {
-      if (!date) return true;
-      const d = new Date(String(o.delivered_at).includes('T') ? o.delivered_at : String(o.delivered_at).replace(' ', 'T') + 'Z');
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      return key === date;
-    });
-  const feeCut = config.platformDeliveryCutCents;
-  const feeShare = config.driverDeliveryShareCents;
+  const onDate = (iso) => {
+    if (!date || !iso) return !date;
+    const d = new Date(String(iso).includes('T') ? iso : String(iso).replace(' ', 'T') + 'Z');
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return key === date;
+  };
+  const taxRows = db.prepare("SELECT restaurant_id, tax_cents, created_at, delivered_at FROM orders WHERE event_id = ? AND status != 'cancelled'").all(ev.id)
+    .filter((o) => onDate(o.delivered_at || o.created_at));
+  const taxByRest = {};
+  taxRows.forEach((o) => { taxByRest[o.restaurant_id] = (taxByRest[o.restaurant_id] || 0) + (o.tax_cents || 0); });
+  list.forEach((r) => { r.tax_cents = taxByRest[r.id] || 0; });
+  const tax_collected_cents = list.reduce((n, r) => n + r.tax_cents, 0);
+  // Platform / driver split of the fee, plus driver tip share, on delivered orders only.
+  const delivered = db.prepare("SELECT delivery_fee_cents, platform_delivery_cut_cents, tax_cents, tip_driver_cents, delivered_at FROM orders WHERE event_id = ? AND status = 'delivered'").all(ev.id)
+    .filter((o) => onDate(o.delivered_at));
+  const live = settings.live();
+  const feeCut = live.platform_delivery_cut_cents;
+  const feeShare = live.driver_delivery_share_cents;
   const platform_revenue_cents = delivered.reduce((n, o) => n + orders.platformCutCents(o), 0);
   const driver_fee_cents = delivered.reduce((n, o) => n + orders.driverFeeCents(o), 0);
   const driver_tip_cents = delivered.reduce((n, o) => n + (o.tip_driver_cents || 0), 0);
   res.json({
     event_id: ev.id, date, today, all_days: [...new Set(ev.restaurants.filter((r) => r.name).flatMap((r) => salesByDay(ev.id, r.id).days.map((d) => d.date)))].sort().reverse(), owner_cut_percent: cut, restaurants: list,
     total_owed_cents: list.reduce((n, r) => n + r.owed_cents, 0),
-    delivery_fee_cents: config.deliveryFeeCents,
+    tax_collected_cents,
+    delivery_fee_cents: live.delivery_fee_cents,
     platform_delivery_cut_cents: feeCut,
     driver_delivery_share_cents: feeShare,
     delivered_orders: delivered.length,
@@ -421,7 +432,7 @@ router.get('/owed', (req, res) => {
     driver_payout_cents: driver_fee_cents + driver_tip_cents,
     driver_fee_cents,
     driver_tip_cents,
-    assumption: `Restaurants get ${100 - cut}% of food sales${cut ? ` (owner keeps ${cut}%)` : ''}. Of each $${(config.deliveryFeeCents/100).toFixed(0)} delivery fee the platform keeps $${(feeCut/100).toFixed(0)} and the driver gets $${(feeShare/100).toFixed(0)}, plus ${config.tipDriverPercent}% of the tip. Each restaurant's tip share is shown separately.`,
+    assumption: `Restaurants get ${100 - cut}% of food sales${cut ? ` (owner keeps ${cut}%)` : ''}. Of each $${(live.delivery_fee_cents/100).toFixed(0)} delivery fee the platform keeps $${(feeCut/100).toFixed(0)} and the driver gets $${(feeShare/100).toFixed(0)}, plus ${live.tip_driver_percent}% of the tip. Each restaurant's tip share is shown separately.`,
     unassigned: dispatch.unassignedWaiting(ev.id),
   });
 });
@@ -448,7 +459,7 @@ router.get('/tips', (req, res) => {
     .all(eventId, eventId);
   res.json({
     event_id: eventId,
-    driver_percent: config.tipDriverPercent,
+    driver_percent: settings.live().tip_driver_percent,
     total_driver_cents: drivers.reduce((s, r) => s + r.earned_cents, 0),
     total_restaurant_cents: restaurants.reduce((s, r) => s + r.earned_cents, 0),
     drivers,
@@ -470,21 +481,17 @@ router.get('/notifications', (req, res) => {
  * Current settings for the admin hub. Values come from .env (edit .env and
  * restart to change them). Secret keys are NEVER returned - only whether each is set.
  */
-router.get('/settings', (req, res) => {
+function settingsPayload(live) {
   const set = (v) => Boolean(v && String(v).trim());
-  res.json({
-    delivery_fee_cents: config.deliveryFeeCents,
-    platform_delivery_cut_cents: config.platformDeliveryCutCents,
-    driver_delivery_share_cents: config.driverDeliveryShareCents,
-    tax_rate: config.taxRate,
-    tip_driver_percent: config.tipDriverPercent,
-    tip_restaurant_percent: 100 - config.tipDriverPercent,
+  return {
+    ...live,
+    tax_rate: live.tax_rate_percent / 100,
+    editable: true,
+    persistence_note: 'These save on the server. On the free hosting plan they reset after an update or if the site sits idle, then go back to the defaults.',
     tip_presets_cents: config.tipPresetsCents,
     max_tip_cents: config.maxTipCents,
     order_window_minutes: config.orderWindowMinutes,
     prep_minutes: config.prepMinutes,
-    max_stops_per_driver: config.maxStopsPerDriver,
-    hourly_order_cap: config.hourlyOrderCap,
     tz: config.tz,
     driver_speed_kmh: config.driverSpeedKmh,
     stop_minutes: config.stopMinutes,
@@ -501,7 +508,17 @@ router.get('/settings', (req, res) => {
       openai: { set: set(config.openaiApiKey), model: config.openaiModel, effect: set(config.openaiApiKey) ? 'AI menu assistant + AI route review on' : 'Built-in menu parser + route planner (no AI key)' },
       admin_password_default: config.adminPassword === 'change-me',
     },
-  });
+  };
+}
+
+router.get('/settings', (req, res) => {
+  res.json(settingsPayload(settings.live()));
+});
+
+router.put('/settings', (req, res, next) => {
+  try {
+    res.json(settingsPayload(settings.save(req.body || {})));
+  } catch (e) { next(e); }
 });
 
 module.exports = router;

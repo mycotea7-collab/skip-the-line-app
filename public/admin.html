@@ -27,7 +27,7 @@
   <title>Admin hub | Skip the Line</title>
   <meta name="description" content="Organizer staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t124" />
+  <link rel="stylesheet" href="/css/style.css?v=t125" />
   <style>
     .pills .s { display: none; }
     .hub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 20px; }
@@ -171,8 +171,60 @@
     <!-- SETTINGS -->
     <section class="card" id="settings">
       <h2>Settings <a class="top" href="#hub">↑ hub</a></h2>
-      <p class="muted">Set in the <code>.env</code> file on the server (then restart). Secret keys are never shown here, only whether they are set.</p>
-      <dl class="kv" id="settings-body"></dl>
+      <p class="set-note" id="set-persist">You can change these here. New orders use the new numbers; orders already placed keep the old ones. On the free hosting plan, these reset after an update or if the site sits idle.</p>
+      <form id="settings-form" class="settings-form">
+        <fieldset>
+          <legend>Delivery fee</legend>
+          <label>Fee ($)<input id="set-fee" type="number" inputmode="decimal" min="0" max="100" step="0.5" required /></label>
+          <div class="set-row">
+            <label>Driver gets ($)<input id="set-driver-share" type="number" inputmode="decimal" min="0" step="0.5" /></label>
+            <label>Business keeps ($)<input id="set-business-share" type="number" inputmode="decimal" min="0" step="0.5" /></label>
+          </div>
+          <p class="muted" id="set-split-note">The two shares always add up to the fee.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Tip split</legend>
+          <div class="set-row">
+            <label>Driver (%)<input id="set-tip-driver" type="number" inputmode="numeric" min="0" max="100" step="1" /></label>
+            <label>Restaurant (%)<input id="set-tip-rest" type="number" inputmode="numeric" min="0" max="100" step="1" /></label>
+          </div>
+          <div class="set-presets" id="set-tip-presets">
+            <button type="button" data-tip-split="50">50/50</button>
+            <button type="button" data-tip-split="60">60/40</button>
+            <button type="button" data-tip-split="70">70/30</button>
+            <button type="button" data-tip-split="80">80/20</button>
+            <button type="button" data-tip-split="100">100/0</button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Sales tax</legend>
+          <label>Tax rate (%)<input id="set-tax-rate" type="number" inputmode="decimal" min="0" max="100" step="0.01" /></label>
+          <p class="muted">Leave at 0 if you are not charging tax.</p>
+          <div class="set-presets" id="set-tax-on">
+            <button type="button" data-tax-on="food">Tax food only</button>
+            <button type="button" data-tax-on="food_and_delivery">Tax food + delivery</button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Caps</legend>
+          <div class="set-row">
+            <label>Max stops per driver<input id="set-max-stops" type="number" inputmode="numeric" min="1" max="50" step="1" /></label>
+            <label>Max orders per restaurant window<input id="set-window-cap" type="number" inputmode="numeric" min="1" max="200" step="1" /></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Checkout tip buttons</legend>
+          <div class="set-row set-row-3">
+            <label>Button 1 (%)<input id="set-tip-p1" type="number" inputmode="numeric" min="1" max="100" step="1" /></label>
+            <label>Button 2 (%)<input id="set-tip-p2" type="number" inputmode="numeric" min="1" max="100" step="1" /></label>
+            <label>Button 3 (%)<input id="set-tip-p3" type="number" inputmode="numeric" min="1" max="100" step="1" /></label>
+          </div>
+        </fieldset>
+        <p class="error" id="set-err" hidden></p>
+        <button type="submit" class="big-btn" id="set-save">Save settings</button>
+        <p class="set-toast" id="set-toast" hidden>Settings saved. New orders will use these numbers.</p>
+      </form>
+      <dl class="kv" id="settings-keys"></dl>
     </section>
     <nav class="tabbar admin-tabbar" id="admin-tabs" aria-label="Owner sections">
     <a href="#owed"><i>💰</i><span>Money</span></a>
@@ -185,7 +237,7 @@
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <div id="print-area" hidden></div>
 
-  <script src="/js/common.js?v=t124"></script>
+  <script src="/js/common.js?v=t125"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     let state = { events: null, slots: [], map: null };
@@ -457,9 +509,9 @@
       const totalTips = o.restaurants.reduce((n, r) => n + (r.tip_share_cents || 0), 0);
       const totalOrders = o.restaurants.reduce((n, r) => n + r.orders, 0);
       const split = `<div class="paper"><div class="ptitle">Owed to each vendor</div>
-          <table class="plain owed-split"><tr><th>Vendor</th><th class="c">Orders</th><th class="r">Food owed</th><th class="r">Tip share</th></tr>
-          ${o.restaurants.map((r) => `<tr><td data-label="Vendor">${esc(r.name)}</td><td class="c n" data-label="Orders">${r.orders}</td><td class="r" data-label="Food owed">${money(r.owed_cents)}</td><td class="r" data-label="Tip share">${money(r.tip_share_cents)}</td></tr>`).join('') || '<tr><td class="t" colspan="4">No restaurants yet.</td></tr>'}
-          <tr class="total"><td data-label="Vendor">Total owed to vendors</td><td class="c n" data-label="Orders">${totalOrders}</td><td class="r" data-label="Food owed">${money(o.total_owed_cents)}</td><td class="r" data-label="Tip share">${money(totalTips)}</td></tr></table>
+          <table class="plain owed-split"><tr><th>Vendor</th><th class="c">Orders</th><th class="r">Food owed</th><th class="r">Tip share</th><th class="r">Tax collected</th></tr>
+          ${o.restaurants.map((r) => `<tr><td data-label="Vendor">${esc(r.name)}</td><td class="c n" data-label="Orders">${r.orders}</td><td class="r" data-label="Food owed">${money(r.owed_cents)}</td><td class="r" data-label="Tip share">${money(r.tip_share_cents)}</td><td class="r" data-label="Tax collected">${money(r.tax_cents || 0)}</td></tr>`).join('') || '<tr><td class="t" colspan="5">No restaurants yet.</td></tr>'}
+          <tr class="total"><td data-label="Vendor">Total owed to vendors</td><td class="c n" data-label="Orders">${totalOrders}</td><td class="r" data-label="Food owed">${money(o.total_owed_cents)}</td><td class="r" data-label="Tip share">${money(totalTips)}</td><td class="r" data-label="Tax collected">${money(o.tax_collected_cents || 0)}</td></tr></table>
           <p class="foot">Food sales only. Delivery fees and tips are not included. Tip share is paid separately.</p></div>`;
       $('owed-body').innerHTML = split + o.restaurants.map((r) => `<div class="paper"><div class="ptitle">${esc(r.name)} · ${r.orders} orders</div>
           <table class="plain">${r.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="c n">${i.qty}</td><td class="r">${money(i.cents)}</td></tr>`).join('') || '<tr><td class="t" colspan="3">Nothing sold yet.</td></tr>'}
@@ -468,10 +520,12 @@
           <p class="foot">Their tip share (paid separately): ${money(r.tip_share_cents)}</p></div>`).join('')
         + `<div class="paper"><div class="ptitle" style="margin:0">Total owed to vendors: ${money(o.total_owed_cents)}</div>
           <p class="foot">Food sales only. Delivery fees and tips are not included.</p></div>
+        <div class="paper"><div class="ptitle" style="margin:0">Tax collected: ${money(o.tax_collected_cents || 0)}</div>
+          <p class="foot">Sales tax on orders that were not cancelled, listed per vendor above.</p></div>
         <div class="paper"><div class="ptitle" style="margin:0">Platform revenue: ${money(o.platform_revenue_cents)}</div>
           <p class="foot">${money(o.platform_delivery_cut_cents)} of each ${money(o.delivery_fee_cents)} delivery fee × ${o.delivered_orders} delivered order${o.delivered_orders===1?'':'s'}.</p></div>
         <div class="paper"><div class="ptitle" style="margin:0">Driver payouts: ${money(o.driver_payout_cents)}</div>
-          <p class="foot">${money(o.driver_delivery_share_cents)} of the fee + 70% of the tip, on those same delivered orders (${money(o.driver_fee_cents)} in fees, ${money(o.driver_tip_cents)} in tips).</p>
+          <p class="foot">${money(o.driver_delivery_share_cents)} of the fee plus their tip share, on those same delivered orders (${money(o.driver_fee_cents)} in fees, ${money(o.driver_tip_cents)} in tips).</p>
           <p class="foot">⚑ ${esc(o.assumption)}</p></div>`;
     }
     $('owed-days').onclick = (e) => { const b = e.target.closest('[data-day]'); if (b) { owedDay = b.dataset.day; loadOwed().catch((x) => alert(x.message)); } };
@@ -506,7 +560,34 @@
       if (e.target.id === 'all-texts') { textFilter = null; loadTexts(); }
     };
 
-    // ---------- Settings ----------
+    // ---------- Settings (editable; env vars are defaults only) ----------
+    let settingsDirty = false;
+    const dollars = (cents) => (Number(cents || 0) / 100).toFixed(2);
+    const centsOf = (id) => Math.round((parseFloat($(id).value) || 0) * 100);
+    function markTaxOn(which) {
+      document.querySelectorAll('#set-tax-on button').forEach((b) => b.classList.toggle('on', b.dataset.taxOn === which));
+    }
+    function markTipPreset(pct) {
+      document.querySelectorAll('#set-tip-presets button').forEach((b) => b.classList.toggle('on', Number(b.dataset.tipSplit) === Number(pct)));
+    }
+    function fillSettingsForm(s) {
+      $('set-fee').value = dollars(s.delivery_fee_cents);
+      $('set-driver-share').value = dollars(s.driver_delivery_share_cents);
+      $('set-business-share').value = dollars(s.platform_delivery_cut_cents);
+      $('set-tip-driver').value = s.tip_driver_percent;
+      $('set-tip-rest').value = s.tip_restaurant_percent;
+      markTipPreset(s.tip_driver_percent);
+      $('set-tax-rate').value = s.tax_rate_percent;
+      markTaxOn(s.tax_on || 'food');
+      $('set-max-stops').value = s.max_stops_per_driver;
+      $('set-window-cap').value = s.hourly_order_cap;
+      const p = s.tip_percents || [10, 20, 30];
+      $('set-tip-p1').value = p[0] ?? 10;
+      $('set-tip-p2').value = p[1] ?? 20;
+      $('set-tip-p3').value = p[2] ?? 30;
+      if (s.persistence_note) $('set-persist').textContent = s.persistence_note;
+      settingsDirty = false;
+    }
     async function loadSettings() {
       const s = await api('/api/admin/settings');
       const k = s.keys;
@@ -516,24 +597,98 @@
         <tr><td>Restaurants</td><td><a href="/r" target="_blank">${esc(s.base_url)}/r</a></td><td>Their own QR code, or type their R-code</td></tr>
         <tr><td>Drivers</td><td><a href="/d" target="_blank">${esc(s.base_url)}/d</a></td><td>Their own QR code, or type their D-code</td></tr>
         <tr><td>You (admin)</td><td>${esc(s.base_url)}/admin</td><td>Password (ADMIN_PASSWORD) - keep this address private</td></tr>`;
-      $('settings-body').innerHTML = `
-        <dt>Delivery fee</dt><dd>${money(s.delivery_fee_cents)} flat (DELIVERY_FEE). Platform keeps ${money(s.platform_delivery_cut_cents)} (PLATFORM_DELIVERY_CUT); the driver gets ${money(s.driver_delivery_share_cents)} plus their tip share.</dd>
-        <dt>Tax rate</dt><dd>${(s.tax_rate * 100).toFixed(2)}% on food (TAX_RATE) - confirm your local rate</dd>
-        <dt>Tip split</dt><dd>${s.tip_driver_percent}% driver / ${s.tip_restaurant_percent}% restaurant (TIP_DRIVER_PERCENT) · presets ${s.tip_presets_cents.map((c) => c ? money(c) : 'No tip').join(', ')}, custom up to ${money(s.max_tip_cents)}</dd>
-        <dt>Order window</dt><dd>${s.order_window_minutes} min (ORDER_WINDOW_MINUTES)</dd>
-        <dt>Prep time</dt><dd>${s.prep_minutes} min before pickup (PREP_MINUTES)</dd>
-        <dt>Stops per driver</dt><dd>up to ${s.max_stops_per_driver} (MAX_STOPS_PER_DRIVER)</dd>
-        <dt>Orders per window</dt><dd>up to ${s.hourly_order_cap} per restaurant (HOURLY_ORDER_CAP). Two team drivers can take ${s.max_stops_per_driver} each.</dd>
-        <dt>ETA assumptions</dt><dd>${s.driver_speed_kmh} km/h straight-line (DRIVER_SPEED_KMH) + ${s.stop_minutes} min per handoff (STOP_MINUTES)</dd>
-        <dt>Text rules</dt><dd>re-text when ETA moves ≥ ${s.eta_change_minutes} min or stop # changes · "driver is close" within ${s.close_alert_meters} m or next stop ≤ ${s.close_alert_minutes} min, once per order</dd>
-        <dt>ZIP check</dt><dd>${s.zone_check ? 'ON: ' + esc(s.delivery_zips.join(', ')) : 'Off (campsite + map pin delivery)'} (ZONE_CHECK)</dd>
-        <dt>Site address</dt><dd>${esc(s.base_url)} (${esc(s.base_url_source)} - used in QR codes and texts)</dd>
-        <dt>Stripe</dt><dd>${yes(k.stripe.set)} · webhook ${yes(k.stripe.webhook_set)} · ${esc(k.stripe.effect)}</dd>
+      $('settings-keys').innerHTML = `
+        <dt>Order window</dt><dd>${s.order_window_minutes} min collecting orders, then ${s.prep_minutes} min to cook</dd>
+        <dt>ETA assumptions</dt><dd>${s.driver_speed_kmh} km/h + ${s.stop_minutes} min per handoff</dd>
+        <dt>ZIP check</dt><dd>${s.zone_check ? 'ON: ' + esc(s.delivery_zips.join(', ')) : 'Off (campsite + map pin delivery)'}</dd>
+        <dt>Site address</dt><dd>${esc(s.base_url)} (${esc(s.base_url_source)})</dd>
+        <dt>Stripe</dt><dd>${yes(k.stripe.set)} · ${esc(k.stripe.effect)}</dd>
         <dt>Twilio SMS</dt><dd>${yes(k.twilio.set)} · ${esc(k.twilio.effect)}</dd>
         <dt>OpenAI</dt><dd>${yes(k.openai.set)} · ${esc(k.openai.effect)}</dd>
-        <dt>Admin password</dt><dd>${k.admin_password_default ? '<span class="no">Still the default "change-me" - set ADMIN_PASSWORD!</span>' : '<span class="yes">Custom password set</span>'}</dd>`;
+        <dt>Admin password</dt><dd>${k.admin_password_default ? '<span class="no">Still the default — set ADMIN_PASSWORD in the host settings</span>' : '<span class="yes">Custom password set</span>'}</dd>`;
       $('s-settings').textContent = `$${s.delivery_fee_cents / 100} fee · ${s.tip_driver_percent}/${s.tip_restaurant_percent} · SMS ${k.twilio.set ? 'live' : 'dry-run'}`;
+      if (!settingsDirty) fillSettingsForm(s);
     }
+    function syncFeeShares(which) {
+      settingsDirty = true;
+      const fee = centsOf('set-fee');
+      let driver = centsOf('set-driver-share');
+      let biz = centsOf('set-business-share');
+      if (which === 'fee') {
+        driver = Math.min(driver, fee);
+        biz = fee - driver;
+      } else if (which === 'driver') {
+        driver = Math.min(Math.max(0, driver), fee);
+        biz = fee - driver;
+      } else if (which === 'biz') {
+        biz = Math.min(Math.max(0, biz), fee);
+        driver = fee - biz;
+      }
+      if (which !== 'fee') $('set-fee').value = dollars(fee);
+      $('set-driver-share').value = dollars(driver);
+      $('set-business-share').value = dollars(biz);
+    }
+    function syncTipSplit(which) {
+      settingsDirty = true;
+      let d = Math.round(Number($('set-tip-driver').value));
+      let r = Math.round(Number($('set-tip-rest').value));
+      if (!Number.isFinite(d)) d = 0;
+      if (!Number.isFinite(r)) r = 0;
+      if (which === 'driver') { d = Math.min(100, Math.max(0, d)); r = 100 - d; }
+      else { r = Math.min(100, Math.max(0, r)); d = 100 - r; }
+      $('set-tip-driver').value = d;
+      $('set-tip-rest').value = r;
+      markTipPreset(d);
+    }
+    $('set-fee').addEventListener('input', () => syncFeeShares('fee'));
+    $('set-driver-share').addEventListener('input', () => syncFeeShares('driver'));
+    $('set-business-share').addEventListener('input', () => syncFeeShares('biz'));
+    $('set-tip-driver').addEventListener('input', () => syncTipSplit('driver'));
+    $('set-tip-rest').addEventListener('input', () => syncTipSplit('rest'));
+    $('settings-form').addEventListener('input', () => { settingsDirty = true; });
+    $('set-tip-presets').onclick = (e) => {
+      const b = e.target.closest('[data-tip-split]');
+      if (!b) return;
+      const d = Number(b.dataset.tipSplit);
+      $('set-tip-driver').value = d;
+      $('set-tip-rest').value = 100 - d;
+      markTipPreset(d);
+      settingsDirty = true;
+    };
+    $('set-tax-on').onclick = (e) => {
+      const b = e.target.closest('[data-tax-on]');
+      if (!b) return;
+      markTaxOn(b.dataset.taxOn);
+      settingsDirty = true;
+    };
+    $('settings-form').onsubmit = async (e) => {
+      e.preventDefault();
+      $('set-err').hidden = true;
+      $('set-toast').hidden = true;
+      const taxBtn = document.querySelector('#set-tax-on button.on');
+      const body = {
+        delivery_fee_cents: centsOf('set-fee'),
+        driver_delivery_share_cents: centsOf('set-driver-share'),
+        platform_delivery_cut_cents: centsOf('set-business-share'),
+        tip_driver_percent: Math.round(Number($('set-tip-driver').value)),
+        tip_restaurant_percent: Math.round(Number($('set-tip-rest').value)),
+        tax_rate_percent: Number($('set-tax-rate').value || 0),
+        tax_on: (taxBtn && taxBtn.dataset.taxOn) || 'food',
+        max_stops_per_driver: Math.round(Number($('set-max-stops').value)),
+        hourly_order_cap: Math.round(Number($('set-window-cap').value)),
+        tip_percents: [Number($('set-tip-p1').value), Number($('set-tip-p2').value), Number($('set-tip-p3').value)],
+      };
+      try {
+        const saved = await api('/api/admin/settings', { method: 'PUT', body });
+        fillSettingsForm(saved);
+        $('s-settings').textContent = `$${saved.delivery_fee_cents / 100} fee · ${saved.tip_driver_percent}/${saved.tip_restaurant_percent}`;
+        $('set-toast').hidden = false;
+        setTimeout(() => { $('set-toast').hidden = true; }, 4000);
+      } catch (err) {
+        $('set-err').hidden = false;
+        $('set-err').textContent = err.message;
+      }
+    };
 
     async function refresh() {
       await loadEvents();

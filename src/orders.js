@@ -68,11 +68,13 @@ function createOrder(o) {
   const info = db
     .prepare(
       `INSERT INTO orders (public_token, event_id, restaurant_id, restaurant_name, items_json,
-         subtotal_cents, delivery_fee_cents, tax_cents, tip_cents, tip_driver_cents, tip_restaurant_cents, total_cents,
+         subtotal_cents, delivery_fee_cents, platform_delivery_cut_cents, tax_cents, tax_rate_percent, tax_on,
+         tip_cents, tip_driver_cents, tip_restaurant_cents, tip_driver_percent, total_cents,
          customer_name, customer_phone, lat, lng, location_accuracy_m, location_source, location_updated_at, batch_id, sms_opt_in, campsite, location_note, address_line1, city, zip, notes,
          payment_method, payment_status, delivery_code)
        VALUES (@token, @event_id, @restaurant_id, @restaurant_name, @items_json,
-         @subtotal_cents, @delivery_fee_cents, @tax_cents, @tip_cents, @tip_driver_cents, @tip_restaurant_cents, @total_cents,
+         @subtotal_cents, @delivery_fee_cents, @platform_delivery_cut_cents, @tax_cents, @tax_rate_percent, @tax_on,
+         @tip_cents, @tip_driver_cents, @tip_restaurant_cents, @tip_driver_percent, @total_cents,
          @customer_name, @customer_phone, @lat, @lng, @location_accuracy_m, @location_source, @location_updated_at, @batch_id, @sms_opt_in, @campsite, @location_note, @address_line1, @city, @zip, @notes,
          @payment_method, @payment_status, @delivery_code)`
     )
@@ -123,10 +125,14 @@ function stage(order) {
   return 'ordered';
 }
 
-/** The platform's share of this order's delivery fee (capped at the fee itself). */
+/** The platform's share of this order's delivery fee (from the checkout snapshot when present). */
 function platformCutCents(o) {
   const fee = o.delivery_fee_cents || 0;
-  return Math.min(fee, Math.max(0, config.platformDeliveryCutCents));
+  if (o.platform_delivery_cut_cents != null && o.platform_delivery_cut_cents !== '') {
+    return Math.min(fee, Math.max(0, Number(o.platform_delivery_cut_cents) || 0));
+  }
+  // Very old rows with no snapshot: historical default was $4 of a $10 fee.
+  return Math.min(fee, 400);
 }
 /** The driver's share of this order's delivery fee (fee minus the platform cut). */
 const driverFeeCents = (o) => (o.delivery_fee_cents || 0) - platformCutCents(o);
@@ -155,6 +161,8 @@ function publicView(order) {
     subtotal_cents: order.subtotal_cents,
     delivery_fee_cents: order.delivery_fee_cents,
     tax_cents: order.tax_cents,
+    tax_rate_percent: order.tax_rate_percent,
+    tax_on: order.tax_on,
     tip_cents: order.tip_cents,
     tip_driver_cents: order.tip_driver_cents,
     tip_restaurant_cents: order.tip_restaurant_cents,
