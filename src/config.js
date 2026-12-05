@@ -91,6 +91,8 @@ const config = {
   // Stripe is only switched on when a secret key is present.
   stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',
   stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET || '',
+  // Square card payments: SQUARE_APPLICATION_ID, SQUARE_ACCESS_TOKEN, SQUARE_LOCATION_ID, SQUARE_ENV (sandbox|production).
+  // Read at call time in src/square.js (the access token is never put in an API response or a log).
 
   // BATCH ORDERING. Each restaurant takes orders in a window (default 60 min).
   // When the window closes the kitchen cooks everything (default 30 min),

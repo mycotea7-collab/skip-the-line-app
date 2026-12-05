@@ -1,4 +1,4 @@
-const APP_BUILD = 't162';
+const APP_BUILD = 't163';
 /* common.js - helpers shared by all pages: brand header, money formatting,
  * API calls, cart storage. */
 
@@ -596,8 +596,28 @@ function receiptPaymentLine(o) {
   if (o.payment_method === 'stripe' && (o.payment_status === 'paid' || o.payment_status === 'succeeded')) {
     return `Paid online · ${total}`;
   }
+  if (o.payment_method === 'square_card') {
+    if (o.payment_status === 'refunded') return `Card in app · Refunded ${total}`;
+    if (o.payment_status === 'paid') return `Card in app · Paid ${total}`;
+  }
+  if (o.payment_method === 'card_booth' && o.payment_status === 'paid') return `Card at booth (Square Tap to Pay) · Paid ${total}`;
   if (o.payment_status === 'collected_on_delivery') return `Cash on delivery · Paid ${total}`;
   return `Cash on delivery · Collect ${total}`;
+}
+
+// Short label used on tickets, cards and lists: Cash / Card in app / Card at booth.
+function paymentLabel(o) {
+  if (o.payment_label) return o.payment_label;
+  if (o.payment_method === 'square_card' || o.payment_method === 'stripe') return 'Card in app';
+  if (o.payment_method === 'card_booth') return 'Card at booth';
+  return 'Cash';
+}
+
+// Square payment id (in app) or the receipt / reference typed in at the booth. Empty for cash.
+function receiptPaymentRef(o) {
+  if (o.square_payment_id) return `Square payment ${o.square_payment_id}`;
+  if (o.square_reference) return `Square ref ${o.square_reference}`;
+  return '';
 }
 
 function receiptWindowLine(o) {
@@ -646,6 +666,7 @@ function receiptHtml(o) {
       <tr class="stl-r-grand"><td>Total</td><td class="stl-r-amt">${money(o.total_cents || 0)}</td></tr>
     </table>
     <p class="stl-r-pay">${esc(receiptPaymentLine(o))}</p>
+    ${receiptPaymentRef(o) ? `<p class="stl-r-ref">${esc(receiptPaymentRef(o))}</p>` : ''}
     ${placed ? `<p>${esc(placed)}</p>` : ''}
     ${win ? `<p>${esc(win)}</p>` : ''}
   </article>`;

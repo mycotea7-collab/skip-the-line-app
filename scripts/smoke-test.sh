@@ -12,7 +12,7 @@ PORT=${SMOKE_PORT:-3999}
 TMP=$(mktemp -d)
 mkdir -p "$TMP/events" && cp data/events/_template.json "$TMP/events/"
 export SEED_DEMO=0 PORT DB_PATH="$TMP/test.db" EVENTS_DIR="$TMP/events" ADMIN_PASSWORD=smoke-pass BASE_URL="http://localhost:$PORT" \
-       STRIPE_SECRET_KEY= OPENAI_API_KEY= TWILIO_ACCOUNT_SID= TWILIO_AUTH_TOKEN= TWILIO_FROM= NOTIFY_DRY_RUN=1 \
+       STRIPE_SECRET_KEY= SQUARE_APPLICATION_ID= SQUARE_ACCESS_TOKEN= SQUARE_LOCATION_ID= SQUARE_ENV= SQUARE_API_BASE= OPENAI_API_KEY= TWILIO_ACCOUNT_SID= TWILIO_AUTH_TOKEN= TWILIO_FROM= NOTIFY_DRY_RUN=1 \
        DELIVERY_FEE=10 TAX_RATE=0 ZONE_CHECK=off TIP_DRIVER_PERCENT=50 DRIVER_SPEED_KMH=15 STOP_MINUTES=3 \
        MAX_STOPS_PER_DRIVER=6 CLOSE_ALERT_METERS=400 CLOSE_ALERT_MINUTES=5 ETA_CHANGE_MINUTES=3
 B="http://localhost:$PORT"; AUTH="-u admin:smoke-pass"; JSON="-H Content-Type:application/json"
@@ -55,7 +55,7 @@ check "logo upload on restaurant and admin pages; home cards use the image" "$(g
 check "one location button in checkout, GPS reused; tracking page has no manual GPS button after pay" "$(grep -c 'id="gps"' public/checkout.html),$(grep -c DeliveryLoc public/js/common.js | tr -d ' '),$(grep -c askGps public/checkout.html | tr -d ' '),$(grep -cE 'Update with GPS|Drag my pin|id="loc-gps"|id="loc-pin"' public/order.html | tr -d ' ')" "1,1,3,0"
 check "menu: tap an item -> bottom sheet with Special requests and Add to cart; notes stay editable in the cart" "$(grep -c 'id="s-note"' public/menu.html),$(grep -c 'id="s-add"' public/menu.html),$(grep -c 'role="dialog"' public/menu.html),$(grep -c 'data-edit-note' public/checkout.html | tr -d ' '),$(grep -c setNote public/js/common.js | tr -d ' ')" "1,1,1,2,1"
 check "portal rows have a description box (setup + menu tab); customers see it under the item, clamped to 2 lines" "$(grep -c 'data-sd=' public/restaurant.html),$(grep -c 'data-desc=' public/restaurant.html),$(grep -c 'sample\|Sample' public/restaurant.html),$(grep -c 'webkit-line-clamp: 2' public/css/shop.css),$(grep -c 'class="desc"' public/menu.html)" "1,1,0,1,1"
-check "css and js are versioned so phones load the new files" "$(grep -l 'style.css?v=t162' public/*.html | wc -l | tr -d ' '),$(grep -l 'shop.css?v=t162' public/*.html | wc -l | tr -d ' '),$(grep -l 'common.js?v=t162' public/*.html | wc -l | tr -d ' ')" "10,3,13"
+check "css and js are versioned so phones load the new files" "$(grep -l 'style.css?v=t163' public/*.html | wc -l | tr -d ' '),$(grep -l 'shop.css?v=t163' public/*.html | wc -l | tr -d ' '),$(grep -l 'common.js?v=t163' public/*.html | wc -l | tr -d ' ')" "10,3,13"
 
 # --- t122 phone / tips / PWA ---
 check "phone-first css: 17px base type and 48px tap targets" "$(grep -c 'font-size: 17px' public/css/style.css),$(grep -c 'min-height: 48px' public/css/style.css)" "2,23"
@@ -528,7 +528,7 @@ FULFILL_TEST=$(node scripts/fulfillment-test.js 2>/dev/null | tail -1)
 check "partner vs in-person fulfillment, tip snapshots, and counter pay" "$FULFILL_TEST" "fulfillment-test: ok"
 check "item photos are resized client-side to about 800 px JPEG" "$(grep -c 'const max = 800' public/js/common.js),$(grep -c "toDataURL('image/jpeg'" public/js/common.js)" "1,1"
 kill $PID3 2>/dev/null; rm -rf "$RPD"
-check "service worker is t162, network-first for html/js, skipWaiting + clients.claim, and pages show a Build label" "$(grep -c stl-t162 public/sw.js),$(grep -c skipWaiting public/sw.js),$(grep -c clients.claim public/sw.js),$(grep -c no-store public/sw.js),$(grep -c APP_BUILD public/js/common.js)" "1,2,2,1,2"
+check "service worker is t163, network-first for html/js, skipWaiting + clients.claim, and pages show a Build label" "$(grep -c stl-t163 public/sw.js),$(grep -c skipWaiting public/sw.js),$(grep -c clients.claim public/sw.js),$(grep -c no-store public/sw.js),$(grep -c APP_BUILD public/js/common.js)" "1,2,2,1,2"
 echo "== Default password + BASE_URL fallback (second server, nothing set)"
 P2=$((PORT+1)); T2D=$(mktemp -d); mkdir -p "$T2D/events"
 ( unset ADMIN_PASSWORD BASE_URL RENDER_EXTERNAL_URL SEED_DEMO; GOOGLE_SITE_VERIFICATION='<meta name="google-site-verification" content="smokeVerify_123" />' MAX_STOPS_PER_DRIVER=10 HOURLY_ORDER_CAP=20 PORT=$P2 DB_PATH="$T2D/t.db" EVENTS_DIR="$T2D/events" exec node server.js > "$T2D/log" 2>&1 ) & PID2=$!
@@ -707,6 +707,20 @@ check "Render's RENDER_EXTERNAL_URL used when BASE_URL unset" "$(curl -s -u admi
 kill $PID2 2>/dev/null; wait $PID2 2>/dev/null || true; rm -rf "$T2D"
 check "...and open with the password" "$(for p in /admin.html /driver.html /restaurant.html; do curl -s -o /dev/null -w '%{http_code} ' $AUTH $B$p; done)" "200 200 200"
 check "no real SMS sent (all dry-run)" "$(curl -s $AUTH $B/api/admin/orders/${ID[A]}/notifications | j "o.every(n=>n.status===\"dry_run\")")" "true"
+
+echo "== t163: Square card payments (Square API mocked), cash stays, booth card, refunds, Money view"
+check "Square keys missing on the main test server: card option off, cash only" "$(curl -s $B/api/config | j '[o.cardEnabled,o.card_provider,o.square.enabled,o.payment_mode].join()')" "false,,false,pay_on_delivery"
+check "checkout has the Cash / Card choice, Square card form, Google Pay button, hidden unless cardEnabled" "$(grep -c 'id="pay-opts"' public/checkout.html),$(grep -c 'card-container' public/checkout.html | sed 's/^[1-9][0-9]*$/yes/'),$(grep -c 'googlePay' public/checkout.html | sed 's/^[1-9][0-9]*$/yes/'),$(grep -c 'cfg.cardEnabled' public/checkout.html),$(grep -c 'Pay your driver on delivery' public/checkout.html)" "1,yes,yes,1,2"
+check "admin has the card on/off toggle, Paid-by-card-at-booth, Refund card and How customers paid" "$(grep -c 'id="set-card"' public/admin.html),$(grep -c 'data-booth=' public/admin.html),$(grep -c 'data-refund=' public/admin.html),$(grep -c 'ptitle">How customers paid' public/admin.html)" "1,1,1,1"
+check "driver screen has Paid by card at booth (Square)" "$(grep -c 'data-boothpaid' public/driver.html | sed 's/^[1-9][0-9]*$/yes/'),$(grep -c 'paid-by-card' public/driver.html)" "yes,1"
+check "kitchen tickets show Cash / Card payment chips" "$(grep -c 'kds-pay' public/restaurant.html | sed 's/^[1-9][0-9]*$/yes/')" "yes"
+check "receipt shows payment method and Square reference (never the delivery code)" "$(grep -c 'receiptPaymentRef' public/js/common.js | sed 's/^[1-9][0-9]*$/yes/'),$(grep -c 'Card at booth (Square Tap to Pay)' public/js/common.js)" "yes,1"
+check "no Square access token in any file served to browsers" "$(grep -rlE 'SQUARE_ACCESS_TOKEN|EAAA' public | wc -l | tr -d ' ')" "0"
+SQ_OUT=$(node scripts/square-test.js 2>&1 || true)
+echo "$SQ_OUT" | grep -E '^(PASS|FAIL|      )' || echo "$SQ_OUT" | tail -20
+SQ_P=$(echo "$SQ_OUT" | grep -c '^PASS' || true); SQ_F=$(echo "$SQ_OUT" | grep -c '^FAIL' || true)
+pass=$((pass+SQ_P)); fail=$((fail+SQ_F))
+[[ $((SQ_P+SQ_F)) -gt 0 ]] || { echo "FAIL  square-test.js did not run"; fail=$((fail+1)); }
 
 echo "----"; echo "$pass passed, $fail failed"
 [[ $fail -eq 0 ]]

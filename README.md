@@ -231,7 +231,9 @@ confirm). The admin orders list also shows each order's delivery code
 | `OWNER_CUT_PERCENT` | 0 | owner's cut of food sales in the "Owed to each restaurant" view |
 | `DRIVER_SPEED_KMH` / `STOP_MINUTES` | 15 / 3 | ETA assumptions |
 | `ETA_CHANGE_MINUTES` / `CLOSE_ALERT_METERS` / `CLOSE_ALERT_MINUTES` | 3 / 400 / 5 | text rules |
-| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | empty | card payments; empty = pay on delivery |
+| `SQUARE_APPLICATION_ID` / `SQUARE_ACCESS_TOKEN` / `SQUARE_LOCATION_ID` | empty | Square card payments (see below). Any one missing = the Card option is hidden and the app stays cash on delivery |
+| `SQUARE_ENV` | sandbox | `sandbox` (fake test cards, no real money) or `production` (real cards) |
+| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | empty | older hosted Stripe checkout. Ignored whenever the Square keys are set. Leave empty |
 | `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM` | empty | real texts; empty = dry-run |
 | `NOTIFY_DRY_RUN` | 0 | 1 = never send texts |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | empty / gpt-4o-mini | AI menu assistant + route review (optional) |
@@ -244,6 +246,60 @@ Never commit `.env`. Keys only go in `.env` or your host's dashboard.
 background, gold blackletter headings (Pirata One, bundled in `public/fonts`, SIL Open Font
 License), clean sans body text, rounded pill tabs, gold gradient buttons, white data cards
 with plain tables (orders, totals, sales, owner, cart, receipt, order status).
+
+## Card payments with Square
+Customers choose **Cash on delivery** or **Card** at checkout. Cash always stays. The card
+option only appears when the three Square keys below are set on the host and the admin has not
+switched cards off (Admin → Settings → Card payments). With no keys the app behaves exactly as
+before: cash only, no errors, nothing to configure.
+
+**How it works**
+- *In the app:* the card form is Square's own (Web Payments SDK), plus a Google Pay button when
+  the phone supports it. The card number never touches our server; the browser gets a one-time
+  token and the server charges it through Square's Payments API with an idempotency key, for
+  food + $10 delivery fee + tax (if on) + the in-app tip. A declined card cancels the unpaid order
+  and shows a plain message; the kitchen and drivers never see an unpaid card order.
+- *At the booth or door:* take the card in the **Square POS app** on your phone (Tap to Pay on
+  Android). Then in Admin → Orders tap **Paid by card at booth** (or the driver taps it on that stop)
+  and optionally type the Square receipt number. No Square API is involved. Tapped by mistake?
+  **Undo (back to cash)**.
+- *Refunds:* Admin → Orders → **Refund card** refunds an in-app card order in full through Square's
+  Refunds API and cancels it if it was not delivered yet. Tap to Pay orders are refunded in the
+  Square POS app.
+- *Money view* has a **How customers paid** card: Cash / Card in app / Card at booth with totals,
+  Square's estimated fee (2.9% + 30c in app, 2.6% + 15c Tap to Pay) and the net, plus each card
+  order's Square payment id or booth reference. Fees are estimates (your Square dashboard has the
+  real ones) and are shown to the admin only. Receipts, kitchen tickets and driver cards show
+  Cash / Card in app / Card at booth. The $10 fee split (business $6 / driver $4) and the tip
+  splits are unchanged by how someone pays; cash tips handed to the driver stay untracked.
+
+**Set it up (once)**
+1. Go to <https://developer.squareup.com/apps> and sign in with your Square account (create a free
+   one at squareup.com if needed). Tap **+** to create an application (any name, e.g. "Skip the Line").
+2. Open the app. At the top choose **Sandbox** (testing, fake cards) or **Production** (real money).
+   You can do Sandbox first.
+3. **Credentials** page: copy the **Application ID** (starts `sandbox-sq0idb-` or `sq0idp-`) and the
+   **Access token** for the mode you picked. Keep the token secret.
+4. **Locations** page: copy the **Location ID** (a short code such as `L1A2B3C4D5`). Use the location
+   that is set up to receive your payouts.
+5. On Render open your service → **Environment** and add:
+   - `SQUARE_APPLICATION_ID` = the Application ID
+   - `SQUARE_ACCESS_TOKEN` = the Access token
+   - `SQUARE_LOCATION_ID` = the Location ID
+   - `SQUARE_ENV` = `sandbox` or `production`
+   Save. Render restarts the app. Admin → Settings shows "Square cards: set" and checkout now
+   offers Card.
+6. **Test in sandbox:** at checkout choose Card and use Square's test card `4111 1111 1111 1111`,
+   any future expiry, any CVV and any ZIP. The payment appears in the developer dashboard under
+   Sandbox test accounts. When you go live, replace the three values with the **Production** ones
+   and set `SQUARE_ENV=production`. Sandbox and production keys cannot be mixed.
+
+Notes: the free Render plan wipes the database on every deploy and after about 15 minutes idle,
+so orders, restaurants and drivers disappear (the Square env vars survive, they live in Render).
+Money is never lost: Square keeps every payment, and the payment id is on each order. Google Pay
+also needs a Square account that can take live payments in production. Partial refunds and Apple Pay
+are not built in. The app does not use Square webhooks: if the server loses the connection to Square
+right while charging, the order is cancelled with a note and you check the Square dashboard.
 
 ## Files
 ```
@@ -266,7 +322,9 @@ src/pricing.js         server-side totals, 50/50 tip split
 src/geo.js             distance + location validation
 src/zones.js           optional ZIP check
 src/orders.js          order statuses + history
-src/payments.js        Stripe Checkout
+src/payments.js        Stripe Checkout (older, only used if the Square keys are not set)
+src/square.js          Square Payments + Refunds API client (plain fetch), fee estimates, dry-run when unset
+src/cardPayments.js    paid by card in app / at the booth / refunded: payment fields on an order
 src/auth.js            admin sign-in page + cookie (Basic auth for scripts), restaurant/driver tokens
 src/routes/            public, setup, restaurant, driver, admin APIs
 public/                index (= storefront), menu, checkout, order (= Track your order),
@@ -275,7 +333,7 @@ public/                index (= storefront), menu, checkout, order (= Track your
                        admin-login, restaurants (old link -> /), css/, js/common.js
 src/routes/login.js    short-code login for /r and /d (rate-limited)
 github-pages/index.html optional static landing page for GitHub Pages
-scripts/smoke-test.sh  end-to-end test
+scripts/smoke-test.sh  end-to-end test (also runs scripts/square-test.js with a fake Square API)
 ```
 
 ## Going live (works from a phone)

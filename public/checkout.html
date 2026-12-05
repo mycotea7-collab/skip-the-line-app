@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Checkout | Skip the Line</title>
   <meta name="description" content="Checkout for your Skip the Line festival food order." />
-  <link rel="stylesheet" href="/css/shop.css?v=t162" />
+  <link rel="stylesheet" href="/css/shop.css?v=t163" />
 </head>
 <body class="shop has-sticky">
   <header class="bar"><div class="wrap"><a class="back" id="back" href="/" aria-label="Back to menu">‹</a><span class="grow">Your order</span></div></header>
@@ -57,6 +57,19 @@
       <label>Notes for kitchen / driver<textarea id="notes" rows="1" placeholder="optional"></textarea></label>
     </section>
 
+    <section class="blk" id="pay-sec" hidden>
+      <div class="sec-h">Payment</div>
+      <div class="pay-opts" id="pay-opts" role="radiogroup" aria-label="How do you want to pay?">
+        <label class="pay-opt on"><input type="radio" name="paymethod" value="cash" checked /><span><b>Cash on delivery</b><small>Pay your driver in cash</small></span></label>
+        <label class="pay-opt"><input type="radio" name="paymethod" value="card" /><span><b>Card</b><small>Pay now with a card or Google Pay</small></span></label>
+      </div>
+      <div id="card-box" hidden>
+        <div id="gpay-wrap" hidden><div id="gpay-button"></div><p class="state center">or pay with a card</p></div>
+        <div id="card-container"></div>
+        <p class="pay-note">Your card is handled by Square. We never see or store the card number.</p>
+      </div>
+    </section>
+
     <section class="blk" style="border-bottom:0">
       <table class="totals">
         <tr><td>Subtotal</td><td id="t-sub"></td></tr>
@@ -74,7 +87,7 @@
     </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t162"></script>
+  <script src="/js/common.js?v=t163"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const rid = param('r') || '';
@@ -108,6 +121,8 @@
         }
       }
       $('t-total').textContent = money(quote.total_cents);
+      if (typeof placeLabel === 'function' && !$('place').disabled) $('place').textContent = placeLabel();
+      if (typeof setupGooglePay === 'function') setupGooglePay();
       if ($('sticky-total')) $('sticky-total').textContent = money(quote.total_cents);
       $('tip-note').textContent = quote.tip_cents
         ? `${money(quote.tip_driver_cents)} driver · ${money(quote.tip_restaurant_cents)} kitchen`
@@ -212,31 +227,94 @@
     $('gps').onclick = () => askGps();
 
     // ---- Pay ----
-    $('place').onclick = async () => {
+    // Cash on delivery always works. Card shows only when /api/config says cardEnabled (Square keys set + switched on).
+    let payMethod = 'cash', sq = null, gpay = null, gpayAmount = null;
+    const placeLabel = () => (payMethod === 'card' && quote ? `Pay ${money(quote.total_cents)}` : 'Place order');
+    function loadSquareSdk() {
+      return new Promise((resolve, reject) => {
+        if (window.Square) return resolve();
+        const s = document.createElement('script');
+        s.src = cfg.square.sdk_url;
+        s.onload = resolve;
+        s.onerror = () => reject(new Error('The card form could not load.'));
+        document.head.appendChild(s);
+      });
+    }
+    async function setupGooglePay() {
+      if (!sq || !quote || gpayAmount === quote.total_cents) return;
+      gpayAmount = quote.total_cents;
+      try {
+        if (gpay) { await gpay.destroy(); gpay = null; }
+        const req = sq.payments.paymentRequest({ countryCode: 'US', currencyCode: 'USD', total: { amount: (quote.total_cents / 100).toFixed(2), label: 'Total' } });
+        gpay = await sq.payments.googlePay(req);
+        await gpay.attach('#gpay-button', { buttonColor: 'black', buttonSizeMode: 'fill', buttonType: 'pay' });
+        $('gpay-wrap').hidden = false;
+      } catch { gpay = null; $('gpay-wrap').hidden = true; } // Google Pay not available here: the card form still works
+    }
+    async function setupCard() {
+      if (sq) return;
+      await loadSquareSdk();
+      const payments = window.Square.payments(cfg.square.application_id, cfg.square.location_id);
+      const card = await payments.card();
+      await card.attach('#card-container');
+      sq = { payments, card };
+      setupGooglePay();
+    }
+    async function choosePay(m) {
+      payMethod = m;
+      document.querySelectorAll('.pay-opt').forEach((l) => l.classList.toggle('on', l.querySelector('input').value === m));
+      $('card-box').hidden = m !== 'card';
+      $('paymode').textContent = m === 'card' ? 'Your card is charged now, including the delivery fee and tip' : 'Pay your driver on delivery';
+      $('place').textContent = placeLabel();
+      $('place-err').textContent = '';
+      if (m === 'card') {
+        try { await setupCard(); } catch (e) {
+          $('place-err').textContent = (e && e.message ? e.message : 'The card form could not load.') + ' You can still pay cash on delivery.';
+          document.querySelector('input[name=paymethod][value=cash]').checked = true;
+          choosePay('cash');
+        }
+      }
+    }
+    $('pay-opts').onchange = (e) => { if (e.target.name === 'paymethod') choosePay(e.target.value); };
+
+    async function submitOrder(via) {
       const btn = $('place');
       const digits = $('phone').value.replace(/\D/g, '');
       if ($('name').value.trim().length < 2) { $('place-err').textContent = 'Please enter your name.'; return; }
       if (!(digits.length === 10 || (digits.length === 11 && digits[0] === '1'))) { $('place-err').textContent = 'Please enter a 10-digit phone number.'; return; }
       if (!loc) { $('loc-err').textContent = 'Please share your location or drop a pin first.'; $('gps').scrollIntoView({ block: 'center' }); return; }
       $('place-err').textContent = '';
-      try { restaurant = await api(`/api/restaurants/${encodeURIComponent(rid)}`); } catch {}
-      btn.disabled = true; btn.textContent = 'Placing...';
+      btn.disabled = true; btn.textContent = payMethod === 'card' ? 'Charging...' : 'Placing...';
       try {
+        let payment = { method: 'cash' };
+        if (payMethod === 'card') {
+          // Square turns the card (or Google Pay) into a one-time token in the browser; only the token reaches our server.
+          const r = await (via === 'gpay' && gpay ? gpay : sq.card).tokenize();
+          if (r.status !== 'OK') {
+            const msg = r.errors && r.errors[0] && r.errors[0].message;
+            throw new Error(r.status === 'Cancel' || r.status === 'CANCEL' ? 'Payment cancelled.' : msg || 'Check your card details and try again.');
+          }
+          payment = { method: 'card', source_id: r.token };
+        }
+        try { restaurant = await api(`/api/restaurants/${encodeURIComponent(rid)}`); } catch {}
         const res = await api('/api/orders', { method: 'POST', body: {
           restaurant_id: rid, items: Cart.lines(cart), tip_cents: tipCents, notes: $('notes').value,
           customer: { name: $('name').value, phone: $('phone').value },
           location: loc,
           delivery: { campsite: $('campsite').value, location_note: $('location_note').value, address_line1: $('address_line1').value, city: $('city').value, zip: $('zip').value },
           sms_opt_in: $('sms').checked,
+          payment,
         } });
         Cart.clear(rid);
         localStorage.setItem('lastOrder', res.status_url);
         location.href = res.checkout_url || res.status_url; // -> Track your order
       } catch (e) {
         $('place-err').textContent = e.message;
-        btn.disabled = false; btn.textContent = 'Place order';
+        btn.disabled = false; btn.textContent = placeLabel();
       }
-    };
+    }
+    $('place').onclick = () => submitOrder();
+    $('gpay-button').onclick = (e) => { e.preventDefault(); submitOrder('gpay'); };
 
     (async () => {
       try {
@@ -246,6 +324,7 @@
         $('rname').textContent = restaurant.name;
         $('window-note').innerHTML = restaurant.open ? esc(windowShort(restaurant.window)) : '<span class="error">Not taking orders right now.</span>';
         $('paymode').textContent = cfg.payment_mode === 'stripe' ? 'Pay by card on the next screen' : 'Pay your driver on delivery';
+        $('pay-sec').hidden = !(cfg.cardEnabled && cfg.square && cfg.square.enabled); // keys missing = cash only, no card UI
         renderTips();
         await requote();
         initMap();

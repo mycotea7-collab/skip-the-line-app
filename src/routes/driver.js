@@ -51,7 +51,7 @@ router.param('id', (req, res, next, id) => {
 });
 
 function publicDelivery(o) {
-  const { delivery_code, public_token, ...safe } = orders.hydrate(o); // never show the driver the code
+  const { delivery_code, public_token, square_fee_cents, square_refund_id, refunded_cents, ...safe } = orders.hydrate(o); // never show the driver the code or Michael's processing fees
   return {
     ...safe, eta: computeEta(o), stage: orders.stage(o), payout_cents: orders.driverPayoutCents(o),
     nav_url: `https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}&travelmode=driving`,
@@ -377,6 +377,20 @@ router.post('/:id/orders/:orderId/status', async (req, res) => {
   const summary = await alerts.onDelivered(driverId, order); // re-ETA the remaining stops, text changes
   await dispatch.dispatchPending(); // driver has capacity again
   res.json({ ...updated, alerts: summary });
+});
+
+/**
+ * "Paid by card (Square Tap to Pay)": the customer tapped a card on Michael's phone in the Square POS app.
+ * Marks the order paid so the driver does not collect cash. No Square API call. Optional receipt/reference.
+ */
+router.post('/:id/orders/:orderId/paid-by-card', (req, res, next) => {
+  try {
+    const driverId = Number(req.params.id);
+    const order = orders.getOrder(Number(req.params.orderId));
+    if (!order || order.driver_id !== driverId) return res.status(404).json({ error: 'Delivery not assigned to this driver.' });
+    const updated = require('../cardPayments').markBoothCard(order.id, { reference: req.body && req.body.reference, by: `driver #${driverId}` });
+    res.json(publicDelivery(updated));
+  } catch (e) { next(e); }
 });
 
 module.exports = router;

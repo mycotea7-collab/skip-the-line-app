@@ -125,7 +125,8 @@ setInterval(() => {
 
 app.listen(config.port, () => {
   console.log(`SKIP THE LINE. running at ${config.baseUrl}`);
-  console.log(`Payments: ${payments.enabled ? 'Stripe Checkout' : 'pay on delivery (no STRIPE_SECRET_KEY set)'}`);
+  const sq = require('./src/square');
+  console.log(`Payments: ${sq.configured() ? `Square card payments (${sq.envName()}) + cash on delivery` : payments.enabled ? 'Stripe Checkout' : 'cash on delivery (no Square keys set)'}`);
   const live = require('./src/settings').live();
   console.log(`Delivery fee: $${(live.delivery_fee_cents / 100).toFixed(2)} (platform $${(live.platform_delivery_cut_cents / 100).toFixed(2)}, driver $${(live.driver_delivery_share_cents / 100).toFixed(2)}) | Tax: ${live.tax_rate_percent}% (${live.tax_on}) | Tips: partner ${live.tip_driver_percent}/${live.tip_restaurant_percent}, in-person ${live.tip_in_person_driver_percent}/${live.tip_in_person_business_percent}`);
   console.log(`Order window: ${config.orderWindowMinutes} min, prep: ${config.prepMinutes} min | SMS: ${require('./src/notifications').isLive() ? 'Twilio' : 'dry-run (logged only)'}`);

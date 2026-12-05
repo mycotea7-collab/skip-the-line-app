@@ -26,7 +26,7 @@
   <title>Driver | Skip the Line</title>
   <meta name="description" content="Driver staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t162" />
+  <link rel="stylesheet" href="/css/style.css?v=t163" />
 </head>
 <body>
   <main>
@@ -62,7 +62,7 @@
     <a class="link" href="/">‹ Home</a>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t162"></script>
+  <script src="/js/common.js?v=t163"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token'); // the driver's own login (QR code or typed code)
@@ -157,6 +157,18 @@
         <p class="counter-pay">Pay ${money(pay)} at the counter</p>
       </div>`;
     }
+    // Cash / Card in app / Card at booth, with Paid or Collect.
+    function payPill(o) {
+      const card = o.payment_method !== 'pay_on_delivery';
+      const tail = o.payment_status === 'refunded' ? 'Refunded' : card ? 'Paid' : o.payment_status === 'collected_on_delivery' ? 'Cash collected' : 'Collect cash';
+      return `<span class="pay-pill ${card ? 'card' : 'cash'}">${esc(paymentLabel(o))} · ${esc(tail)}</span>`;
+    }
+    // Michael took a card in the Square POS app (Tap to Pay)? Mark it so the driver does not collect cash.
+    const boothCardBox = (o) => o.payment_status === 'due_on_delivery' && o.status !== 'cancelled' ? `<div class="booth-card">
+        <p class="muted">Customer paid by card in the Square app (Tap to Pay)?</p>
+        <input id="code-ref-${o.id}" maxlength="80" autocomplete="off" placeholder="Square receipt or reference (optional)" />
+        <button type="button" class="block secondary" data-boothpaid="${o.id}">Paid by card at booth (Square)</button>
+      </div>` : '';
     function actionFor(o) {
       const st = stateOf(o).key;
       if (st === 'way') return deliverBox(o);
@@ -207,8 +219,10 @@
           <div><span>Order</span><em>${items(o)}${o.notes ? `<br><span class="muted">${esc(o.notes)}</span>` : ''}</em></div>
           ${o.eta && o.eta.eta_at ? `<div><span>ETA</span><em>${clock(o.eta.eta_at)} (stop ${o.route_seq || '?'})</em></div>` : ''}
           ${o.payment_status === 'due_on_delivery' ? `<div><span>Collect</span><b class="error">${money(o.total_cents)}</b></div>` : ''}
+          <div><span>Payment</span><em>${payPill(o)}${receiptPaymentRef(o) ? `<br><span class="muted">${esc(receiptPaymentRef(o))}</span>` : ''}${o.payment_status === 'paid' ? '<br><span class="muted">Already paid. Do not collect cash.</span>' : ''}</em></div>
           <div><span>Your payout</span><b>${money(o.payout_cents)}</b></div>
         </div>
+        ${boothCardBox(o)}
         <a class="btn secondary block" target="_blank" rel="noopener" href="${esc(o.nav_url)}">🗺️ Get directions</a>
         <div style="margin-top:12px">${actionFor(o)}</div>`;
     }
@@ -262,7 +276,7 @@
               <a class="stoplink" href="#o=${o.id}">
                 <div class="top"><span class="rn">#${o.route_seq || '?'} ${esc(o.campsite || 'Pin')} · ${esc(o.customer_name)}</span><span class="pay">${money(o.payout_cents)}</span></div>
                 <div class="items-line">${items(o)}</div>
-                <div class="muted">${esc(o.restaurant_name)} · <span class="${isReady(o) && o.status !== 'out_for_delivery' ? 'ready-tag' : ''}">${esc(stateOf(o).word)}</span>${o.eta && o.eta.eta_at ? ` · ETA ${clock(o.eta.eta_at)}` : ` · pickup ${clock(o.pickup_at)}`}</div>
+                <div class="muted">${payPill(o)} ${esc(o.restaurant_name)} · <span class="${isReady(o) && o.status !== 'out_for_delivery' ? 'ready-tag' : ''}">${esc(stateOf(o).word)}</span>${o.eta && o.eta.eta_at ? ` · ETA ${clock(o.eta.eta_at)}` : ` · pickup ${clock(o.pickup_at)}`}</div>
               </a>
               ${o.status === 'out_for_delivery' ? deliverBox(o) : ''}
               <button type="button" class="small secondary print-rcpt" data-print-order="${o.id}">Print receipt</button>
@@ -343,6 +357,11 @@
         if (o) printReceipts([o]);
       }
       if (b.dataset.way) act(() => dapi(`/api/drivers/${driverId}/orders/${b.dataset.way}/on-the-way`, { method: 'POST' }));
+      if (b.dataset.boothpaid) {
+        const ref = ($(`code-ref-${b.dataset.boothpaid}`) || {}).value || '';
+        act(async () => { await dapi(`/api/drivers/${driverId}/orders/${b.dataset.boothpaid}/paid-by-card`, { method: 'POST', body: { reference: ref } }); });
+        return;
+      }
       if (b.dataset.done) {
         const code = $(`code-${b.dataset.done}`).value;
         act(async () => { await dapi(`/api/drivers/${driverId}/orders/${b.dataset.done}/status`, { method: 'POST', body: { status: 'delivered', code } }); location.hash = ''; });

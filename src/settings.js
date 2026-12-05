@@ -39,6 +39,7 @@ function defaultsFromEnv() {
     close_alert_meters: config.closeAlertMeters,
     close_alert_minutes: config.closeAlertMinutes,
     zone_check: Boolean(config.zoneCheck),
+    card_enabled: true, // Square card payments: on whenever the Square env vars are set; admin can switch off
     delivery_zips: Array.isArray(config.deliveryZips) ? config.deliveryZips.slice() : [],
     tz: config.tz || 'America/New_York',
   };
@@ -133,6 +134,7 @@ function live() {
     close_alert_meters: readInt('close_alert_meters', d.close_alert_meters, 50, 5000),
     close_alert_minutes: readInt('close_alert_minutes', d.close_alert_minutes, 1, 30),
     zone_check: readBool('zone_check', d.zone_check),
+    card_enabled: readBool('card_enabled', d.card_enabled),
     delivery_zips: readZips('delivery_zips', d.delivery_zips),
     tz: (() => {
       const raw = String(readRaw('tz', d.tz) || d.tz || 'America/New_York').trim();
@@ -389,6 +391,11 @@ function normalize(body) {
     const v = b.zone_check;
     zoneCheck = v === true || v === 1 || /^(1|true|on|yes)$/i.test(String(v));
   }
+  let cardEnabled = cur.card_enabled;
+  if (b.card_enabled != null) {
+    const v = b.card_enabled;
+    cardEnabled = v === true || v === 1 || /^(1|true|on|yes)$/i.test(String(v));
+  }
   let zips = cur.delivery_zips;
   if (b.delivery_zips != null) {
     const raw = Array.isArray(b.delivery_zips) ? b.delivery_zips : String(b.delivery_zips).split(',');
@@ -429,6 +436,7 @@ function normalize(body) {
     close_alert_meters: closeMeters,
     close_alert_minutes: closeMins,
     zone_check: zoneCheck,
+    card_enabled: cardEnabled,
     delivery_zips: zips,
     tz,
   };
@@ -456,6 +464,7 @@ function save(body) {
     setSetting(PREFIX + 'close_alert_meters', String(next.close_alert_meters));
     setSetting(PREFIX + 'close_alert_minutes', String(next.close_alert_minutes));
     setSetting(PREFIX + 'zone_check', encode(next.zone_check));
+    setSetting(PREFIX + 'card_enabled', encode(next.card_enabled));
     setSetting(PREFIX + 'delivery_zips', JSON.stringify(next.delivery_zips));
     setSetting(PREFIX + 'tz', next.tz);
   });

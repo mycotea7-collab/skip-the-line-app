@@ -185,6 +185,15 @@ details[open] summary::before { content: '−'; }
 .totals td { padding: 4px 0; }
 .totals td:last-child { text-align: right; }
 .totals .grand td { font-weight: 800; font-size: 1.15rem; border-top: 1px solid var(--line); padding-top: 10px; }
+.pay-opts { display: grid; gap: 8px; margin-bottom: 10px; }
+.pay-opt { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 14px; border: 1px solid #d5d5d5; border-radius: 12px; background: #fff; cursor: pointer; }
+.blk .pay-opt input, .blk .pay-opt input:focus { outline: 0; box-shadow: none; border: 0; background: transparent; width: 20px; height: 20px; min-height: 0; flex: 0 0 20px; padding: 0; margin: 0; accent-color: #111; }
+.pay-opt span { display: flex; flex-direction: column; text-align: left; flex: 1; }
+.pay-opt small { color: var(--muted); font-size: .82rem; }
+.pay-opt:focus-within { box-shadow: 0 0 0 2px var(--accent); }
+.pay-opt.on { border-color: #111; box-shadow: inset 0 0 0 1px #111; }
+#card-container { min-height: 90px; margin-top: 8px; }
+#gpay-button { min-height: 48px; }
 .pay-note { margin: 8px 0 0; color: var(--muted); font-size: .88rem; }
 .sticky-action { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; align-items: center; gap: 14px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--line); max-width: 560px; margin: 0 auto; }
 .sticky-sum span { display: block; font-size: .75rem; color: var(--muted); line-height: 1; }

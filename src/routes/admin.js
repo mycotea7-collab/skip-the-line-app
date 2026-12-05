@@ -28,6 +28,8 @@ const path = require('path');
 const express = require('express');
 const QRCode = require('qrcode');
 const config = require('../config');
+const square = require('../square');
+const cardPayments = require('../cardPayments');
 const settings = require('../settings');
 const { db } = require('../db');
 const events = require('../events');
@@ -485,9 +487,18 @@ router.get('/orders', (req, res) => {
        FROM orders o LEFT JOIN drivers d ON d.id = o.driver_id ORDER BY o.id DESC LIMIT 300`
     )
     .all()
-    .map(orders.hydrate);
+    .map(orders.hydrate)
+    .map(withMoney);
   res.json(rows);
 });
+
+/** Admin-only money fields: Square fee is an ESTIMATE (2.9%+30c in app, 2.6%+15c booth tap). Never sent to restaurants or drivers. */
+function withMoney(o) {
+  const card = ['square_card', 'stripe', 'card_booth'].includes(o.payment_method);
+  const paid = o.payment_status === 'paid';
+  const fee = card && (paid || o.payment_status === 'refunded') ? (o.square_fee_cents != null ? o.square_fee_cents : square.estimateFeeCents(o.total_cents, o.payment_method === 'card_booth' ? 'booth' : 'in_app')) : 0;
+  return { ...o, square_fee_cents: card ? fee : 0, net_cents: card ? (paid ? o.total_cents - fee : o.payment_status === 'refunded' ? -fee : null) : o.total_cents };
+}
 
 router.get('/orders/:id/notifications', (req, res) => res.json(notifications.historyFor(Number(req.params.id))));
 
@@ -500,6 +511,22 @@ router.post('/orders/:id/status', wrap(async (req, res) => {
   if (order.batch_id) batches.refreshStatus(order.batch_id);
   await dispatch.dispatchPending();
   res.json(orders.getOrder(order.id));
+}));
+
+// ---- Square card payments ----
+// Paid by card at the booth (Square POS / Tap to Pay on Michael's phone). No Square API call; optional receipt/reference.
+router.post('/orders/:id/booth-card', wrap(async (req, res) => {
+  const o = cardPayments.markBoothCard(Number(req.params.id), { reference: req.body && req.body.reference, by: 'admin' });
+  res.json(withMoney(orders.hydrate(o)));
+}));
+router.post('/orders/:id/booth-card/undo', wrap(async (req, res) => {
+  res.json(withMoney(orders.hydrate(cardPayments.undoBoothCard(Number(req.params.id), { by: 'admin' }))));
+}));
+// Full refund of an in-app card order through Square's Refunds API.
+router.post('/orders/:id/refund', wrap(async (req, res) => {
+  const o = await cardPayments.refundOrder(Number(req.params.id), { by: 'admin' });
+  if (o.batch_id) { try { batches.refreshStatus(o.batch_id); } catch { /* ignore */ } }
+  res.json(withMoney(orders.hydrate(o)));
 }));
 
 router.post('/dispatch', wrap(async (req, res) => res.json({ assigned: await dispatch.dispatchPending() })));
@@ -590,8 +617,29 @@ router.get('/owed', (req, res) => {
   const driver_tip_cents = delivered.reduce((n, o) => n + (o.tip_driver_cents || 0), 0);
   const business_tip_cents = list.reduce((n, r) => n + (r.business_tip_cents || 0), 0);
   const total_paid_at_counter_cents = list.reduce((n, r) => n + (r.paid_at_counter_cents || 0), 0);
+  // Payments by method (Cash / Card in app / Card at booth) with Square's estimated fee and the net.
+  const payRows = db.prepare("SELECT id, customer_name, total_cents, payment_method, payment_status, status, square_payment_id, square_reference, square_card, square_fee_cents, refunded_cents, paid_at, created_at FROM orders WHERE event_id = ? AND IFNULL(payment_status,'') != 'awaiting_payment' ORDER BY id DESC").all(ev.id)
+    .filter((o) => onDate(o.created_at));
+  const grp = () => ({ orders: 0, gross_cents: 0, fee_cents: 0, net_cents: 0 });
+  const payments = { cash: grp(), card_app: grp(), card_booth: grp(), refunded_cents: 0, refunded_orders: 0 };
+  const cardOrders = [];
+  payRows.forEach((o) => {
+    if (o.payment_status === 'refunded') { payments.refunded_cents += o.refunded_cents || o.total_cents || 0; payments.refunded_orders += 1; }
+    if (o.status === 'cancelled' && o.payment_status !== 'refunded') return;
+    const g = o.payment_method === 'card_booth' ? payments.card_booth : ['square_card', 'stripe'].includes(o.payment_method) ? payments.card_app : payments.cash;
+    if (g === payments.cash) { if (o.status === 'cancelled') return; g.orders += 1; g.gross_cents += o.total_cents; g.net_cents += o.total_cents; return; }
+    if (o.payment_status === 'refunded') { cardOrders.push({ ...o, fee_cents: o.square_fee_cents || 0, net_cents: -(o.square_fee_cents || 0) }); return; }
+    if (o.payment_status !== 'paid') return;
+    const fee = o.square_fee_cents != null ? o.square_fee_cents : square.estimateFeeCents(o.total_cents, g === payments.card_booth ? 'booth' : 'in_app');
+    g.orders += 1; g.gross_cents += o.total_cents; g.fee_cents += fee; g.net_cents += o.total_cents - fee;
+    cardOrders.push({ ...o, fee_cents: fee, net_cents: o.total_cents - fee });
+  });
+  payments.total_fee_cents = payments.card_app.fee_cents + payments.card_booth.fee_cents;
+  payments.card_gross_cents = payments.card_app.gross_cents + payments.card_booth.gross_cents;
+  payments.card_net_cents = payments.card_app.net_cents + payments.card_booth.net_cents;
+  payments.fee_note = 'Estimates: 2.9% + 30c for in-app cards, 2.6% + 15c for Tap to Pay at the booth. Your Square dashboard has the real fees.';
   res.json({
-    event_id: ev.id, date, today, all_days: [...new Set(ev.restaurants.filter((r) => r.name).flatMap((r) => salesByDay(ev.id, r.id).days.map((d) => d.date)))].sort().reverse(), owner_cut_percent: cut, restaurants: list,
+    event_id: ev.id, date, today, payments, card_orders: cardOrders.slice(0, 60), all_days: [...new Set(ev.restaurants.filter((r) => r.name).flatMap((r) => salesByDay(ev.id, r.id).days.map((d) => d.date)))].sort().reverse(), owner_cut_percent: cut, restaurants: list,
     total_owed_cents: list.reduce((n, r) => n + r.owed_cents, 0),
     total_paid_at_counter_cents,
     business_tip_cents,
@@ -681,12 +729,24 @@ function settingsPayload(live) {
     close_alert_meters: live.close_alert_meters,
     close_alert_minutes: live.close_alert_minutes,
     zone_check: live.zone_check,
+    card_enabled: live.card_enabled,
     delivery_zips: live.delivery_zips,
     owner_cut_percent: live.owner_cut_percent,
     base_url: config.baseUrl,
     base_url_source: config.baseUrlSource(),
     keys: {
       stripe: { set: set(config.stripeSecretKey), webhook_set: set(config.stripeWebhookSecret), effect: config.stripeEnabled ? 'Card payments via Stripe Checkout' : 'Pay on delivery (no STRIPE_SECRET_KEY)' },
+      // Square: only "set" flags and the environment name, never the values.
+      square: {
+        set: square.configured(),
+        application_id_set: set(process.env.SQUARE_APPLICATION_ID),
+        access_token_set: set(process.env.SQUARE_ACCESS_TOKEN),
+        location_id_set: set(process.env.SQUARE_LOCATION_ID),
+        env: square.envName(),
+        enabled: square.enabled(),
+        effect: !square.configured() ? 'Card option hidden: cash on delivery only (Square env vars not set)'
+          : square.enabled() ? `Card payments on (Square ${square.envName()})` : `Square ${square.envName()} is set up, card payments switched off below`,
+      },
       twilio: { set: set(config.twilioSid) && set(config.twilioToken) && set(config.twilioFrom), dry_run: !notifications.isLive(), effect: notifications.isLive() ? 'Real texts via Twilio' : 'Dry-run: texts are logged, not sent' },
       openai: { set: set(config.openaiApiKey), model: config.openaiModel, effect: set(config.openaiApiKey) ? 'AI menu assistant + AI route review on' : 'Built-in menu parser + route planner (no AI key)' },
       admin_password_default: config.adminPassword === 'change-me',

@@ -963,6 +963,11 @@ body.wide .card { padding: 8px 10px; }
 .pickup-banner.is-ready .pickup-line, .pickup-banner.is-ready .countdown { color: #8fe08f; }
 #dispatch-alert { text-align: left; font-weight: 700; margin: 8px 0; padding: 10px 12px; }
 .owed-split { margin-top: 4px; }
+.pay-split { margin-top: 4px; width: 100%; font-size: .85rem; }
+.pay-split th { font-size: .7rem; }
+.pay-split td.r { white-space: nowrap; }
+.pay-split .muted { font-size: .72rem; font-weight: 400; line-height: 1.25; }
+.pay-split td, .pay-split th { padding: 5px 3px; }
 .owed-split th { font-size: .75rem; }
 .stopcard .rn .ready-tag, .ready-tag { color: var(--ok); font-weight: 800; }
 
@@ -1043,6 +1048,13 @@ body.kds #top { background: #111; }
   border-radius: 6px; padding: 6px 8px;
 }
 .kds-mod.urgent { background: #e0242e; color: #fff; }
+.kds-pay { margin-top: 2px; }
+/* Payment method chip (Cash / Card in app / Card at booth) used on tickets, driver stops and admin lists */
+.pay-pill { display: inline-block; font-size: .78rem; font-weight: 800; line-height: 1.2; padding: 3px 9px; border-radius: 999px; background: #fff4d6; color: #6b4d00; border: 1px solid #ecd98f; white-space: nowrap; }
+.pay-pill.card { background: #e6f4ea; color: #14532d; border-color: #b7dfc2; }
+.booth-card { margin: 12px 0; padding: 12px; border: 1px dashed #bbb; border-radius: 12px; }
+.booth-card p { margin: 0 0 8px; }
+.booth-card input { width: 100%; margin-bottom: 8px; }
 .kds-actions { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
 .kds-actions .kds-bump, .kds-actions .kds-done { margin-top: 0; }
 .kds-actions .print-rcpt { min-height: 44px; font-weight: 800; }
@@ -1770,6 +1782,7 @@ button.print-rcpt, .print-rcpt { font-weight: 800; }
   .stl-r-totals { margin-top: 8px; border-top: 2px solid #000; }
   .stl-r-grand td { font-size: 18px; font-weight: 800; border-top: 2px solid #000; padding-top: 6px; }
   .stl-r-pay { margin-top: 8px; font-size: 16px; font-weight: 800; }
+  .stl-r-ref { margin-top: 2px; font-size: 11px; word-break: break-all; }
   img, video, canvas, svg, .app-build, .tabbar, .admin-tabbar { display: none !important; }
 }
 @media print and (max-width: 60mm) {

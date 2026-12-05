@@ -89,10 +89,19 @@ function getOrder(id) {
   return row ? hydrate(row) : null;
 }
 
+/** Cash / Card in app / Card at booth (what staff and receipts show). */
+function paymentLabel(o) {
+  if (o.payment_method === 'square_card' || o.payment_method === 'stripe') return 'Card in app';
+  if (o.payment_method === 'card_booth') return 'Card at booth';
+  return 'Cash';
+}
+
 function hydrate(row) {
   const mode = fulfillment.fulfillmentOf(row);
+  const { square_idempotency_key: _k, ...rest } = row; // internal, never leaves the server
   return {
-    ...row,
+    ...rest,
+    payment_label: paymentLabel(row),
     items: JSON.parse(row.items_json),
     ready_for_pickup: Boolean(row.ready_for_pickup),
     fulfillment: mode,
@@ -182,6 +191,7 @@ function publicView(order) {
     total_cents: order.total_cents,
     payment_method: order.payment_method,
     payment_status: order.payment_status,
+    payment_label: order.payment_label,
     campsite: order.campsite,
     location_note: order.location_note,
     lat: order.lat,
@@ -213,6 +223,7 @@ module.exports = {
   createOrder,
   getOrder,
   hydrate,
+  paymentLabel,
   getHistory,
   setStatus,
   publicView,

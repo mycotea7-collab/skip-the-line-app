@@ -27,7 +27,7 @@
   <title>Admin hub | Skip the Line</title>
   <meta name="description" content="Organizer staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t162" />
+  <link rel="stylesheet" href="/css/style.css?v=t163" />
   <style>
     .pills .s { display: none; }
     .hub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 20px; }
@@ -293,6 +293,14 @@
           <p class="muted">Leave commission at 0 so restaurants keep 100% of food sales.</p>
         </fieldset>
         <fieldset>
+          <legend>Card payments (Square)</legend>
+          <div class="set-presets" id="set-card">
+            <button type="button" data-card="on">Card and cash</button>
+            <button type="button" data-card="off">Cash on delivery only</button>
+          </div>
+          <p class="muted" id="set-card-note">Card payments need the Square keys on the host. Cash on delivery always stays.</p>
+        </fieldset>
+        <fieldset>
           <legend>Delivery zone</legend>
           <div class="set-presets" id="set-zone">
             <button type="button" data-zone="off">Deliver anywhere (no ZIP check)</button>
@@ -329,7 +337,7 @@
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <div id="print-area" hidden></div>
 
-  <script src="/js/common.js?v=t162"></script>
+  <script src="/js/common.js?v=t163"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     let state = { events: null, slots: [], map: null };
@@ -1001,6 +1009,19 @@
         restaurant_name: o.restaurant_name || batch.restaurant_name,
       };
     }
+    // Payment method chip, Square id, estimated fee/net, and the card actions for one order.
+    function adminPayCell(o) {
+      const card = o.payment_method !== 'pay_on_delivery';
+      const tail = o.payment_status === 'refunded' ? 'Refunded' : card ? (o.payment_status === 'paid' ? 'Paid' : 'Not paid') : o.payment_status === 'collected_on_delivery' ? 'Cash collected' : 'Cash due';
+      const pill = `<span class="pay-pill ${card ? 'card' : 'cash'}">${esc(paymentLabel(o))} · ${esc(tail)}</span>`;
+      const ref = receiptPaymentRef(o);
+      const fee = card && o.net_cents != null && o.payment_status === 'paid' ? `<div class="muted">fee ~${money(o.square_fee_cents)} · net ${money(o.net_cents)}</div>` : '';
+      let act = '';
+      if (o.payment_method === 'pay_on_delivery' && ['due_on_delivery', 'collected_on_delivery'].includes(o.payment_status) && o.status !== 'cancelled') act = `<button type="button" class="small secondary" data-booth="${o.id}">Paid by card at booth</button>`;
+      else if (o.payment_method === 'card_booth') act = `<button type="button" class="small secondary" data-boothundo="${o.id}">Undo (back to cash)</button>`;
+      else if (o.payment_method === 'square_card' && o.payment_status === 'paid') act = `<button type="button" class="small secondary" data-refund="${o.id}">Refund card</button>`;
+      return `${pill}${ref ? `<div class="muted" style="word-break:break-all">${esc(ref)}</div>` : ''}${fee}${act ? `<div>${act}</div>` : ''}`;
+    }
     async function loadBatches() {
       const [list, ords] = await Promise.all([api('/api/admin/batches'), api('/api/admin/orders')]);
       lastBatchList = list;
@@ -1018,7 +1039,7 @@
             ${mine.filter((o) => o.status !== 'cancelled').length ? `<button type="button" class="small secondary print-rcpt" data-print-slot="${b.id}">Print receipts</button>` : ''}</div>
           ${mine.length ? `<table class="list"><tr><th>#</th><th>Customer</th><th>Site</th><th>Status</th><th>Driver / stop</th><th>Total</th><th>Tip</th><th>Texts</th><th></th></tr>${mine.map((o) => `
             <tr><td>${o.id}<div class="muted">code ${esc(o.delivery_code || '-')}</div></td><td>${esc(o.customer_name)}${(o.items || []).filter((i) => i.note).map((i) => `<div class="req">${esc(i.qty + '× ' + i.name + ': ' + i.note)}</div>`).join('')}${o.notes ? `<div class="req">${esc(o.notes)}</div>` : ''}</td><td>${esc(o.campsite || '')}</td><td><span class="badge ${esc(o.status)}">${esc(STATUS_LABELS[o.status] || o.status)}</span></td>
-              <td>${esc(o.driver_name || '-')}${o.route_seq ? ' · #' + o.route_seq : ''}</td><td>${money(o.total_cents)}</td><td>${o.tip_cents ? money(o.tip_cents) : '-'}</td>
+              <td>${esc(o.driver_name || '-')}${o.route_seq ? ' · #' + o.route_seq : ''}</td><td>${money(o.total_cents)}<div>${adminPayCell(o)}</div></td><td>${o.tip_cents ? money(o.tip_cents) : '-'}</td>
               <td>${o.text_count ? `<a href="#texts" data-texts="${o.id}">${o.text_count}</a>` : '0'}</td>
               <td>${o.status !== 'cancelled' ? `<button type="button" class="small secondary print-rcpt" data-print-order="${o.id}">Print</button>` : ''}</td></tr>`).join('')}</table>` : ''}
         </div>`;
@@ -1040,6 +1061,18 @@
       if (b && b.dataset.printOrder) {
         const o = lastOrderList.find((x) => String(x.id) === String(b.dataset.printOrder));
         if (o) printReceipts([adminPrintable(o)]);
+      }
+      if (b && b.dataset.booth) {
+        const ref = prompt('Paid by card at the booth with Square Tap to Pay.\nOptional: Square receipt number or reference (leave blank to skip)', '');
+        if (ref === null) return;
+        act(() => api(`/api/admin/orders/${b.dataset.booth}/booth-card`, { method: 'POST', body: { reference: ref } }));
+      }
+      if (b && b.dataset.boothundo && confirm('Put this order back to cash on delivery?')) act(() => api(`/api/admin/orders/${b.dataset.boothundo}/booth-card/undo`, { method: 'POST' }));
+      if (b && b.dataset.refund) {
+        const o = lastOrderList.find((x) => String(x.id) === String(b.dataset.refund));
+        if (o && confirm(`Refund ${money(o.total_cents)} to the customer's card for order #${o.id}?${['delivered', 'cancelled'].includes(o.status) ? '' : ' The order will be cancelled.'} This cannot be undone.`)) {
+          act(() => api(`/api/admin/orders/${o.id}/refund`, { method: 'POST' }));
+        }
       }
       const t = e.target.closest('[data-texts]');
       if (t) { textFilter = Number(t.dataset.texts); loadTexts(); }
@@ -1174,6 +1207,20 @@
     // OWNER screen: one white card per restaurant (items sold, Owed to vendor), then the total.
     let owedDay = 'today';
     const dayName = (d) => new Date(d + 'T12:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+    // How customers paid: Cash / Card in app / Card at booth, with Square's ESTIMATED fee and the net.
+    function paymentsPaper(o) {
+      const p = o.payments;
+      if (!p) return '';
+      const row = (name, g) => `<tr><td data-label="Paid by">${name}</td><td class="c n" data-label="Orders">${g.orders}</td><td class="r" data-label="Total">${money(g.gross_cents)}</td><td class="r" data-label="Fee">${g.fee_cents ? '−' + money(g.fee_cents) : '-'}</td><td class="r" data-label="Net">${money(g.net_cents)}</td></tr>`;
+      const cardRows = (o.card_orders || []).map((c) => `<tr><td data-label="Order">#${c.id} · ${esc(c.customer_name || '')}<div class="muted">${esc(paymentLabel(c))}${c.payment_status === 'refunded' ? ' · Refunded' : ''}${c.square_card ? ' · ' + esc(c.square_card) : ''}</div><div class="muted" style="word-break:break-all">${esc(receiptPaymentRef(c))}</div></td><td class="r" data-label="Total">${money(c.total_cents)}</td><td class="r" data-label="Fee (est.)">${c.fee_cents ? '−' + money(c.fee_cents) : '-'}</td><td class="r" data-label="Net">${money(c.net_cents)}</td></tr>`).join('');
+      return `<div class="paper"><div class="ptitle">How customers paid</div>
+          <table class="plain pay-split"><tr><th>Paid by</th><th class="c">Orders</th><th class="r">Total</th><th class="r">Fee (est.)</th><th class="r">Net</th></tr>
+          ${row('Cash', p.cash)}${row('Card in app', p.card_app)}${row('Card at booth', p.card_booth)}
+          <tr class="total"><td data-label="Paid by">Cards total</td><td class="c n" data-label="Orders">${p.card_app.orders + p.card_booth.orders}</td><td class="r" data-label="Total">${money(p.card_gross_cents)}</td><td class="r" data-label="Fee">${p.total_fee_cents ? '−' + money(p.total_fee_cents) : '-'}</td><td class="r" data-label="Net">${money(p.card_net_cents)}</td></tr></table>
+          ${p.refunded_cents ? `<p class="foot">Refunded to cards: ${money(p.refunded_cents)} on ${p.refunded_orders} order${p.refunded_orders === 1 ? '' : 's'}.</p>` : ''}
+          ${cardRows ? `<table class="plain pay-split" style="margin-top:8px"><tr><th>Card orders</th><th class="r">Total</th><th class="r">Fee</th><th class="r">Net</th></tr>${cardRows}</table>` : ''}
+          <p class="foot">${esc(p.fee_note)} Cash is handed to the driver and is not run through Square.</p></div>`;
+    }
     async function loadOwed() {
       const o = await api(`/api/admin/owed${owedDay ? '?date=' + owedDay : ''}`);
       const days = o.all_days.filter((d) => d !== o.today);
@@ -1207,6 +1254,7 @@
           <p class="foot">${r.business_tip_cents ? `Tip share to the business: ${money(r.business_tip_cents)}. ` : ''}Their tip share (paid separately): ${money(r.tip_share_cents)}</p></div>`).join('')
         + `<div class="paper"><div class="ptitle" style="margin:0">Total owed to vendors: ${money(o.total_owed_cents)}</div>
           <p class="foot">Food sales only. Delivery fees and tips are not included.${o.total_paid_at_counter_cents ? ` Paid at counter: ${money(o.total_paid_at_counter_cents)}.` : ''}${o.business_tip_cents ? ` In-person tip share to the business: ${money(o.business_tip_cents)}.` : ''}</p></div>
+        ${paymentsPaper(o)}
         <div class="paper"><div class="ptitle" style="margin:0">Tax collected: ${money(o.tax_collected_cents || 0)}</div>
           <p class="foot">Sales tax on orders that were not cancelled, listed per vendor above.</p></div>
         <div class="paper"><div class="ptitle" style="margin:0">Platform revenue: ${money(o.platform_revenue_cents)}</div>
@@ -1285,6 +1333,8 @@
       $('set-owner-cut').value = s.owner_cut_percent;
       $('set-zips').value = (s.delivery_zips || []).join(', ');
       document.querySelectorAll('#set-zone button').forEach((b) => b.classList.toggle('on', (b.dataset.zone === 'on') === Boolean(s.zone_check)));
+      document.querySelectorAll('#set-card button').forEach((b) => b.classList.toggle('on', (b.dataset.card === 'on') === (s.card_enabled !== false)));
+      if (s.keys && s.keys.square) $('set-card-note').textContent = s.keys.square.effect + '. Cash on delivery always stays.';
       $('set-speed').value = s.driver_speed_kmh;
       $('set-stop-mins').value = s.stop_minutes;
       $('set-close-m').value = s.close_alert_meters;
@@ -1310,6 +1360,7 @@
       $('settings-keys').innerHTML = `
         <dt>Site address</dt><dd>${esc(s.base_url)} (${esc(s.base_url_source)})</dd>
         <dt>Stripe</dt><dd>${yes(k.stripe.set)} · ${esc(k.stripe.effect)}</dd>
+        <dt>Square cards</dt><dd>${yes(k.square.set)} · ${esc(k.square.effect)}${k.square.set ? ` · app id ${yes(k.square.application_id_set)} token ${yes(k.square.access_token_set)} location ${yes(k.square.location_id_set)}` : ''}</dd>
         <dt>Twilio SMS</dt><dd>${yes(k.twilio.set)} · ${esc(k.twilio.effect)}</dd>
         <dt>OpenAI</dt><dd>${yes(k.openai.set)} · ${esc(k.openai.effect)}</dd>
         <dt>Admin password</dt><dd>${k.admin_password_default ? '<span class="no">Still the default — set ADMIN_PASSWORD in the host settings</span>' : '<span class="yes">Custom password set</span>'}</dd>`;
@@ -1391,6 +1442,12 @@
       markTaxOn(b.dataset.taxOn);
       settingsDirty = true;
     };
+    $('set-card').onclick = (e) => {
+      const b = e.target.closest('[data-card]');
+      if (!b) return;
+      document.querySelectorAll('#set-card button').forEach((x) => x.classList.toggle('on', x === b));
+      settingsDirty = true;
+    };
     $('set-zone').onclick = (e) => {
       const b = e.target.closest('[data-zone]');
       if (!b) return;
@@ -1429,6 +1486,7 @@
         max_tip: Number($('set-max-tip').value),
         owner_cut_percent: Math.round(Number($('set-owner-cut').value)),
         zone_check: Boolean(document.querySelector('#set-zone button.on[data-zone="on"]')),
+        card_enabled: !document.querySelector('#set-card button.on[data-card="off"]'),
         delivery_zips: $('set-zips').value,
         driver_speed_kmh: Number($('set-speed').value),
         stop_minutes: Number($('set-stop-mins').value),

@@ -160,6 +160,16 @@ addColumn('orders', 'tax_on', 'TEXT');
 // Snapshot of partner vs in-person, and who gets the non-driver tip share.
 addColumn('orders', 'fulfillment', 'TEXT');
 addColumn('orders', 'tip_share_to', 'TEXT');
+// Square card payments (in-app Payments API, or "paid by card at booth" via Tap to Pay).
+addColumn('orders', 'square_payment_id', 'TEXT');
+addColumn('orders', 'square_receipt_url', 'TEXT');
+addColumn('orders', 'square_reference', 'TEXT');       // booth: optional receipt / reference typed in
+addColumn('orders', 'square_idempotency_key', 'TEXT'); // internal, never sent to a client
+addColumn('orders', 'square_card', 'TEXT');            // "VISA ..1234" (brand + last 4 only)
+addColumn('orders', 'square_fee_cents', 'INTEGER');    // ESTIMATE, admin only
+addColumn('orders', 'paid_at', 'TEXT');
+addColumn('orders', 'refunded_cents', 'INTEGER DEFAULT 0');
+addColumn('orders', 'square_refund_id', 'TEXT');
 db.exec('CREATE INDEX IF NOT EXISTS idx_orders_code ON orders(delivery_code)');
 
 /** Read a setting (returns null if missing). */

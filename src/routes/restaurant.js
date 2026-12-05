@@ -83,6 +83,7 @@ router.get('/:rid/dashboard', (req, res) => {
         subtotal_cents: o.subtotal_cents, tax_cents: o.tax_cents, tax_rate_percent: o.tax_rate_percent,
         delivery_fee_cents: o.delivery_fee_cents, tip_cents: o.tip_cents, tip_restaurant_cents: o.tip_restaurant_cents,
         total_cents: o.total_cents, payment_method: o.payment_method, payment_status: o.payment_status,
+        payment_label: o.payment_label, square_payment_id: o.square_payment_id || null, square_reference: o.square_reference || null,
         driver_name: o.driver_name, route_seq: o.route_seq, created_at: o.created_at, stage: orders.stage(o),
         picked_up_at: o.picked_up_at || null, on_the_way_at: o.on_the_way_at || null,
         ready_for_pickup: Boolean(o.ready_for_pickup),

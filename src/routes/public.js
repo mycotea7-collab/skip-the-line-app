@@ -26,6 +26,8 @@ const { validateLocation } = require('../geo');
 const { computeEta } = require('../eta');
 const orders = require('../orders');
 const payments = require('../payments');
+const square = require('../square');
+const cardPayments = require('../cardPayments');
 
 const router = express.Router();
 
@@ -40,7 +42,13 @@ router.get('/config', (req, res) => {
     tax_rate: live.tax_rate_percent / 100,
     tax_rate_percent: live.tax_rate_percent,
     tax_on: live.tax_on,
-    payment_mode: payments.enabled ? 'stripe' : 'pay_on_delivery',
+    // Card payments: Square (in-app card form) when its env vars are set and the admin toggle is on.
+    // Missing keys = cash only, nothing breaks. (Legacy Stripe Checkout still works if only STRIPE_SECRET_KEY is set.)
+    payment_mode: payments.enabled && !square.configured() ? 'stripe' : 'pay_on_delivery',
+    cardEnabled: square.enabled(),
+    card_enabled: square.enabled(),
+    card_provider: square.enabled() ? 'square' : null,
+    square: square.publicInfo(),
     zone_check: live.zone_check,
     tip_presets_cents: config.tipPresetsCents,
     tip_percents: live.tip_percents,
@@ -176,6 +184,17 @@ router.post('/orders', async (req, res, next) => {
     if (!zone.ok) errors.push(zone.reason);
     if (errors.length) return res.status(400).json({ error: errors.join(' '), errors });
 
+    // How will they pay? Cash on delivery is always allowed. Card needs Square configured + switched on.
+    const pay = b.payment && typeof b.payment === 'object' ? b.payment : {};
+    const wantsCard = pay.method === 'card';
+    const stripeFlow = payments.enabled && !square.configured(); // legacy hosted Stripe Checkout
+    const squareFlow = wantsCard && square.enabled();
+    const sourceId = typeof pay.source_id === 'string' ? pay.source_id.trim().slice(0, 200) : '';
+    if (wantsCard && !squareFlow && !stripeFlow) {
+      return res.status(400).json({ error: 'Card payments are not available right now. Choose cash on delivery.', code: 'CARD_UNAVAILABLE' });
+    }
+    if (squareFlow && !sourceId) return res.status(400).json({ error: 'Enter your card details, or choose cash on delivery.', code: 'CARD_MISSING' });
+
     const priced = priceCart(restaurant, b.items, b.tip_cents); // throws 400 on bad cart / tip
     const batch = plan.id ? plan : batches.targetWindow(ev.id, restaurant.id, { create: true });
 
@@ -199,12 +218,51 @@ router.post('/orders', async (req, res, next) => {
       city: clean(d.city, 100) || null,
       zip: zone.zip,
       notes: clean(b.notes, 500) || null,
-      payment_method: payments.enabled ? 'stripe' : 'pay_on_delivery',
-      payment_status: payments.enabled ? 'awaiting_payment' : 'due_on_delivery',
+      payment_method: squareFlow ? 'square_card' : stripeFlow ? 'stripe' : 'pay_on_delivery',
+      payment_status: squareFlow || stripeFlow ? 'awaiting_payment' : 'due_on_delivery',
     });
 
     const statusUrl = `/order.html?id=${order.id}&token=${order.public_token}`;
-    if (payments.enabled) {
+    if (squareFlow) {
+      // Charge food + $ delivery fee + tax + in-app tip (= total_cents) on the server. The order stays hidden
+      // from kitchens and drivers (awaiting_payment) until Square says COMPLETED.
+      const key = square.newIdempotencyKey();
+      db.prepare('UPDATE orders SET square_idempotency_key = ? WHERE id = ?').run(key, order.id);
+      const cancelUnpaid = (why) => {
+        orders.setStatus(order.id, 'cancelled', why);
+        if (order.batch_id) { try { batches.refreshStatus(order.batch_id); } catch { /* ignore */ } }
+      };
+      let charge;
+      try {
+        charge = await square.createPayment({
+          sourceId, amountCents: order.total_cents, idempotencyKey: key,
+          referenceId: order.id, note: `SKIP THE LINE order #${order.id}`,
+        });
+      } catch (e) {
+        if (e instanceof square.SquareError) {
+          console.error('[square] charge failed for order', order.id, e.code); // never the token or the card
+          cancelUnpaid(e.definite ? `Card not charged (${e.code})` : `Card payment could not be confirmed (${e.code}) - check the Square dashboard for ${key}`);
+          return res.status(e.definite ? 402 : 502).json({ error: e.message, code: e.code });
+        }
+        cancelUnpaid('Card payment error');
+        throw e;
+      }
+      if (charge.status !== 'COMPLETED' || !charge.id) {
+        console.error('[square] unexpected payment status for order', order.id, charge.status);
+        cancelUnpaid(`Card payment not completed (${charge.status || 'unknown'})`);
+        return res.status(402).json({ error: 'We could not complete that card payment. Try another card or pay cash on delivery.', code: 'NOT_COMPLETED' });
+      }
+      cardPayments.recordSquarePaid(order.id, charge);
+      const paidOrder = orders.getOrder(order.id);
+      if (paidOrder.status === 'cancelled') {
+        // The window closed while the card was being charged: give the money straight back.
+        await cardPayments.refundOrder(order.id, { by: 'auto' }).catch((e) => console.error('[square] auto refund failed', order.id, e.message));
+        return res.status(409).json({ error: 'That order window closed before your payment finished. Your card was refunded. Please order again.', code: 'WINDOW_CLOSED' });
+      }
+      await require('../deliveryAlerts').sendOrderCode(paidOrder).catch((e) => console.error('[sms code]', e));
+      return res.status(201).json({ order_id: order.id, token: order.public_token, status_url: statusUrl, window: windowInfo(batch), order: orders.publicView(orders.getOrder(order.id)) });
+    }
+    if (stripeFlow) {
       const session = await payments.createCheckoutSession(order);
       db.prepare('UPDATE orders SET stripe_session_id = ? WHERE id = ?').run(session.id, order.id);
       return res.status(201).json({ order_id: order.id, token: order.public_token, checkout_url: session.url, status_url: statusUrl, window: windowInfo(batch) });
