@@ -2,8 +2,9 @@
 <!--
   driver.html - DELIVERY DRIVER page (Claude demo look). Opened from the driver's own QR
   code / login code (/d -> driver.html?token=...: only that driver), or by the owner.
-  LIST: Earned today + this run, "Today's run" (one restaurant per run), one card per stop
-  in closest-first order (restaurant, stop # + site, status word, payout, ETA), then the
+  LIST: next pickup time + countdown at the top, items to pick up grouped by stop,
+  Earned today + this run, "Today's run" (one restaurant per run), one card per stop
+  in closest-first order (restaurant, items, stop # + site, status word, payout, ETA), then the
   MAP (you on live GPS + numbered pins + route line).
   Tap a stop -> DETAIL (#o=<id>): "‹ Orders", restaurant name, status word, Customer /
   Deliver to / Order / Your payout, "Get directions", and ONE gold button:
@@ -25,6 +26,12 @@
     <div id="list-view">
       <h1 id="hi">Driver</h1>
       <p class="sub" id="hi-sub">Your deliveries, closest first</p>
+      <div class="card pickup-banner" id="pickup-banner" hidden>
+        <p class="pickup-line" id="pickup-line"></p>
+        <p class="countdown" id="pickup-count"></p>
+        <p class="muted" id="pickup-sub"></p>
+      </div>
+      <div id="pickup-manifest"></div>
       <label id="who-wrap">I am<select id="who"></select></label>
       <div class="earn"><div><b id="earned">$0.00</b>Earned today <span class="muted" id="earned-n"></span></div><div><b id="run-pay">$0.00</b>This run</div></div>
       <p class="muted" id="pay-note" hidden></p>
@@ -122,6 +129,31 @@
       return '';
     }
     const items = (o) => o.items.map((i) => `${i.qty}× ${esc(i.name)}${i.note ? ` <em class="item-note">(${esc(i.note)})</em>` : ''}`).join(', ');
+    const itemList = (o) => (o.items || []).map((i) => `<li>${i.qty}× ${esc(i.name)}${i.note ? ` <em class="item-note">${esc(i.note)}</em>` : ''}</li>`).join('');
+    function renderPickupBanner(data, active) {
+      const p = data.next_pickup;
+      if (!p || !p.pickup_at) {
+        $('pickup-banner').hidden = true;
+        $('pickup-manifest').innerHTML = '';
+        return;
+      }
+      const when = clock(p.pickup_at);
+      const name = p.restaurant_name || 'the restaurant';
+      $('pickup-banner').hidden = false;
+      $('pickup-line').textContent = (p.picked_up ? 'Picked up at ' : 'Pick up at ') + name + ' at ' + when;
+      const due = Date.parse(p.pickup_at) <= Date.now();
+      $('pickup-count').hidden = !!p.picked_up;
+      $('pickup-count').dataset.until = p.picked_up ? '' : p.pickup_at;
+      $('pickup-count').textContent = p.picked_up ? '' : (due ? 'Pickup time' : 'in ' + countdown(p.pickup_at));
+      $('pickup-sub').textContent = p.assigned
+        ? (p.picked_up ? 'You already have this food. Items for each stop are listed below.' : 'Collect every item below at the restaurant.')
+        : 'No orders on your list yet. This is the next pickup time for your team.';
+      $('pickup-manifest').innerHTML = active.length
+        ? `<div class="card pickup-manifest"><h3>Items to pick up</h3>${active.map((o) =>
+            `<div class="pickup-stop"><strong>Stop ${o.route_seq || '?'} · ${esc(o.campsite || 'Pin')}</strong> · ${esc(o.customer_name)}<ul class="pickup-items">${itemList(o)}</ul></div>`
+          ).join('')}</div>`
+        : '';
+    }
     function renderDetail(o) {
       const st = stateOf(o);
       $('detail-view').innerHTML = `<a class="backlink" href="#">‹ Orders</a>
@@ -161,6 +193,7 @@
           $('pay-note').textContent = `You get ${money(data.pay.driver_fee_cents)} of the ${money(data.pay.delivery_fee_cents)} delivery fee, plus ${data.pay.tip_driver_percent}% of the tip.`;
         }
         const active = data.deliveries.filter((o) => !['delivered', 'cancelled'].includes(o.status)).sort((a, b) => (a.route_seq || 99) - (b.route_seq || 99));
+        renderPickupBanner(data, active);
         $('run-pay').textContent = money(active.reduce((n, o) => n + o.payout_cents, 0));
         if (document.activeElement !== $('run')) {
           $('run').innerHTML = '<option value="">Any restaurant</option>' + data.restaurants.map((r) => `<option value="${esc(r.id)}" ${r.id === data.driver.run_restaurant_id ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
@@ -178,6 +211,7 @@
           $('jobs').innerHTML = active.map((o) => `<a class="card stopcard" href="#o=${o.id}">
               <div class="top"><span class="rn">${esc(o.restaurant_name)}</span><span class="pay">${money(o.payout_cents)}</span></div>
               <div><strong>Stop ${o.route_seq || '?'} · ${esc(o.campsite || 'Pin')}</strong> · ${esc(o.customer_name)}</div>
+              <ul class="pickup-items">${itemList(o)}</ul>
               <div class="muted">${esc(stateOf(o).word)}${o.eta && o.eta.eta_at ? ` · ETA ${clock(o.eta.eta_at)} (deliver ${windowText(o.eta)})` : ` · pickup ${clock(o.pickup_at)}`}</div>
             </a>`).join('') || '<div class="card center muted">No deliveries yet. Stay on shift - orders are handed out when a window closes.</div>';
           if (done.length) $('jobs').insertAdjacentHTML('beforeend', `<div class="card"><h3 style="margin-top:0">Delivered today</h3>${done.map((o) => `<div class="muted">#${o.id} ${esc(o.campsite || '')} · ${esc(o.restaurant_name)} · ${money(o.payout_cents)}</div>`).join('')}</div>`);
@@ -215,6 +249,13 @@
         act(async () => { await dapi(`/api/drivers/${driverId}/orders/${b.dataset.done}/status`, { method: 'POST', body: { status: 'delivered', code } }); location.hash = ''; });
       }
     };
+    setInterval(() => {
+      const el = $('pickup-count');
+      if (!el || el.hidden || !el.dataset.until) return;
+      const t = Date.parse(el.dataset.until);
+      if (!Number.isFinite(t)) return;
+      el.textContent = t <= Date.now() ? 'Pickup time' : 'in ' + countdown(el.dataset.until);
+    }, 1000);
     (async () => {
       await people(); await load(); setInterval(load, 10000);
       if (token && navigator.geolocation) $('gps').click(); // drivers share GPS automatically after login (phone asks once)

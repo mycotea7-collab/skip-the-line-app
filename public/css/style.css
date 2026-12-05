@@ -521,3 +521,13 @@ table.plain .req, .kitchen .req { color: #8a6d12; text-decoration: none; }
 .live-line { margin: 10px 2px 0; font-size: .95rem; color: var(--muted); text-align: left; }
 .live-line #live-status { color: var(--gold); font-weight: 600; }
 .live-line #live-retry { margin-top: 8px; }
+
+.pickup-banner { border: 2px solid var(--gold); background: #1a1608; text-align: center; margin: 12px 0 14px; }
+.pickup-banner .pickup-line { color: var(--gold); font-size: 1.35rem; font-weight: 800; margin: 0 0 6px; line-height: 1.25; }
+.pickup-banner .countdown { color: var(--gold); font-size: 1.8rem; font-weight: 800; margin: 0 0 4px; }
+.pickup-manifest { text-align: left; }
+.pickup-manifest h3 { margin: 0 0 8px; }
+.pickup-stop { margin: 12px 0 0; }
+.pickup-items { margin: 4px 0 0; padding-left: 1.2em; text-align: left; line-height: 1.4; }
+.pickup-items .item-note { color: var(--gold); font-style: italic; font-weight: 600; }
+.stopcard .pickup-items { margin-top: 8px; color: var(--ink); }

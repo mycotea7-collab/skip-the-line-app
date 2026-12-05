@@ -41,6 +41,7 @@ check "no artsy display font left" "$(cat public/*.html | grep -c 'family=Rye')"
 check "track-by-code form (4-digit code + phone)" "$(curl -s $B/order-lookup.html | grep -oE 'id="code"|id="phone"|Find my order|No order found with that code' | sort -u | tr '\n' ,)" "Find my order,No order found with that code,id=\"code\",id=\"phone\","
 check "track page shows code card + 5 stages" "$(curl -s $B/order.html | grep -oE 'code-card|Give this code to your driver|Order received|Preparing|Picked up|On the way|Delivered' | sort -u | wc -l | tr -d ' ')" "7"
 check "driver page: earnings, Navigate, Today's run, code step" "$(cat public/driver.html | grep -oE 'Earned today|Get directions|Today.s run|data-accept|data-way|data-done' | sort -u | wc -l | tr -d ' ')" "6"
+check "driver page shows next pickup time and items to pick up" "$(grep -c 'id="pickup-banner"' public/driver.html),$(grep -c 'id="pickup-manifest"' public/driver.html),$(grep -c 'Pick up at' public/driver.html | tr -d ' ')" "1,1,1"
 check "vendor portal: Orders | Sales | Menu & hours, kitchen card, Totals, hours, order limit, Showing/Hidden" "$(cat public/restaurant.html | grep -oE 'id="tab-orders"|id="tab-sales"|id="tab-menu"|Menu &amp; hours|id="k-orders"|Start cooking all|data-view="totals"|big-totals|Time now|id="h-open"|id="h-close"|Order limit|orders / hour|Showing|Hidden|Sold today|Sign out' | sort -u | wc -l | tr -d ' ')" "17"
 check "owner screen: per-restaurant cards, Owed to vendor, total owed" "$(cat public/admin.html | grep -oE 'Owner<|Sold today|Owed to vendor|Total owed to vendors|/api/admin/owed|Food sales only. Delivery fees and tips are not included.|Back to customer view' | sort -u | wc -l | tr -d ' ')" "7"
 check "admin Drivers: team picker + smart split panel; driver page shows team" "$(grep -cE 'data-team=|id="teams"|data-resplit=|Smart split' public/admin.html | tr -d ' '),$(grep -cE 'id="team-note"|smart routing|Smart routing' public/driver.html | tr -d ' ')" "5,2"
@@ -185,6 +186,8 @@ DH="-H X-Driver-Token:$DTOK"
 dpost() { curl -s $DH $JSON -d "${2:-{\}}" "$B$1"; }
 check "driver token sees only themself" "$(curl -s $DH $B/api/drivers | j 'o.map(d=>d.name).join()')" "Driver One"
 check "driver token can't open another driver" "$(curl -s -o /dev/null -w '%{http_code}' $DH $B/api/drivers/2/deliveries)" "403"
+dpost /api/drivers/1/run '{"restaurant_id":"restaurant-1"}' >/dev/null
+check "unassigned driver still sees the team's next pickup time" "$(curl -s $DH $B/api/drivers/1/deliveries | j 'const p=o.next_pickup||{}; [p.restaurant_name,Boolean(p.pickup_at),p.assigned,o.deliveries.filter(d=>!["delivered","cancelled"].includes(d.status)).length].join()')" "TEST Grill,true,false,0"
 
 echo "== Window closes -> cooking (30-min prep) -> dispatch + route"
 export WINC="$WIN"
@@ -206,6 +209,7 @@ DEL=$(curl -s $DH $B/api/drivers/1/deliveries)
 check "driver never sees delivery codes" "$(echo "$DEL" | grep -c delivery_code)" "0"
 check "driver payout = \$6 of the \$10 fee + 70% tip share (B: 6+3.50)" "$(echo "$DEL" | j "o.deliveries.find(x=>x.id==${ID[B]}).payout_cents")" "950"
 check "Get directions link per stop" "$(echo "$DEL" | j "o.deliveries.find(x=>x.id==${ID[B]}).nav_url")" "https://www.google.com/maps/dir/?api=1&destination=40,-74.996"
+check "driver next pickup is this batch, with items listed" "$(echo "$DEL" | j 'const p=o.next_pickup; const d=o.deliveries.find(x=>x.id=='"${ID[C]}"'); [p.restaurant_name,p.assigned,p.picked_up,Boolean(p.pickup_at),d.items[0].name+d.items[0].qty,d.items[0].note].join()')" "TEST Grill,true,false,true,Burger1,no mayo"
 check "step 1: Accept" "$(dpost /api/drivers/1/orders/${ID[B]}/accept | j 'Boolean(o.driver_accepted_at)')" "true"
 check "On the way needs pickup first" "$(dpost /api/drivers/1/orders/${ID[B]}/on-the-way)" "Pick up the food first"
 check "customer stage while cooking = preparing" "$(curl -s "$B/api/orders/${ID[B]}?token=${TOK[B]}" | j 'o.stage')" "preparing"
@@ -226,6 +230,7 @@ check "stop 1 (340 m) got 'driver is close' once" "$(count ${ID[B]} close)$(coun
 OUT=$(curl -s "$B/api/orders/${ID[C]}?token=${TOK[C]}")
 check "driver view: stops in delivery order with ETAs + map data" "$(curl -s $DH $B/api/drivers/1/deliveries | j 'o.deliveries.filter(d=>d.status==="out_for_delivery").map(d=>d.route_seq+(d.eta&&d.eta.eta_at?"t":"")).join()+","+(o.driver.lat!=null)')" "1t,2t,3t,4t,5t,true"
 check "status page: out, stop #4, live ETA, driver on map" "$(echo "$OUT" | j 'o.status+","+o.eta.stop+","+o.eta.basis+","+Boolean(o.driver_position)')" "out_for_delivery,4,driver GPS,true"
+check "after pickup, driver still sees the pickup time and items" "$(curl -s $DH $B/api/drivers/1/deliveries | j 'const p=o.next_pickup; const d=o.deliveries.find(x=>x.id=='"${ID[C]}"'); [p.picked_up,p.assigned,Boolean(p.pickup_at),d.items[0].note].join()')" "true,true,true,no mayo"
 check "live location still updates after pickup" "$(post "/api/orders/${ID[C]}/location" "{\"token\":\"${TOK[C]}\",\"location\":{\"lat\":40.0003,\"lng\":-74.984,\"accuracy_m\":10,\"source\":\"live\"}}" | j '[o.lat,o.lng,o.location_source,o.can_update_location].join()')" "40.0003,-74.984,live,true"
 check "wrong tracking token cannot update location" "$(post "/api/orders/${ID[C]}/location" "{\"token\":\"wrong\",\"location\":{\"lat\":40.0003,\"lng\":-74.984,\"source\":\"live\"}}")" "not found"
 check "driver stop shows item note and latest pin" "$(curl -s $DH $B/api/drivers/1/deliveries | j 'const d=o.deliveries.find(x=>x.id=='"${ID[C]}"'); [d.items[0].note,d.lat,d.nav_url.includes("40.0003,-74.984")].join()')" "no mayo,40.0003,true"

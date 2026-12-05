@@ -97,9 +97,45 @@ router.get('/:id/deliveries', (req, res) => {
     if (r && Number.isFinite(r.lat)) pickups.push({ name: r.name, lat: r.lat, lng: r.lng });
   });
   const ev = events.getActiveEvent();
+  const batches = require('../batches');
+  const nextPickup = (() => {
+    const active = rows.filter((o) => !['delivered', 'cancelled'].includes(o.status) && o.pickup_at);
+    const assigned = [...active].sort((a, b) => Date.parse(a.pickup_at) - Date.parse(b.pickup_at) || (a.batch_id || 0) - (b.batch_id || 0));
+    if (assigned.length) {
+      const o = assigned[0];
+      const mine = active.filter((x) => x.batch_id === o.batch_id);
+      return {
+        restaurant_id: o.restaurant_id,
+        restaurant_name: o.restaurant_name,
+        pickup_at: o.pickup_at,
+        batch_id: o.batch_id,
+        assigned: true,
+        picked_up: mine.every((x) => x.status === 'out_for_delivery'),
+        order_count: mine.length,
+      };
+    }
+    const rid = driver.run_restaurant_id;
+    if (!ev || !rid) return null;
+    const r = ev.restaurants.find((x) => x.id === rid) || events.getRestaurant(ev.id, rid);
+    if (!r) return null;
+    const openish = db.prepare(
+      "SELECT * FROM batches WHERE event_id = ? AND restaurant_id = ? AND status IN ('open','cooking','ready','upcoming') ORDER BY pickup_at ASC LIMIT 1"
+    ).get(ev.id, rid);
+    const w = openish || batches.targetWindow(ev.id, rid, { create: false });
+    if (!w || !w.pickup_at) return null;
+    return {
+      restaurant_id: rid,
+      restaurant_name: r.name || w.restaurant_name,
+      pickup_at: w.pickup_at,
+      batch_id: w.id || null,
+      assigned: false,
+      picked_up: false,
+      status: w.status,
+    };
+  })();
   res.json({
     driver: { id: driver.id, name: driver.name, is_available: Boolean(driver.is_available), lat: driver.lat, lng: driver.lng, run_restaurant_id: driver.run_restaurant_id || null },
-    deliveries: rows, pickups, event_center: ev && ev.location ? ev.location : null, tips,
+    deliveries: rows, pickups, next_pickup: nextPickup, event_center: ev && ev.location ? ev.location : null, tips,
     earned_today_cents: today.cents, delivered_today: today.n,
     pay: {
       delivery_fee_cents: require('../config').deliveryFeeCents,
