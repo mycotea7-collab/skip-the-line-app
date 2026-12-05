@@ -55,7 +55,8 @@ const config = {
   // delivers the order and the restaurant. Michael's split: 70% driver /
   // 30% restaurant (TIP_DRIVER_PERCENT=70). The restaurant gets the rest.
   // ASSUMPTION: custom tips are capped at MAX_TIP dollars to catch typos.
-  tipPresetsCents: [0, 200, 500, 1000], // No tip, $2, $5, $10
+  tipPresetsCents: [0, 200, 500, 1000], // kept for older clients; checkout uses percents
+  tipPercents: [10, 20, 30], // of the food subtotal (plus No tip and Custom)
   tipDriverPercent: clampPercent(process.env.TIP_DRIVER_PERCENT, 70),
   maxTipCents: dollarsToCents(process.env.MAX_TIP, 10000),
 

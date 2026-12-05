@@ -360,3 +360,11 @@ setInterval(() => {
 function nowClock() {
   return new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
 }
+
+
+// Let Chrome offer "Add to Home screen" / Install app (HTTPS + this worker + the manifest).
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}

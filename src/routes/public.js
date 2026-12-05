@@ -39,6 +39,7 @@ router.get('/config', (req, res) => {
     payment_mode: payments.enabled ? 'stripe' : 'pay_on_delivery',
     zone_check: config.zoneCheck,
     tip_presets_cents: config.tipPresetsCents,
+    tip_percents: config.tipPercents,
     tip_driver_percent: config.tipDriverPercent,
     max_tip_cents: config.maxTipCents,
     order_window_minutes: config.orderWindowMinutes,

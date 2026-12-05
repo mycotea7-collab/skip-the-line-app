@@ -16,11 +16,18 @@
 -->
 <html lang="en">
 <head>
-  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0b0b" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Admin hub | Skip the Line</title>
   <meta name="description" content="Organizer staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t120" />
+  <link rel="stylesheet" href="/css/style.css?v=t122" />
   <style>
     .pills .s { display: none; }
     .hub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 20px; }
@@ -46,7 +53,7 @@
 <body class="wide">
   <main>
     <!-- OWNER screen (Claude demo look): what each restaurant sold and is owed. -->
-    <div id="owner" style="max-width:520px;margin:0 auto">
+    <div id="owed" class="owner" style="max-width:520px;margin:0 auto">
       <h1 class="caps">Owner</h1>
       <p class="sub" id="owed-sub">Sold today</p>
       <div class="chips" style="justify-content:center" id="owed-days"></div>
@@ -167,11 +174,18 @@
       <p class="muted">Set in the <code>.env</code> file on the server (then restart). Secret keys are never shown here, only whether they are set.</p>
       <dl class="kv" id="settings-body"></dl>
     </section>
-  </main>
+    <nav class="tabbar admin-tabbar" id="admin-tabs" aria-label="Owner sections">
+    <a href="#owed"><i>💰</i><span>Money</span></a>
+    <a href="#orders"><i>🧾</i><span>Orders</span></a>
+    <a href="#drivers"><i>🚚</i><span>Drivers</span></a>
+    <a href="#restaurants"><i>🍳</i><span>Stores</span></a>
+    <a href="#hub"><i>⋯</i><span>More</span></a>
+  </nav>
+</main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <div id="print-area" hidden></div>
 
-  <script src="/js/common.js?v=t120"></script>
+  <script src="/js/common.js?v=t122"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     let state = { events: null, slots: [], map: null };

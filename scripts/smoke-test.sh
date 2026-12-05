@@ -34,7 +34,7 @@ echo "== Entry points (no role picker), branding, blank by default"
 HOMEPAGE=$(curl -s $B/)
 check "front page = simple storefront" "$(echo "$HOMEPAGE" | grep -oE 'id="list"|Pick a restaurant|Track your order' | sort -u | tr '\n' ,)" "Pick a restaurant,Track your order,id=\"list\","
 check "front page: customer ordering first, staff links (owners, drivers, admin) at the bottom" "$(echo "$HOMEPAGE" | grep -cE 'class="door'),$(echo "$HOMEPAGE" | grep -oE 'id="list"|href="/r"|href="/d"|href="/admin"' | tr '\n' ,)" "0,id=\"list\",href=\"/r\",href=\"/d\",href=\"/admin\","
-check "home restaurant cards: Order now button and open/closed pickup pill" "$(grep -c 'Order now' public/index.html),$(grep -c store-pill public/index.html | tr -d ' '),$(grep -c store-go public/css/style.css | tr -d ' ')" "1,1,2"
+check "home restaurant cards: Order now button and open/closed pickup pill" "$(grep -c 'Order now' public/index.html),$(grep -c store-pill public/index.html | tr -d ' '),$(grep -c store-go public/css/style.css | tr -d ' ')" "1,1,3"
 check "entry pages: /r and /d code login, /admin needs password" "$(for p in /r /d /admin; do curl -s -o /dev/null -w '%{http_code} ' $B$p; done)$(curl -s -o /dev/null -w '%{http_code}' $AUTH $B/admin)" "200 200 401 200"
 check "old /restaurants.html forwards to /" "$(curl -s $B/restaurants.html | grep -c "url=/")" "1"
 check "Skip the Line branding + tagline + pill" "$(curl -s $B/js/common.js | grep -oE '>Skip the Line<|Festival food delivered to your campsite|Flat \$10 delivery' | sort -u | tr '\n' ,)" ">Skip the Line<,Festival food delivered to your campsite,Flat \$10 delivery,"
@@ -55,7 +55,25 @@ check "logo upload on restaurant and admin pages; home cards use the image" "$(g
 check "one location button in checkout, GPS reused; tracking page has no manual GPS button after pay" "$(grep -c 'id="gps"' public/checkout.html),$(grep -c DeliveryLoc public/js/common.js | tr -d ' '),$(grep -c askGps public/checkout.html | tr -d ' '),$(grep -cE 'Update with GPS|Drag my pin|id="loc-gps"|id="loc-pin"' public/order.html | tr -d ' ')" "1,1,3,0"
 check "menu has a Special requests box and Add to cart on each item; notes are editable in the cart" "$(grep -c 'Special requests' public/menu.html),$(grep -c 'Add to cart' public/menu.html),$(grep -c 'data-note-for' public/menu.html | tr -d ' '),$(grep -c 'data-edit-note' public/menu.html | tr -d ' '),$(grep -c 'data-edit-note' public/checkout.html | tr -d ' '),$(grep -c setNote public/js/common.js | tr -d ' ')" "4,2,2,2,2,1"
 check "portal rows have a description box (setup + menu tab); customers see it under the item with tap-to-expand" "$(grep -c 'data-sd=' public/restaurant.html),$(grep -c 'data-desc=' public/restaurant.html),$(grep -c 'sample\|Sample' public/restaurant.html),$(grep -c 'small.long' public/menu.html),$(grep -c 'description' public/menu.html)" "1,1,0,1,2"
-check "css and js are versioned so phones load the new files" "$(grep -l 'style.css?v=t120' public/*.html | wc -l | tr -d ' '),$(grep -l 'common.js?v=t120' public/*.html | wc -l | tr -d ' ')" "13,13"
+check "css and js are versioned so phones load the new files" "$(grep -l 'style.css?v=t122' public/*.html | wc -l | tr -d ' '),$(grep -l 'common.js?v=t122' public/*.html | wc -l | tr -d ' ')" "13,13"
+
+# --- t122 phone / tips / PWA ---
+check "phone-first css: 17px base type and 48px tap targets" "$(grep -c 'font-size: 17px' public/css/style.css),$(grep -c 'min-height: 48px' public/css/style.css)" "1,13"
+check "installable PWA: manifest name, standalone, start_url, theme" "$(curl -s $B/manifest.webmanifest | j '[o.name,o.short_name,o.display,o.start_url,o.theme_color,o.background_color].join("|")')" "SKIP THE LINE|SKIP LINE|standalone|/|#0b0b0b|#0b0b0b"
+check "manifest lists 192, 512 and maskable icons" "$(curl -s $B/manifest.webmanifest | j 'o.icons.map(i=>i.sizes+":"+(i.purpose||"")).join(",")')" "192x192:any,512x512:any,192x192:maskable,512x512:maskable"
+check "manifest is served as a web app manifest" "$(curl -s -o /dev/null -w '%{http_code}' $B/manifest.webmanifest),$(curl -sI $B/manifest.webmanifest | tr -d '\r' | grep -i '^content-type:' | tr 'A-Z' 'a-z')" "200,content-type: application/manifest+json"
+check "PWA icon files are live PNGs at the right sizes" "$(python3 -c "
+import struct, urllib.request, os, sys
+base = sys.argv[1]
+def sz(path):
+    data = urllib.request.urlopen(base + path).read()
+    if data[:8] != b'\x89PNG\r\n\x1a\n':
+        return 'not-png'
+    w,h = struct.unpack('>II', data[16:24])
+    return '%sx%s' % (w,h)
+print(','.join(sz(p) for p in ('/img/icon-192.png','/img/icon-512.png','/img/icon-maskable-192.png','/img/icon-maskable-512.png','/img/icon-180.png')))
+" "$B")" "192x192,512x512,192x192,512x512,180x180"
+check "service worker is served and has a fetch handler; pages register it" "$(curl -s -o /dev/null -w '%{http_code}' $B/sw.js),$(curl -sI $B/sw.js | tr -d '\r' | grep -i '^content-type:' | tr 'A-Z' 'a-z'),$(grep -c "addEventListener('fetch'" public/sw.js),$(grep -c "serviceWorker.register('/sw.js')" public/js/common.js),$(grep -l 'rel=\"manifest\"' public/*.html | wc -l | tr -d ' '),$(grep -l 'apple-touch-icon' public/*.html | wc -l | tr -d ' ')" "200,content-type: application/javascript; charset=utf-8,1,1,13,13"
 check "tracking page auto-shares live location until delivered" "$(grep -c 'Sharing your live location with your driver' public/order.html),$(grep -c startLiveTracking public/js/common.js | tr -d ' '),$(grep -c 'id="live-retry"' public/order.html | tr -d ' '),$(grep -c "loc.source === 'live'" src/geo.js | tr -d ' ')" "1,1,1,1"
 check "defaults are 10 stops per driver and 20 orders per window" "$(MAX_STOPS_PER_DRIVER= HOURLY_ORDER_CAP= node -e 'const c=require("./src/config"); console.log(c.maxStopsPerDriver+","+c.hourlyOrderCap)')" "10,20"
 check "opening hours use Eastern time even if the server clock is UTC" "$(TZ=UTC node -e '
@@ -145,6 +163,11 @@ check "negative tip rejected" "$(post /api/orders "{$ORDER_BASE,$LOC,\"tip_cents
 check "public config: \$4 platform / \$6 driver of the \$10 fee" "$(curl -s $B/api/config | j '[o.delivery_fee_cents,o.platform_delivery_cut_cents,o.driver_delivery_share_cents].join()')" "1000,400,600"
 check "quote: no tip -> 29.00 + 10.00 = 39.00" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":2},{"id":"fries","qty":1}]}' | j '[o.subtotal_cents,o.delivery_fee_cents,o.tip_cents,o.total_cents].join()')" "3000,1000,0,4000"
 check "quote: \$5 tip split 70/30" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"fries","qty":1}],"tip_cents":500}' | j '[o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents,o.total_cents].join()')" "500,350,150,2000"
+check "config lists 10/20/30 percent tip buttons" "$(curl -s $B/api/config | j 'o.tip_percents.join()')" "10,20,30"
+check "checkout has 10%, 20%, 30%, No tip and Custom amount buttons" "$(grep -c 'data-tip-pct' public/checkout.html),$(grep -c 'No tip' public/checkout.html),$(grep -c 'Custom amount' public/checkout.html)" "2,4,1"
+check "quote: 10% tip of \$30 food is \$3, still split 70/30" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":2},{"id":"fries","qty":1}],"tip_cents":300}' | j '[o.subtotal_cents,o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents,o.total_cents].join()')" "3000,300,210,90,4300"
+check "quote: 20% tip of \$30 food is \$6, still split 70/30" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":2},{"id":"fries","qty":1}],"tip_cents":600}' | j '[o.subtotal_cents,o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents,o.total_cents].join()')" "3000,600,420,180,4600"
+check "quote: 30% tip of \$30 food is \$9, still split 70/30" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":2},{"id":"fries","qty":1}],"tip_cents":900}' | j '[o.subtotal_cents,o.tip_cents,o.tip_driver_cents,o.tip_restaurant_cents,o.total_cents].join()')" "3000,900,630,270,4900"
 check "same item with different notes stays two lines; same note merges" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":1,"note":"no mayo"},{"id":"burger","qty":2,"note":"  no   mayo  "},{"id":"burger","qty":1,"note":"Coke"}]}' | j 'o.items.map(i=>i.qty+"x:"+(i.note||"")).join("|")+","+o.subtotal_cents')" "3x:no mayo|1x:Coke,5000"
 check "item note is capped at 140 characters" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"fries","qty":1,"note":"'"$(python3 -c 'print("x"*200)')"'"}]}' | j 'o.items[0].note.length')" "140"
 

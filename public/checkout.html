@@ -1,16 +1,23 @@
 <!doctype html>
 <!--
-  checkout.html?r=<restaurant-id> - ONE scrolling page: cart (editable) -> tip -> location
+  checkout.html?r=<restaurant-id> - ONE scrolling page: cart (editable) -> tip (10/20/30% of food, No tip, Custom) -> location
   (REQUIRED: one GPS share, reused; or tap/drag a pin) -> name + phone -> totals -> Place order.
   Tips split 70% driver / 30% kitchen (TIP_DRIVER_PERCENT). All totals come from the server
   (/api/quote); the server re-validates the location. Then -> "Track your order" (order.html).
 -->
 <html lang="en">
 <head>
-  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0b0b" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Checkout | Skip the Line</title>
   <meta name="description" content="Checkout for your Skip the Line festival food order." />
-  <link rel="stylesheet" href="/css/style.css?v=t120" />
+  <link rel="stylesheet" href="/css/style.css?v=t122" />
 </head>
 <body>
   <header class="brand" id="brand" data-back="/" data-back-label="Menu"></header>
@@ -27,7 +34,7 @@
     <section class="card">
       <div class="sec-h">Tip <small id="tip-note"></small></div>
       <div class="tips" id="tips"></div>
-      <div id="custom-wrap" hidden><label>Custom tip ($)<input id="custom-tip" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" /></label></div>
+      <div id="custom-wrap" hidden><label>Custom amount ($)<input id="custom-tip" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" /></label></div>
     </section>
 
     <section class="card">
@@ -57,17 +64,20 @@
         <tr><td>Tip</td><td id="t-tip"></td></tr>
         <tr class="grand"><td>Total</td><td id="t-total"></td></tr>
       </table>
-      <p class="muted center" id="paymode"></p>
+      <p class="pay-note" id="paymode"></p>
       <p class="error" id="place-err"></p>
-      <button id="place" class="block big-btn">Place order</button>
     </section>
+    <div class="sticky-action" id="place-bar">
+      <div class="sticky-sum"><span>Total</span><b id="sticky-total"></b></div>
+      <button id="place" class="block big-btn">Place order</button>
+    </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t120"></script>
+  <script src="/js/common.js?v=t122"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const rid = param('r') || '';
-    let cfg, restaurant, cart, quote, tipCents = 0, custom = false, loc = null, map, marker;
+    let cfg, restaurant, cart, quote, tipCents = 0, tipMode = 'none', custom = false, loc = null, map, marker;
     const menuUrl = `/menu.html?r=${encodeURIComponent(rid)}`;
     $('brand').dataset.back = menuUrl; $('more').href = menuUrl;
     if (param('cancelled')) $('cancelled').hidden = false;
@@ -79,10 +89,23 @@
       $('t-fee').textContent = money(quote.delivery_fee_cents);
       $('tax-row').hidden = !quote.tax_cents; $('t-tax').textContent = money(quote.tax_cents);
       $('t-tip').textContent = quote.tip_cents ? money(quote.tip_cents) : 'No tip';
+      if (!custom && typeof tipMode === 'number') {
+        const next = Math.round(quote.subtotal_cents * tipMode / 100);
+        if (next !== tipCents) {
+          tipCents = next;
+          quote = await api('/api/quote', { method: 'POST', body: { restaurant_id: rid, items: Cart.lines(cart), tip_cents: tipCents } });
+          $('t-sub').textContent = money(quote.subtotal_cents);
+          $('t-fee').textContent = money(quote.delivery_fee_cents);
+          $('tax-row').hidden = !quote.tax_cents; $('t-tax').textContent = money(quote.tax_cents);
+          $('t-tip').textContent = quote.tip_cents ? money(quote.tip_cents) : 'No tip';
+        }
+      }
       $('t-total').textContent = money(quote.total_cents);
+      if ($('sticky-total')) $('sticky-total').textContent = money(quote.total_cents);
       $('tip-note').textContent = quote.tip_cents
         ? `${money(quote.tip_driver_cents)} driver · ${money(quote.tip_restaurant_cents)} kitchen`
         : `optional · ${cfg.tip_driver_percent}% driver / ${100 - cfg.tip_driver_percent}% kitchen`;
+      renderTips();
       // Cart lines with - / + so the amount can be changed right here.
       $('lines').innerHTML = quote.items.map((i, idx) => `<div class="item"><div class="item-main"><div class="nm">${esc(i.name)}</div><div class="pr">${money(i.line_total_cents)}</div></div>
         <div class="cart-line"><div class="stepper-qty"><button class="secondary" data-id="${esc(i.id)}" data-note="${esc(i.note || '')}" data-d="-1" aria-label="One less">−</button><span>${i.qty}</span>
@@ -104,15 +127,33 @@
 
     // ---- Tip ----
     function renderTips() {
-      $('tips').innerHTML = cfg.tip_presets_cents.map((c) => `<button type="button" class="${!custom && tipCents === c ? 'on' : ''}" data-tip="${c}">${c ? money(c).replace('.00', '') : 'No tip'}</button>`).join('') +
-        `<button type="button" class="${custom ? 'on' : ''}" data-tip="custom">Custom</button>`;
+      const sub = (quote && quote.subtotal_cents) || 0;
+      const pcts = (cfg && cfg.tip_percents) || [10, 20, 30];
+      const pctBtns = pcts.map((pct) => {
+        const cents = Math.round(sub * pct / 100);
+        const on = !custom && tipMode === pct;
+        return `<button type="button" class="tip-btn ${on ? 'on' : ''}" data-tip-pct="${pct}"><b>${pct}%</b><span>${money(cents)}</span></button>`;
+      }).join('');
+      $('tips').innerHTML = `<button type="button" class="tip-btn ${!custom && tipMode === 'none' ? 'on' : ''}" data-tip="0"><b>No tip</b><span>$0.00</span></button>${pctBtns}<button type="button" class="tip-btn ${custom ? 'on' : ''}" data-tip="custom"><b>Custom</b><span>Amount</span></button>`;
       $('custom-wrap').hidden = !custom;
     }
     $('tips').onclick = (e) => {
-      const b = e.target.closest('[data-tip]');
+      const b = e.target.closest('[data-tip], [data-tip-pct]');
       if (!b) return;
-      custom = b.dataset.tip === 'custom';
-      tipCents = custom ? Math.round((parseFloat($('custom-tip').value) || 0) * 100) : Number(b.dataset.tip);
+      if (b.dataset.tipPct) {
+        custom = false;
+        tipMode = Number(b.dataset.tipPct);
+        const sub = (quote && quote.subtotal_cents) || 0;
+        tipCents = Math.round(sub * tipMode / 100);
+      } else if (b.dataset.tip === 'custom') {
+        custom = true;
+        tipMode = 'custom';
+        tipCents = Math.max(0, Math.round((parseFloat($('custom-tip').value) || 0) * 100));
+      } else {
+        custom = false;
+        tipMode = 'none';
+        tipCents = 0;
+      }
       renderTips(); requote();
     };
     $('custom-tip').oninput = () => { tipCents = Math.max(0, Math.round((parseFloat($('custom-tip').value) || 0) * 100)); requote(); };

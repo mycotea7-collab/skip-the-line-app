@@ -96,7 +96,8 @@ const publicDir = path.join(__dirname, 'public');
 app.use('/img', express.static(path.join(publicDir, 'img'), { maxAge: '30d' }));
 app.use(express.static(publicDir, {
   setHeaders(res, filePath) {
-    if (/\.(?:html?|js|css)$/i.test(filePath)) res.setHeader('Cache-Control', 'no-cache');
+    if (/\.(?:html?|js|css|webmanifest)$/i.test(filePath)) res.setHeader('Cache-Control', 'no-cache');
+    if (/\.webmanifest$/i.test(filePath)) res.type('application/manifest+json');
   }
 }));
 

@@ -7,10 +7,17 @@
 -->
 <html lang="en">
 <head>
-  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0b0b" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Menu | Skip the Line</title>
   <meta name="description" content="Restaurant menu on Skip the Line, festival food delivered to your campsite." />
-  <link rel="stylesheet" href="/css/style.css?v=t120" />
+  <link rel="stylesheet" href="/css/style.css?v=t122" />
 </head>
 <body>
   <header class="brand" data-back="/" data-back-label="Restaurants"></header>
@@ -24,7 +31,7 @@
   <div class="cart-bar" id="cart-bar" hidden>
     <a class="btn go" id="checkout" href="#"><span class="count" id="cart-count">0</span><span>Checkout</span><span id="cart-total">$0.00</span></a>
   </div>
-  <script src="/js/common.js?v=t120"></script>
+  <script src="/js/common.js?v=t122"></script>
   <script>
     const rid = param('r') || '';
     let restaurant, cart, openId = '';

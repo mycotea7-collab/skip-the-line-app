@@ -9,10 +9,17 @@
 -->
 <html lang="en">
 <head>
-  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0b0b" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Skip the Line | Festival Food Delivered to Your Campsite</title>
   <meta name="description" content="Skip the Line: order food from festival restaurants and get it delivered to your campsite. Flat $10 delivery." />
-  <link rel="stylesheet" href="/css/style.css?v=t120" />
+  <link rel="stylesheet" href="/css/style.css?v=t122" />
 </head>
 <body>
   <header class="brand" data-tagline="1"></header>
@@ -28,7 +35,7 @@
     </section>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t120"></script>
+  <script src="/js/common.js?v=t122"></script>
   <script>
     const initials = (r) => (r.logo_text || r.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2)).toUpperCase();
     function pill(cls, text) { return `<span class="pill store-pill ${cls}">${text}</span>`; }
