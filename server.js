@@ -91,7 +91,9 @@ app.get('/admin.html', requireAdmin, (req, res) => res.sendFile(page('admin.html
 // --- Public pages / assets ---
 // Home page is served through siteVerification so the Google Search Console tag can be added (src/siteVerification.js).
 app.get(['/', '/index.html'], require('./src/siteVerification').serveIndex);
-app.use(express.static(path.join(__dirname, 'public')));
+const publicDir = path.join(__dirname, 'public');
+app.use('/img', express.static(path.join(publicDir, 'img'), { maxAge: '30d' }));
+app.use(express.static(publicDir));
 
 // --- Errors ---
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));

@@ -607,3 +607,90 @@ main { padding: 4px 14px 100px; }
 a.link { margin: 10px 0; }
 .code-card { padding: 12px; margin: 8px 0; }
 #pay-note, #team-note { margin: 4px 0 8px; font-size: .9rem; }
+
+/* =====================================================================
+   v9 - reverse tie-dye background + frosted dark panels for contrast
+   (do not darken .paper or .kitchen — those stay white receipts)
+   ===================================================================== */
+html {
+  background-color: #0b0b0b;
+}
+body {
+  background-color: #0b0b0b;
+  background-image: url(/img/tiedye-bg.webp);
+  background-repeat: no-repeat;
+  background-position: center center;
+  background-size: cover;
+  background-attachment: scroll;
+  min-height: 100%;
+}
+@media (min-width: 800px) {
+  body { background-attachment: fixed; }
+}
+
+header.brand,
+.card,
+.code-card,
+.site-foot,
+.staff,
+.cart-bar,
+.sms,
+.earn div,
+.ts-box,
+.ticket,
+.chat {
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+header.brand {
+  border-radius: 16px;
+  margin-top: 8px;
+  padding-left: 14px;
+  padding-right: 14px;
+}
+a.store {
+  background: linear-gradient(180deg, rgba(42, 32, 12, 0.88) 0%, rgba(10, 10, 10, 0.86) 72%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.pickup-banner {
+  background: rgba(20, 16, 4, 0.86);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.cart-bar {
+  background: rgba(0, 0, 0, 0.9);
+}
+
+/* Gold / light titles stay readable over the bright burst */
+header.brand .logo,
+h1, h2, h3, .vname {
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9), 0 0 3px #000;
+}
+header.brand .tagline,
+.lead, .sub, .timenow {
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
+}
+.paper h1, .paper h2, .paper h3, .paper .ptitle,
+.kitchen h1, .kitchen h2, .kitchen h3 {
+  text-shadow: none;
+}
+/* Keep white receipts and kitchen tickets solid (override any panel rule) */
+.paper { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.kitchen { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+.staff-note,
+main > p.sub,
+main > p.muted,
+#window {
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.muted {
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
+}
+.paper .muted, .kitchen .muted { text-shadow: none; }
