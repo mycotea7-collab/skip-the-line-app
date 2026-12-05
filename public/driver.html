@@ -3,7 +3,7 @@
   driver.html - DELIVERY DRIVER page (Claude demo look). Opened from the driver's own QR
   code / login code (/d -> driver.html?token=...: only that driver), or by the owner.
   LIST: next pickup time + countdown at the top, items to pick up grouped by stop,
-  Earned today + this run, "Today's run" (one restaurant per run), one card per stop
+  Earned today + this run, "Today's run" (one restaurant per run; smart routing), one card per stop
   in closest-first order (restaurant, items, stop # + site, status word, payout, ETA), then the
   MAP (you on live GPS + numbered pins + route line).
   Tap a stop -> DETAIL (#o=<id>): "‹ Orders", restaurant name, status word, Customer /
@@ -203,8 +203,8 @@
         $('run').disabled = Boolean(token && team);
         $('team-note').hidden = false;
         $('team-note').textContent = team
-          ? `You're on the ${team.name} team. Smart routing splits each batch between the team's drivers by area, so you only see your own stops, nearest first. Ask the organizer to change teams.`
-          : 'Pick your restaurant team so orders can be split fairly between teammates.';
+          ? `You're on the ${team.name} team.`
+          : 'Pick your restaurant team.';
         const typing = document.activeElement && document.activeElement.id && document.activeElement.id.startsWith('code-');
         if (!typing) {
           const done = data.deliveries.filter((o) => o.status === 'delivered');

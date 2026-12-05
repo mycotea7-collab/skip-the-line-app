@@ -18,9 +18,9 @@
   <header class="brand"></header>
   <main>
     <h1 id="title">Pick a restaurant</h1>
-    <p class="lead" id="subtitle">Order food, we bring it to your campsite.</p>
+    <p class="lead" id="subtitle" hidden></p>
     <div class="stores" id="list"></div>
-    <a class="link" style="margin-top:22px" href="/order-lookup.html">Already ordered? Track your order</a>
+    <a class="link" href="/order-lookup.html">Already ordered? Track your order</a>
     <!-- Staff doors (Michael asked for these on the home page): restaurant owners, drivers, admin. -->
     <section class="staff" aria-label="Staff sign-in">
       <h2>Restaurant owners · Drivers · Admin</h2>
@@ -35,24 +35,35 @@
   <script src="/js/common.js"></script>
   <script>
     const initials = (r) => (r.logo_text || r.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2)).toUpperCase();
+    function pill(cls, text) { return `<span class="pill store-pill ${cls}">${text}</span>`; }
     function status(r) {
-      if (!r.listed) return '<div class="status wait">Menu coming soon</div>';
-      if (r.paused) return '<div class="status wait">Sold out for now</div>';
-      if (r.closed_hours) return `<div class="status wait">Closed · open ${esc(r.hours.label)}</div>`;
-      if (!r.open) return `<div class="status wait">${r.next_window ? 'Opens ' + clock(r.next_window) : 'Not taking orders yet'}</div>`;
-      return `<div class="status ok">${r.window.status === 'upcoming' ? 'Pre-order' : 'Ordering now'} · driver pickup ~${clock(r.window.pickup_at)}</div>`;
+      if (!r.listed) return pill('wait', 'Menu coming soon');
+      if (r.paused) return pill('wait', 'Sold out for now');
+      if (r.closed_hours) return pill('wait', `Closed · open ${esc(r.hours.label)}`);
+      if (!r.open) return pill('wait', r.next_window ? `Closed · opens ${clock(r.next_window)}` : 'Closed');
+      const pickup = r.window && r.window.pickup_at ? ` · pickup ${clock(r.window.pickup_at)}` : '';
+      return pill('ok', `${r.window && r.window.status === 'upcoming' ? 'Pre-order' : 'Open'}${pickup}`);
+    }
+    function cta(r) {
+      return (r.listed && r.open && !r.paused && !r.closed_hours)
+        ? '<span class="btn store-go">Order now</span>'
+        : '<span class="btn store-go secondary">See menu</span>';
     }
     function loadList() {
       return api('/api/restaurants').then((data) => {
-        if (data.event && data.event.name) document.getElementById('subtitle').textContent = `${data.event.name}${data.event.dates ? ' · ' + data.event.dates : ''}`;
+        const sub = document.getElementById('subtitle');
+        if (data.event && data.event.name) {
+          sub.hidden = false;
+          sub.textContent = `${data.event.name}${data.event.dates ? ' · ' + data.event.dates : ''}`;
+        } else { sub.hidden = true; }
         const html = data.restaurants.map((r) => {
           const dot = r.image
             ? `<div class="logo-dot"><img src="${esc(r.image)}" alt="" /></div>`
             : `<div class="logo-dot">${esc(initials(r))}</div>`;
-          const inner = `${dot}
-            <div class="info"><div class="name">${esc(r.name)}</div>${r.tagline ? `<div class="sub">${esc(r.tagline)}</div>` : ''}${status(r)}</div>`;
+          const inner = `<div class="store-top">${dot}
+            <div class="info"><div class="name">${esc(r.name)}</div>${r.tagline ? `<div class="sub">${esc(r.tagline)}</div>` : ''}${status(r)}</div></div>${cta(r)}`;
           // Every card is a link, even before the restaurant adds its menu (that page says "Menu coming soon").
-          return `<a class="store ${r.listed ? '' : 'soon'}" href="/menu.html?r=${encodeURIComponent(r.id)}">${inner}<span class="chev">›</span></a>`;
+          return `<a class="store ${r.listed ? '' : 'soon'}" href="/menu.html?r=${encodeURIComponent(r.id)}">${inner}</a>`;
         }).join('');
         document.getElementById('list').innerHTML = html || '<div class="card center"><h3>Coming soon</h3><p class="muted">Restaurants haven\'t been added yet. Check back soon!</p></div>';
       }).catch((e) => { document.getElementById('list').innerHTML = `<p class="error">${esc(e.message)}</p>`; });

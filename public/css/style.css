@@ -531,3 +531,79 @@ table.plain .req, .kitchen .req { color: #8a6d12; text-decoration: none; }
 .pickup-items { margin: 4px 0 0; padding-left: 1.2em; text-align: left; line-height: 1.4; }
 .pickup-items .item-note { color: var(--gold); font-style: italic; font-weight: 600; }
 .stopcard .pickup-items { margin-top: 8px; color: var(--ink); }
+
+
+/* =====================================================================
+   t110u: bigger restaurant cards + tighter phone-first layout
+   ===================================================================== */
+.stores { gap: 12px; margin-top: 8px; }
+a.store {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 14px;
+  border: 3px solid var(--gold);
+  border-radius: 18px;
+  background: linear-gradient(180deg, #2a200c 0%, #141414 72%);
+  box-shadow: 0 0 22px rgba(227, 185, 63, .28), 0 8px 22px rgba(0,0,0,.5);
+  text-decoration: none;
+}
+a.store:hover, a.store:focus-visible {
+  border-color: var(--gold-light);
+  box-shadow: 0 0 32px rgba(227, 185, 63, .45), 0 10px 26px rgba(0,0,0,.55);
+  transform: translateY(-1px);
+  outline: none;
+}
+a.store:active {
+  transform: scale(.985);
+  box-shadow: 0 0 12px rgba(227, 185, 63, .3), 0 2px 8px rgba(0,0,0,.5);
+}
+.store-top { display: flex; align-items: center; gap: 14px; width: 100%; }
+.store .logo-dot {
+  flex: 0 0 96px;
+  width: 96px;
+  height: 96px;
+  font-size: 1.85rem;
+  border: 3px solid var(--gold-light);
+}
+.store .name { font-size: 2.15rem; line-height: 1.05; }
+.store .sub { font-size: .95rem; margin-top: 2px; }
+.store .chev { display: none; }
+.store-go { display: block; width: 100%; text-align: center; box-sizing: border-box; pointer-events: none; padding: 13px 16px; font-size: 1.1rem; }
+.store-pill { display: inline-block; margin-top: 8px; font-size: .8rem; padding: 5px 11px; max-width: 100%; }
+.store-pill.ok { background: var(--gold); color: #111; }
+.store-pill.wait { background: #2a2416; color: var(--gold-light); border: 1px solid var(--olive); }
+
+header.brand { padding: 10px 14px 0; }
+header.brand .logo { font-size: 2.55rem; }
+header.brand .tagline { margin: 2px 0 4px; font-size: .88rem; }
+header.brand .back, a.backlink { margin: 0 0 2px; }
+h1 { font-size: 2.15rem; margin: 10px 0 2px; }
+h2 { font-size: 1.4rem; margin: 12px 0 6px; }
+.lead, .sub { margin: 0 0 8px; }
+.card { padding: 12px; margin: 8px 0; }
+.paper { padding: 12px; margin: 8px 0; }
+.time-strip { margin: 6px 0 8px; gap: 6px; }
+#menu .item { padding: 10px 2px; }
+#menu .add-note { margin-top: 6px; }
+.cart-line { margin-top: 4px; }
+.item { padding: 10px 4px; min-height: 52px; }
+.menu-item { padding: 8px 0; }
+.staff { margin: 18px 0 6px; padding-top: 12px; }
+.staff h2 { font-size: 1.15rem; margin: 0 0 8px; }
+.staff-btns { gap: 8px; }
+.staff-btns .btn { padding: 12px; min-height: 48px; font-size: 1rem; }
+.site-foot { padding: 16px 14px 24px; }
+.pickup-banner { margin: 8px 0; padding: 12px; }
+.pickup-banner .pickup-line { font-size: 1.2rem; margin: 0 0 2px; }
+.pickup-banner .countdown { font-size: 1.5rem; margin: 0; }
+.pickup-stop { margin: 8px 0 0; }
+.live-line { margin: 6px 2px 0; }
+main { padding: 4px 14px 100px; }
+a.link { margin: 10px 0; }
+.code-card { padding: 12px; margin: 8px 0; }
+#pay-note, #team-note { margin: 4px 0 8px; font-size: .9rem; }

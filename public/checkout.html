@@ -39,7 +39,7 @@
     <!-- STEP 2: TIP (optional) -->
     <section class="card step" data-step="2" hidden>
       <h2>Add a tip?</h2>
-      <p class="muted">Optional - and all of it goes to your driver and the kitchen.</p>
+      <p class="muted">Optional. Split between your driver and the kitchen.</p>
       <div class="tips" id="tips"></div>
       <div id="custom-wrap" hidden><label>Custom tip ($)<input id="custom-tip" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" /></label></div>
       <p class="center" id="tip-note"></p>
@@ -49,10 +49,10 @@
     <!-- STEP 3: LOCATION (required) -->
     <section class="card step" data-step="3" hidden>
       <h2>Share your location</h2>
-      <p class="muted">Campsites don't have street addresses, so your driver comes to your pin. We'll use this pin for the rest of checkout.</p>
+      <p class="muted">Share once — we'll use this pin for checkout and your driver.</p>
       <button class="block gps-btn" id="gps" type="button">📍 Share my location</button>
       <p id="gps-status" class="muted center"></p>
-      <p class="muted center">You can drag the pin or tap the map if it's off. If GPS was denied, drop a pin or try again.</p>
+      <p class="muted center">Drag the pin if it's off, or drop one if GPS is denied.</p>
       <div class="map" id="map"></div>
       <label>Campsite / site number<input id="campsite" placeholder="e.g. B-42" autocomplete="off" /></label>
       <label>Location note (optional)<input id="location_note" placeholder="e.g. Blue tent by the water station" /></label>
