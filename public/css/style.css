@@ -957,3 +957,11 @@ body.wide .card { padding: 8px 10px; }
 .paper .sub, .paper .lead { text-shadow: none; }
 #k-orders table.plain td.nm { white-space: normal; max-width: 130px; }
 #k-orders table.plain td.nm .req { white-space: normal; }
+
+/* t118u: ready-for-pickup driver banner + per-vendor owed table + dispatch alert */
+.pickup-banner.is-ready { border-color: var(--ok); box-shadow: 0 0 0 2px rgba(111,191,115,.35); }
+.pickup-banner.is-ready .pickup-line, .pickup-banner.is-ready .countdown { color: #8fe08f; }
+#dispatch-alert { text-align: left; font-weight: 700; margin: 8px 0; padding: 10px 12px; }
+.owed-split { margin-top: 4px; }
+.owed-split th { font-size: .75rem; }
+.stopcard .rn .ready-tag, .ready-tag { color: var(--ok); font-weight: 800; }

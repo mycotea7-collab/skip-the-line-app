@@ -182,15 +182,16 @@ router.post('/restaurants/:rid/window/open', (req, res, next) => {
     next(e);
   }
 });
-router.post('/batches/:id/close', (req, res) => res.json(batches.closeWindow(Number(req.params.id))));
-router.post('/batches/:id/ready', (req, res, next) => {
-  try {
-    res.json(batches.markReady(Number(req.params.id)));
-  } catch (e) {
-    next(e);
-  }
-});
-
+router.post('/batches/:id/close', wrap(async (req, res) => {
+  const closed = batches.closeWindow(Number(req.params.id));
+  if (closed) await dispatch.dispatchBatch(closed.id);
+  res.json(closed ? (batches.getBatch(closed.id) || closed) : closed);
+}));
+router.post('/batches/:id/ready', wrap(async (req, res) => {
+  const ready = batches.markReady(Number(req.params.id));
+  await dispatch.dispatchPending();
+  res.json(ready ? (batches.getBatch(ready.id) || ready) : ready);
+}));
 /** Everything the admin map needs: drivers, restaurant pickup pins, live deliveries. */
 router.get('/map', (req, res) => {
   const ev = events.getActiveEvent();
@@ -414,6 +415,7 @@ router.get('/owed', (req, res) => {
     driver_fee_cents,
     driver_tip_cents,
     assumption: `Restaurants get ${100 - cut}% of food sales${cut ? ` (owner keeps ${cut}%)` : ''}. Of each $${(config.deliveryFeeCents/100).toFixed(0)} delivery fee the platform keeps $${(feeCut/100).toFixed(0)} and the driver gets $${(feeShare/100).toFixed(0)}, plus ${config.tipDriverPercent}% of the tip. Each restaurant's tip share is shown separately.`,
+    unassigned: dispatch.unassignedWaiting(ev.id),
   });
 });
 

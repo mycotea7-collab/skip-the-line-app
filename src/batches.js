@@ -219,8 +219,8 @@ function closeWindow(batchId) {
     if (o.status === 'placed') orders.setStatus(o.id, 'accepted', 'Order window closed - accepted');
     orders.setStatus(o.id, 'preparing', `Order window closed - cooking from ${iso(b.closes_at)}, pickup at ${iso(pickupAt)}`);
   }
-  // Late require avoids a circular import (dispatch uses batches).
-  require('./dispatch').dispatchBatch(b.id).catch((e) => console.error('[dispatch]', e));
+  // Routes and the 15s tick call dispatch after this returns, so tests that
+  // close a window synchronously still get a batch object back immediately.
   return getBatch(b.id);
 }
 

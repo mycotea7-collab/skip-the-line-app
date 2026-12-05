@@ -18,6 +18,7 @@ const { db } = require('../db');
 const events = require('../events');
 const batches = require('../batches');
 const orders = require('../orders');
+const dispatch = require('../dispatch');
 const demoSeed = require('../demoSeed');
 const { validateLogo } = require('../logo');
 
@@ -108,20 +109,26 @@ router.post('/:rid/window/open', (req, res, next) => {
   }
 });
 
-router.post('/:rid/batches/:bid/close', (req, res) => {
+router.post('/:rid/batches/:bid/close', async (req, res, next) => {
   const s = scope(req, res);
   const b = s && ownBatch(s, req.params.bid, res);
   if (!b) return;
   if (b.status !== 'open') return res.status(409).json({ error: 'This window is already closed.' });
-  res.json(batches.closeWindow(b.id));
+  try {
+    const closed = batches.closeWindow(b.id);
+    await dispatch.dispatchBatch(closed.id);
+    res.json(batches.getBatch(closed.id) || closed);
+  } catch (e) { next(e); }
 });
 
-router.post('/:rid/batches/:bid/ready', (req, res, next) => {
+router.post('/:rid/batches/:bid/ready', async (req, res, next) => {
   const s = scope(req, res);
   const b = s && ownBatch(s, req.params.bid, res);
   if (!b) return;
   try {
-    res.json(batches.markReady(b.id));
+    const ready = batches.markReady(b.id);
+    await dispatch.dispatchPending();
+    res.json(batches.getBatch(ready.id) || ready);
   } catch (e) {
     next(e);
   }

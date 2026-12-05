@@ -28,6 +28,7 @@ const { db } = require('../db');
 const orders = require('../orders');
 const dispatch = require('../dispatch');
 const batches = require('../batches');
+const config = require('../config');
 const alerts = require('../deliveryAlerts');
 const { computeEta } = require('../eta');
 const { validateLocation } = require('../geo');
@@ -48,6 +49,16 @@ router.param('id', (req, res, next, id) => {
   next();
 });
 
+function publicDelivery(o) {
+  const { delivery_code, public_token, ...safe } = orders.hydrate(o); // never show the driver the code
+  return {
+    ...safe, eta: computeEta(o), stage: orders.stage(o), payout_cents: orders.driverPayoutCents(o),
+    nav_url: `https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}&travelmode=driving`,
+    unassigned: !o.driver_id,
+    claimable: !o.driver_id,
+  };
+}
+
 router.get('/', (req, res) => {
   const list = req.driverScope
     ? db.prepare('SELECT id, name, phone, is_available, lat, lng, location_at, run_restaurant_id FROM drivers WHERE id = ?').all(req.driverScope.id)
@@ -65,13 +76,20 @@ router.get('/:id/deliveries', (req, res) => {
        ORDER BY CASE WHEN o.status IN ('delivered','cancelled') THEN 1 ELSE 0 END, o.batch_id, o.route_seq, o.id`
     )
     .all(driver.id)
-    .map((o) => {
-      const { delivery_code, public_token, ...safe } = orders.hydrate(o); // never show the driver the code
-      return {
-        ...safe, eta: computeEta(o), stage: orders.stage(o), payout_cents: orders.driverPayoutCents(o),
-        nav_url: `https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}&travelmode=driving`,
-      };
-    });
+    .map((o) => publicDelivery(o));
+  // Unassigned cooking/ready orders this driver can still see (and take), so a
+  // ready batch is never invisible just because no one on that team was on shift.
+  const waiting = db
+    .prepare(
+      `SELECT o.*, b.pickup_at, b.status AS batch_status FROM orders o JOIN batches b ON b.id = o.batch_id
+       WHERE o.driver_id IS NULL AND o.status IN ('accepted','preparing') AND b.status IN ('cooking','ready')
+       ORDER BY b.pickup_at, o.id`
+    )
+    .all()
+    .filter((o) => dispatch.canClaim(driver, o))
+    .map((o) => ({ ...publicDelivery(o), unassigned: true, claimable: true }));
+  const seenIds = new Set(rows.map((o) => o.id));
+  waiting.forEach((o) => { if (!seenIds.has(o.id)) rows.push(o); });
   // "Earned today" = driver's fee share + tip share of every order delivered since local midnight.
   const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
   const todayRows = db
@@ -109,9 +127,11 @@ router.get('/:id/deliveries', (req, res) => {
         restaurant_name: o.restaurant_name,
         pickup_at: o.pickup_at,
         batch_id: o.batch_id,
-        assigned: true,
+        assigned: mine.some((x) => x.driver_id === driver.id),
         picked_up: mine.every((x) => x.status === 'out_for_delivery'),
         order_count: mine.length,
+        ready: o.batch_status === 'ready' || mine.some((x) => x.ready_for_pickup),
+        status: o.batch_status || null,
       };
     }
     const rid = driver.run_restaurant_id;
@@ -130,7 +150,9 @@ router.get('/:id/deliveries', (req, res) => {
       batch_id: w.id || null,
       assigned: false,
       picked_up: false,
+      ready: w.status === 'ready',
       status: w.status,
+      order_count: 0,
     };
   })();
   res.json({
@@ -144,6 +166,7 @@ router.get('/:id/deliveries', (req, res) => {
       tip_driver_percent: require('../config').tipDriverPercent,
     },
     restaurants: ev ? ev.restaurants.filter(events.isListed).map((r) => ({ id: r.id, name: r.name })) : [],
+    unassigned: dispatch.unassignedWaiting(ev && ev.id).filter((w) => !driver.run_restaurant_id || w.restaurant_id === driver.run_restaurant_id || !dispatch.teamDrivers(w.restaurant_id).length),
   });
 });
 
@@ -188,11 +211,23 @@ function ownOrder(req, res) {
   return order;
 }
 
-/** Step 1 "Accept": the driver has seen the job. */
+/** Step 1 "Accept" — also used to claim an unassigned ready/cooking order. */
 router.post('/:id/orders/:orderId/accept', (req, res) => {
-  const o = ownOrder(req, res);
-  if (!o) return;
+  const driver = getDriver(req.params.id);
+  if (!driver) return res.status(404).json({ error: 'Driver not found.' });
+  let o = orders.getOrder(Number(req.params.orderId));
+  if (!o) return res.status(404).json({ error: 'Delivery not found.' });
+  if (o.driver_id && o.driver_id !== driver.id) return res.status(404).json({ error: 'Delivery not assigned to this driver.' });
   if (['delivered', 'cancelled'].includes(o.status)) return res.status(409).json({ error: `This order is ${o.status}.` });
+  if (!o.driver_id) {
+    if (!dispatch.canClaim(driver, o)) return res.status(409).json({ error: "This order is waiting for this restaurant's team." });
+    if (!driver.is_available) return res.status(409).json({ error: 'Go on shift to take this order.' });
+    const room = config.maxStopsPerDriver - activeCount(driver.id);
+    if (room < 1) return res.status(409).json({ error: 'You already have 10 stops.' });
+    db.prepare("UPDATE orders SET driver_id = ?, updated_at = datetime('now') WHERE id = ?").run(driver.id, o.id);
+    orders.addOrderEvent(o.id, o.status, `Driver assigned: ${driver.name} (#${driver.id}) — took a waiting order`);
+    o = orders.getOrder(o.id);
+  }
   if (!o.driver_accepted_at) {
     db.prepare('UPDATE orders SET driver_accepted_at = ? WHERE id = ?').run(new Date().toISOString(), o.id);
     orders.addOrderEvent(o.id, o.status, `Driver #${o.driver_id} accepted`);

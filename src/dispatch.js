@@ -100,7 +100,16 @@ async function dispatchBatch(batchId) {
   const team = teamDrivers(batch.restaurant_id);
   if (team.length) return dispatchToTeam(batch, waiting, team);
 
-  const drivers = availableDrivers(batch.restaurant_id);
+  // Prefer drivers already on this restaurant (or with no team). If nobody
+  // qualifies — e.g. every on-shift driver is teamed to the other restaurant —
+  // fall back to any on-shift driver with spare capacity so the food is not
+  // left sitting with no one assigned.
+  let drivers = availableDrivers(batch.restaurant_id);
+  let fallback = false;
+  if (!drivers.length) {
+    drivers = availableDrivers(null);
+    fallback = drivers.length > 0;
+  }
   if (!drivers.length) return 0;
   const k = Math.min(drivers.length, Math.ceil(waiting.length / config.maxStopsPerDriver));
   const start = startPoint(batch, waiting);
@@ -125,6 +134,15 @@ async function dispatchBatch(batchId) {
     }
   }
   for (const id of touched) await rerouteDriver(batchId, id);
+  if (fallback) {
+    const ev = events.getRestaurant(batch.event_id, batch.restaurant_id);
+    const name = (ev && ev.name) || batch.restaurant_id;
+    const note = `No ${name} team driver was on shift, so these orders were given to any available driver.`;
+    const prev = batch.route_notes || '';
+    if (!prev.includes('any available driver')) {
+      db.prepare('UPDATE batches SET route_notes = ? WHERE id = ?').run((prev ? prev + ' ' : '') + note, batchId);
+    }
+  }
   return assigned;
 }
 
@@ -241,4 +259,48 @@ function unassignDriver(orderId, reason) {
   if (o) addOrderEvent(orderId, o.status, `Driver unassigned${reason ? ': ' + reason : ''}`);
 }
 
-module.exports = { dispatchBatch, dispatchPending, unassignDriver, rerouteDriver, availableDrivers, teamDrivers, resplitBatch, rebalanceRestaurant, assignTeam, defaultTeamFor };
+
+/**
+ * Closed batches that still have unassigned cooking/ready orders.
+ * Used so the admin screen can warn, and so drivers can still see work
+ * waiting even when auto-assign had no one to give it to.
+ */
+function unassignedWaiting(eventId) {
+  const sql = `SELECT b.id AS batch_id, b.event_id, b.restaurant_id, b.status AS batch_status, b.pickup_at,
+      COUNT(*) AS order_count
+    FROM orders o JOIN batches b ON b.id = o.batch_id
+    WHERE b.status IN ('cooking','ready') AND o.driver_id IS NULL AND o.status IN ('accepted','preparing')
+      ${eventId ? "AND b.event_id = ?" : ""}
+    GROUP BY b.id
+    ORDER BY b.pickup_at ASC`;
+  const rows = eventId ? db.prepare(sql).all(eventId) : db.prepare(sql).all();
+  return rows.map((r) => {
+    const rest = events.getRestaurant(r.event_id, r.restaurant_id);
+    const name = (rest && rest.name) || r.restaurant_id;
+    const teamOn = teamDrivers(r.restaurant_id).length;
+    const anyOn = availableDrivers(null).length;
+    const why = !anyOn
+      ? 'No driver is on shift.'
+      : !teamOn
+        ? `No driver on the ${name} team is on shift.`
+        : 'Drivers may be at the 10-stop cap.';
+    const ready = r.batch_status === 'ready';
+    return {
+      ...r,
+      restaurant_name: name,
+      ready,
+      message: `${r.order_count} order${r.order_count === 1 ? '' : 's'} at ${name} ${ready ? 'are ready for pickup' : 'are waiting'} and have no driver. ${why}`,
+    };
+  });
+}
+
+/** Can this driver take an unassigned order? Same team, no team, or no one on that team is on shift. */
+function canClaim(driver, order) {
+  if (!driver || !order || order.driver_id) return false;
+  if (['delivered', 'cancelled', 'out_for_delivery'].includes(order.status)) return false;
+  if (!driver.run_restaurant_id || driver.run_restaurant_id === order.restaurant_id) return true;
+  return teamDrivers(order.restaurant_id).length === 0;
+}
+
+module.exports = { dispatchBatch, dispatchPending, unassignDriver, rerouteDriver, availableDrivers, teamDrivers, resplitBatch, rebalanceRestaurant, assignTeam, defaultTeamFor, unassignedWaiting, canClaim };
+

@@ -18,7 +18,7 @@
   <title>Driver | Skip the Line</title>
   <meta name="description" content="Driver staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t115" />
+  <link rel="stylesheet" href="/css/style.css?v=t118" />
 </head>
 <body>
   <main>
@@ -46,7 +46,7 @@
     <a class="link" href="/">‹ Home</a>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t115"></script>
+  <script src="/js/common.js?v=t118"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token'); // the driver's own login (QR code or typed code)
@@ -102,15 +102,18 @@
     // Where an order is in the driver's 4 steps.
     function stateOf(o) {
       if (o.status === 'delivered') return { key: 'done', word: 'Delivered' };
-      if (!o.driver_accepted_at && ['accepted', 'preparing', 'placed'].includes(o.status)) return { key: 'new', word: 'New' };
       if (o.status === 'out_for_delivery' && o.on_the_way_at) return { key: 'way', word: 'On the way' };
       if (o.status === 'out_for_delivery') return { key: 'picked', word: 'Picked up' };
-      return { key: 'accepted', word: 'Accepted' };
+      const ready = o.ready_for_pickup || o.batch_status === 'ready';
+      if (o.unassigned || o.claimable) return { key: 'claim', word: ready ? 'Ready for pickup' : 'Waiting' };
+      if (!o.driver_accepted_at && ['accepted', 'preparing', 'placed'].includes(o.status)) return { key: ready ? 'new' : 'new', word: ready ? 'Ready for pickup' : 'New' };
+      return { key: 'accepted', word: ready ? 'Ready for pickup' : 'Accepted' };
     }
     // The one gold button for the order's state.
     function actionFor(o) {
       const st = stateOf(o).key;
-      if (st === 'new') return `<button class="block" data-accept="${o.id}">Accept order</button>`;
+      if (st === 'claim') return `<button class="block" data-accept="${o.id}">Take this order</button>${data && data.driver && !data.driver.is_available ? '<p class="muted">Go on shift first.</p>' : ''}`;
+      if (st === 'new') return `<button class="block" data-accept="${o.id}">${o.ready_for_pickup || o.batch_status === 'ready' ? 'Accept — ready for pickup' : 'Accept order'}</button>`;
       if (st === 'accepted') {
         const ready = o.batch_status === 'ready' || o.ready_for_pickup || Date.now() >= Date.parse(o.pickup_at);
         return ready ? `<button class="block" data-pick="${o.batch_id}">Picked up the food</button>`
@@ -141,7 +144,9 @@
       const name = p.restaurant_name || 'the restaurant';
       $('pickup-banner').hidden = false;
       const due = Date.parse(p.pickup_at) <= Date.now();
-      $('pickup-line').textContent = (p.picked_up ? 'Picked up ' : 'Pickup ') + name + ' ' + clockShort(p.pickup_at);
+      const ready = !p.picked_up && (p.ready || p.status === 'ready');
+      $('pickup-banner').classList.toggle('is-ready', ready);
+      $('pickup-line').textContent = (p.picked_up ? 'Picked up ' : ready ? 'Ready for pickup ' : 'Pickup ') + name + ' ' + clockShort(p.pickup_at);
       $('pickup-count').hidden = !!p.picked_up;
       $('pickup-count').dataset.until = p.picked_up ? '' : p.pickup_at;
       $('pickup-count').textContent = p.picked_up ? '' : (due ? 'now' : '· ' + minsLeft(p.pickup_at));
@@ -208,8 +213,8 @@
           $('jobs').innerHTML = active.map((o) => `<a class="card stopcard" href="#o=${o.id}">
               <div class="top"><span class="rn">#${o.route_seq || '?'} ${esc(o.campsite || 'Pin')} · ${esc(o.customer_name)}</span><span class="pay">${money(o.payout_cents)}</span></div>
               <div class="items-line">${items(o)}</div>
-              <div class="muted">${esc(o.restaurant_name)} · ${esc(stateOf(o).word)}${o.eta && o.eta.eta_at ? ` · ETA ${clock(o.eta.eta_at)}` : ` · pickup ${clock(o.pickup_at)}`}</div>
-            </a>`).join('') || '<div class="card center muted">No deliveries yet</div>';
+              <div class="muted">${esc(o.restaurant_name)} · <span class="${(o.ready_for_pickup || o.batch_status === 'ready') && !['out_for_delivery','delivered'].includes(o.status) ? 'ready-tag' : ''}">${esc(stateOf(o).word)}</span>${o.eta && o.eta.eta_at ? ` · ETA ${clock(o.eta.eta_at)}` : ` · pickup ${clock(o.pickup_at)}`}</div>
+            </a>`).join('') || '<div class="card center muted">No deliveries yet. Stay on shift — orders show up here when a window closes or the kitchen marks them ready.</div>';
           if (done.length) $('jobs').insertAdjacentHTML('beforeend', `<details class="card"><summary>Delivered today (${done.length})</summary>${done.map((o) => `<div class="muted">#${o.id} ${esc(o.campsite || '')} · ${esc(o.restaurant_name)} · ${money(o.payout_cents)}</div>`).join('')}</details>`);
           show();
         }
