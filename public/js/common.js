@@ -1,4 +1,4 @@
-const APP_BUILD = 't158';
+const APP_BUILD = 't160';
 /* common.js - helpers shared by all pages: brand header, money formatting,
  * API calls, cart storage. */
 
@@ -555,6 +555,125 @@ function nowClock() {
   return new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
 }
 
+
+
+/**
+ * Paper receipts for a pickup: one receipt per order, printed with window.print()
+ * on 80mm (or 58mm) thermal paper or a regular printer. Never includes the
+ * customer's 4-digit delivery code.
+ * @param {object[]} list orders (full totals, customer, items, window times)
+ */
+function formatReceiptWhen(iso) {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleString('en-US', {
+      timeZone: 'America/New_York',
+      month: 'short', day: 'numeric', year: 'numeric',
+      hour: 'numeric', minute: '2-digit',
+    }) + ' ET';
+  } catch {
+    return String(iso);
+  }
+}
+
+function formatReceiptPhone(p) {
+  const d = String(p || '').replace(/\D/g, '');
+  if (d.length === 10) return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
+  if (d.length === 11 && d[0] === '1') return `(${d.slice(1, 4)}) ${d.slice(4, 7)}-${d.slice(7)}`;
+  return String(p || '').trim();
+}
+
+function receiptAddress(o) {
+  const parts = [o.address_line1, o.city, o.zip].map((s) => String(s || '').trim()).filter(Boolean);
+  const lines = [];
+  if (o.campsite) lines.push(String(o.campsite).trim());
+  if (parts.length) lines.push(parts.join(', '));
+  return lines;
+}
+
+function receiptPaymentLine(o) {
+  const total = money(o.total_cents || 0);
+  if (o.payment_method === 'stripe' && (o.payment_status === 'paid' || o.payment_status === 'succeeded')) {
+    return `Paid online · ${total}`;
+  }
+  if (o.payment_status === 'collected_on_delivery') return `Cash on delivery · Paid ${total}`;
+  return `Cash on delivery · Collect ${total}`;
+}
+
+function receiptWindowLine(o) {
+  const opens = o.opens_at || (o.batch && o.batch.opens_at);
+  const closes = o.closes_at || (o.batch && o.batch.closes_at);
+  const pickup = o.pickup_at || (o.batch && o.batch.pickup_at);
+  const bits = [];
+  if (opens && closes) bits.push(`Pickup window ${clock(opens)}–${clock(closes)}`);
+  else if (closes) bits.push(`Window closes ${clock(closes)}`);
+  if (pickup) bits.push(`pickup ${clock(pickup)}`);
+  return bits.join(' · ');
+}
+
+function receiptItemPrice(i) {
+  if (i.line_total_cents != null) return money(i.line_total_cents);
+  if (i.unit_price_cents != null) return money(i.unit_price_cents * (i.qty || 1));
+  if (i.price != null) return '$' + (Number(i.price) * (i.qty || 1)).toFixed(2);
+  return '';
+}
+
+function receiptHtml(o) {
+  const stop = o.route_seq ? ` · Stop ${o.route_seq}` : '';
+  const addr = receiptAddress(o);
+  const notes = [o.location_note, o.notes].map((s) => String(s || '').trim()).filter(Boolean);
+  const items = (o.items || []).map((i) => {
+    const note = i.note ? `<div class="stl-r-note">${esc(i.note)}</div>` : '';
+    return `<tr><td>${i.qty || 1}× ${esc(i.name || '')}${note}</td><td class="stl-r-amt">${receiptItemPrice(i)}</td></tr>`;
+  }).join('');
+  const tax = Number(o.tax_cents) ? `<tr><td>Tax${o.tax_rate_percent ? ` (${o.tax_rate_percent}%)` : ''}</td><td class="stl-r-amt">${money(o.tax_cents)}</td></tr>` : '';
+  const win = receiptWindowLine(o);
+  const placed = formatReceiptWhen(o.created_at);
+  return `<article class="stl-receipt">
+    <h1>SKIP THE LINE</h1>
+    <p class="stl-r-id">Order #${esc(String(o.id))}${stop}</p>
+    <p class="stl-r-who">${esc(o.customer_name || 'Customer')}</p>
+    ${o.customer_phone ? `<p>${esc(formatReceiptPhone(o.customer_phone))}</p>` : ''}
+    ${addr.map((l) => `<p>${esc(l)}</p>`).join('')}
+    ${notes.map((n) => `<p class="stl-r-note">Notes: ${esc(n)}</p>`).join('')}
+    <p class="stl-r-rest">From ${esc(o.restaurant_name || 'Restaurant')}</p>
+    <table class="stl-r-items">${items}</table>
+    <table class="stl-r-totals">
+      <tr><td>Subtotal</td><td class="stl-r-amt">${money(o.subtotal_cents || 0)}</td></tr>
+      ${tax}
+      <tr><td>Delivery fee</td><td class="stl-r-amt">${money(o.delivery_fee_cents || 0)}</td></tr>
+      <tr><td>Tip</td><td class="stl-r-amt">${money(o.tip_cents || 0)}</td></tr>
+      <tr class="stl-r-grand"><td>Total</td><td class="stl-r-amt">${money(o.total_cents || 0)}</td></tr>
+    </table>
+    <p class="stl-r-pay">${esc(receiptPaymentLine(o))}</p>
+    ${placed ? `<p>${esc(placed)}</p>` : ''}
+    ${win ? `<p>${esc(win)}</p>` : ''}
+  </article>`;
+}
+
+function printReceipts(list) {
+  const orders = (list || []).filter((o) => o && o.status !== 'cancelled');
+  if (!orders.length) {
+    alert('No orders to print.');
+    return;
+  }
+  let root = document.getElementById('stl-receipt-root');
+  if (!root) {
+    root = document.createElement('div');
+    root.id = 'stl-receipt-root';
+    root.className = 'stl-receipt-root';
+    root.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(root);
+  }
+  root.innerHTML = orders.map(receiptHtml).join('');
+  const cleanup = () => {
+    document.body.classList.remove('stl-printing');
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
+  document.body.classList.add('stl-printing');
+  setTimeout(() => window.print(), 50);
+}
 
 // Let Chrome offer "Add to Home screen" / Install app (HTTPS + this worker + the manifest).
 if ('serviceWorker' in navigator) {

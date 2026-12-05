@@ -159,7 +159,7 @@ Sign in at `/r`: **VENDOR PORTAL**, tap your restaurant, type your password (the
 code on your card), **Sign in** - or scan your QR code. The code must belong to the
 restaurant you tapped. Pill tabs **Orders | Sales | Menu & hours** and **Sign out**
 (`?tab=orders|totals|sales|menu` opens one directly).
-- **Orders:** "Time now", then a white card for one hour: window · "N of 20 orders" · Due
+- **Orders:** "Time now", then a white card for one hour: window · "N of 10 orders" · Due
   time, "Still collecting orders (closes in N min)", a black **Start cooking all** button
   (closes the window; then **Batch ready for pickup**), and an **Orders / Totals** switch.
   Orders = table `# Name | Time | one column per item`, with a Total row. Totals = big
@@ -226,8 +226,8 @@ confirm). The admin orders list also shows each order's delivery code
 | `MAX_TIP` | 100 | custom tip cap ($) |
 | `ZONE_CHECK` / `DELIVERY_ZIPS` | off / placeholders | optional ZIP check for street addresses |
 | `ORDER_WINDOW_MINUTES` / `PREP_MINUTES` | 60 / 30 | batch timing |
-| `MAX_STOPS_PER_DRIVER` | 10 | stops per driver per batch (20 per restaurant window with two team drivers) |
-| `HOURLY_ORDER_CAP` | 20 | default orders per hour per restaurant (each restaurant can change its own) |
+| `MAX_STOPS_PER_DRIVER` | 5 | stops per driver per batch (10 per restaurant window with two team drivers) |
+| `HOURLY_ORDER_CAP` | 10 | default orders per window per restaurant (each restaurant can change its own) |
 | `OWNER_CUT_PERCENT` | 0 | owner's cut of food sales in the "Owed to each restaurant" view |
 | `DRIVER_SPEED_KMH` / `STOP_MINUTES` | 15 / 3 | ETA assumptions |
 | `ETA_CHANGE_MINUTES` / `CLOSE_ALERT_METERS` / `CLOSE_ALERT_MINUTES` | 3 / 400 / 5 | text rules |
@@ -357,7 +357,7 @@ the live app. The festival QR code can point at either the landing page or strai
 - Orders placed before a restaurant's first window are pre-orders for its next
   scheduled `window_starts` time (no schedule = "not open yet"). Opening a window by
   hand brings the pre-orders into it.
-- Up to 10 stops per driver per batch, and 20 orders per restaurant window. AI is optional everywhere.
+- Up to 5 stops per driver per batch, and 10 orders per restaurant window. AI is optional everywhere.
 - Driver payout per order = $4 of the $10 delivery fee (business keeps $6, `PLATFORM_DELIVERY_CUT`) + 50% of the in-app tip.
 - The code text is sent even if the customer unticks ETA updates (it's the confirmation).
 - A driver can tap Picked up once the batch is marked ready **or** the pickup time has
@@ -399,7 +399,7 @@ Every window still ends with 30 minutes of cooking and then one driver pickup (7
 With four drivers you can run two teams of two: two drivers handle one restaurant's deliveries, two handle the other's.
 
 - **Assign teams:** Admin -> Drivers -> the **Team** column (or the Team box when adding a driver). New drivers are placed automatically on the restaurant with the fewest drivers, so adding four in a row gives 2 + 2. Choose "Any restaurant" for a driver who should help wherever needed.
-- **Smart split:** when a restaurant's window closes, its orders are divided evenly among its on-shift team drivers by area (each driver gets one cluster of campsites), then each driver's stops are ordered nearest-first with a 2-opt tidy-up (`src/teamSplit.js`, `src/routing.js`). No paid AI is used. Each team driver is capped at 10 stops, so a full window of 20 splits 10 and 10.
+- **Smart split:** when a restaurant's window closes, its orders are divided evenly among its on-shift team drivers by area (each driver gets one cluster of campsites), then each driver's stops are ordered nearest-first with a 2-opt tidy-up (`src/teamSplit.js`, `src/routing.js`). No paid AI is used. Each team driver is capped at 5 stops, so a full window of 10 splits 5 and 5.
 - **Drivers** see only their own stops, in order, with Get directions links. **Admin** sees everyone's split under Drivers -> "Smart split" and can press **Re-split** while a batch is cooking/ready.
 - Going on/off shift or changing a driver's team re-deals orders the driver has not accepted yet. A restaurant with no team driver on shift falls back to drivers with no team.
 - Pay default: $4 of each $10 delivery fee to the driver, $6 to the business.

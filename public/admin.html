@@ -27,7 +27,7 @@
   <title>Admin hub | Skip the Line</title>
   <meta name="description" content="Organizer staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t158" />
+  <link rel="stylesheet" href="/css/style.css?v=t160" />
   <style>
     .pills .s { display: none; }
     .hub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 20px; }
@@ -313,7 +313,7 @@
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <div id="print-area" hidden></div>
 
-  <script src="/js/common.js?v=t158"></script>
+  <script src="/js/common.js?v=t160"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     let state = { events: null, slots: [], map: null };
@@ -942,8 +942,23 @@
     $('print-customer').onclick = () => printCard('Festival food delivered to your campsite', '/api/admin/qr/customer.svg', '', 'Scan to order food, or go to', '/');
 
     // ---------- Orders by hour slot ----------
+    let lastBatchList = [], lastOrderList = [];
+    function adminPrintable(o, b) {
+      const batch = b || lastBatchList.find((x) => x.id === o.batch_id) || {};
+      return {
+        ...o,
+        delivery_code: undefined,
+        public_token: undefined,
+        opens_at: o.opens_at || batch.opens_at,
+        closes_at: o.closes_at || batch.closes_at,
+        pickup_at: o.pickup_at || batch.pickup_at,
+        restaurant_name: o.restaurant_name || batch.restaurant_name,
+      };
+    }
     async function loadBatches() {
       const [list, ords] = await Promise.all([api('/api/admin/batches'), api('/api/admin/orders')]);
+      lastBatchList = list;
+      lastOrderList = ords;
       $('batches').innerHTML = list.map((b) => {
         const mine = ords.filter((o) => o.batch_id === b.id);
         const food = mine.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + o.subtotal_cents, 0);
@@ -953,11 +968,13 @@
             <span><span class="badge ${b.status === 'open' ? 'placed' : ''}">${esc(label[b.status] || b.status)}</span> <span class="muted">${timer}</span></span></div>
           <div class="muted">${b.order_count} order(s) · ${money(food)} food · pickup ${clock(b.pickup_at)}${b.route_notes ? ' · route: ' + esc(b.route_notes) : ''}</div>
           <div class="actions">${b.status === 'open' ? `<button class="small" data-close="${b.id}">Close window now</button>` : ''}
-            ${b.status === 'cooking' ? `<button class="small" data-ready="${b.id}">Mark batch ready</button>` : ''}</div>
-          ${mine.length ? `<table class="list"><tr><th>#</th><th>Customer</th><th>Site</th><th>Status</th><th>Driver / stop</th><th>Total</th><th>Tip</th><th>Texts</th></tr>${mine.map((o) => `
+            ${b.status === 'cooking' ? `<button class="small" data-ready="${b.id}">Mark batch ready</button>` : ''}
+            ${mine.filter((o) => o.status !== 'cancelled').length ? `<button type="button" class="small secondary print-rcpt" data-print-slot="${b.id}">Print receipts</button>` : ''}</div>
+          ${mine.length ? `<table class="list"><tr><th>#</th><th>Customer</th><th>Site</th><th>Status</th><th>Driver / stop</th><th>Total</th><th>Tip</th><th>Texts</th><th></th></tr>${mine.map((o) => `
             <tr><td>${o.id}<div class="muted">code ${esc(o.delivery_code || '-')}</div></td><td>${esc(o.customer_name)}${(o.items || []).filter((i) => i.note).map((i) => `<div class="req">${esc(i.qty + '× ' + i.name + ': ' + i.note)}</div>`).join('')}${o.notes ? `<div class="req">${esc(o.notes)}</div>` : ''}</td><td>${esc(o.campsite || '')}</td><td><span class="badge ${esc(o.status)}">${esc(STATUS_LABELS[o.status] || o.status)}</span></td>
               <td>${esc(o.driver_name || '-')}${o.route_seq ? ' · #' + o.route_seq : ''}</td><td>${money(o.total_cents)}</td><td>${o.tip_cents ? money(o.tip_cents) : '-'}</td>
-              <td>${o.text_count ? `<a href="#texts" data-texts="${o.id}">${o.text_count}</a>` : '0'}</td></tr>`).join('')}</table>` : ''}
+              <td>${o.text_count ? `<a href="#texts" data-texts="${o.id}">${o.text_count}</a>` : '0'}</td>
+              <td>${o.status !== 'cancelled' ? `<button type="button" class="small secondary print-rcpt" data-print-order="${o.id}">Print</button>` : ''}</td></tr>`).join('')}</table>` : ''}
         </div>`;
       }).join('') || '<p class="muted">No order windows yet. Restaurants open them from their dashboard (or use "Open 1-hr window" above).</p>';
       const open = list.filter((b) => b.status === 'open').length;
@@ -968,6 +985,16 @@
       const b = e.target.closest('button');
       if (b && b.dataset.close) act(() => api(`/api/admin/batches/${b.dataset.close}/close`, { method: 'POST' }));
       if (b && b.dataset.ready) act(() => api(`/api/admin/batches/${b.dataset.ready}/ready`, { method: 'POST' }));
+      if (b && b.dataset.printSlot) {
+        const batch = lastBatchList.find((x) => String(x.id) === String(b.dataset.printSlot));
+        const list = lastOrderList.filter((o) => String(o.batch_id) === String(b.dataset.printSlot) && o.status !== 'cancelled')
+          .map((o) => adminPrintable(o, batch));
+        printReceipts(list);
+      }
+      if (b && b.dataset.printOrder) {
+        const o = lastOrderList.find((x) => String(x.id) === String(b.dataset.printOrder));
+        if (o) printReceipts([adminPrintable(o)]);
+      }
       const t = e.target.closest('[data-texts]');
       if (t) { textFilter = Number(t.dataset.texts); loadTexts(); }
     };

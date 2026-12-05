@@ -72,7 +72,7 @@ router.get('/:id/deliveries', (req, res) => {
   if (!driver) return res.status(404).json({ error: 'Driver not found.' });
   const rows = db
     .prepare(
-      `SELECT o.*, b.pickup_at, b.status AS batch_status FROM orders o LEFT JOIN batches b ON b.id = o.batch_id
+      `SELECT o.*, b.pickup_at, b.opens_at, b.closes_at, b.status AS batch_status FROM orders o LEFT JOIN batches b ON b.id = o.batch_id
        WHERE o.driver_id = ? AND (o.status IN ('placed','accepted','preparing','out_for_delivery') OR o.updated_at > datetime('now','-12 hours'))
        ORDER BY CASE WHEN o.status IN ('delivered','cancelled') THEN 1 ELSE 0 END, o.batch_id, o.route_seq, o.id`
     )
@@ -82,7 +82,7 @@ router.get('/:id/deliveries', (req, res) => {
   // an open window — the pickup button must not wait on a kitchen tap.
   const waiting = db
     .prepare(
-      `SELECT o.*, b.pickup_at, b.status AS batch_status FROM orders o JOIN batches b ON b.id = o.batch_id
+      `SELECT o.*, b.pickup_at, b.opens_at, b.closes_at, b.status AS batch_status FROM orders o JOIN batches b ON b.id = o.batch_id
        WHERE o.driver_id IS NULL AND o.status IN ('placed','accepted','preparing')
          AND b.status IN ('open','cooking','ready')
          AND IFNULL(o.payment_status,'') != 'awaiting_payment'
@@ -252,7 +252,7 @@ router.post('/:id/orders/:orderId/accept', (req, res) => {
     if (!dispatch.canClaim(driver, o, ob && ob.status)) return res.status(409).json({ error: "This order is waiting for this restaurant's team." });
     if (!driver.is_available) return res.status(409).json({ error: 'Go on shift to take this order.' });
     const room = settings.live().max_stops_per_driver - activeCount(driver.id);
-    if (room < 1) return res.status(409).json({ error: 'You already have 10 stops.' });
+    if (room < 1) return res.status(409).json({ error: `You already have ${settings.live().max_stops_per_driver} stops.` });
     db.prepare("UPDATE orders SET driver_id = ?, updated_at = datetime('now') WHERE id = ?").run(driver.id, o.id);
     orders.addOrderEvent(o.id, o.status, `Driver assigned: ${driver.name} (#${driver.id}) — took a waiting order`);
     o = orders.getOrder(o.id);
@@ -319,7 +319,7 @@ router.post('/:id/batches/:batchId/pickup', async (req, res) => {
       driver.is_available = 1;
     }
     const room = settings.live().max_stops_per_driver - activeCount(driver.id) - claimed;
-    if (room < 1) return res.status(409).json({ error: 'You already have 10 stops.' });
+    if (room < 1) return res.status(409).json({ error: `You already have ${settings.live().max_stops_per_driver} stops.` });
     mine.push(o);
     claimed += 1;
   }

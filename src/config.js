@@ -75,10 +75,10 @@ const config = {
     return (key && String(process.env[key]).trim()) || 'change-me';
   })(),
 
-  // ASSUMPTION: each restaurant takes at most 20 orders per 1-hour window unless it
+  // ASSUMPTION: each restaurant takes at most 10 orders per window unless it
   // changes its own limit on its page. When a window is full, new orders roll into
   // the next window (they are not refused).
-  hourlyOrderCap: Math.max(1, Number.parseInt(process.env.HOURLY_ORDER_CAP, 10) || 20),
+  hourlyOrderCap: Math.max(1, Number.parseInt(process.env.HOURLY_ORDER_CAP, 10) || 10),
 
   // Restaurants are owed 100% of their food sales. Of each delivery fee the platform
   // keeps PLATFORM_DELIVERY_CUT (default $6 of $10) and the driver gets the rest.
@@ -97,8 +97,8 @@ const config = {
   orderWindowMinutes: Number(process.env.ORDER_WINDOW_MINUTES) || 60,
   prepMinutes: Number(process.env.PREP_MINUTES) || 30,
   // ASSUMPTION: one driver carries at most this many stops from a batch.
-  // 10 per driver, 20 per restaurant window (2 team drivers x 10).
-  maxStopsPerDriver: Number(process.env.MAX_STOPS_PER_DRIVER) || 10,
+  // 5 per driver, 10 per restaurant window (2 team drivers x 5).
+  maxStopsPerDriver: Number(process.env.MAX_STOPS_PER_DRIVER) || 5,
   // Opening hours ("6:00 AM–11:30 PM") use this zone, not the host clock.
   // Render's free plan often has no TZ (or UTC); the festival is Eastern unless
   // FESTIVAL_TZ is set.

@@ -15,10 +15,10 @@
  * is this restaurant belongs to its team. When the restaurant has team drivers on shift, the
  * whole batch is split between ALL of them (teamSplit.js: balanced counts, one compact area
  * each, nearest stop first), instead of the "as few drivers as needed" rule above. One team
- * driver on shift gets the batch (up to MAX_STOPS_PER_DRIVER, default 10). With no team
+ * driver on shift gets the batch (up to MAX_STOPS_PER_DRIVER, default 5). With no team
  * driver on shift it falls back to the behaviour above (unassigned drivers). Each team
- * driver is capped at MAX_STOPS_PER_DRIVER (10); leftover stops stay unassigned so a
- * 20-order window splits 10 and 10 between two teammates.
+ * driver is capped at MAX_STOPS_PER_DRIVER (5); leftover stops stay unassigned so a
+ * 10-order window splits 5 and 5 between two teammates.
  * The split happens when the window closes (drivers see their stops while the food cooks) and
  * re-balances by itself when a team driver goes on/off shift or changes team, as long as the
  * driver hasn't accepted the stop yet. Admin can force a fresh split (resplitBatch).

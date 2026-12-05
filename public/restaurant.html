@@ -24,7 +24,7 @@
   <title>Vendor portal | Skip the Line</title>
   <meta name="description" content="Restaurant staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t158" />
+  <link rel="stylesheet" href="/css/style.css?v=t160" />
 </head>
 <body class="portal">
   <main>
@@ -103,7 +103,7 @@
     </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t158"></script>
+  <script src="/js/common.js?v=t160"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token');
@@ -158,6 +158,28 @@
     let selSlot = null, view = param('tab') === 'totals' ? 'totals' : 'orders';
     const pickSlot = () => data.slots.find((x) => x.id === selSlot)
       || data.slots.find((x) => x.status === 'open') || data.slots.find((x) => ['cooking', 'ready'].includes(x.status)) || data.slots[0];
+    const withWindow = (o, slot) => {
+      const s = slot || pickSlot() || {};
+      const r = (data && data.restaurant) || {};
+      return {
+        ...o,
+        opens_at: o.opens_at || s.opens_at,
+        closes_at: o.closes_at || s.closes_at,
+        pickup_at: o.pickup_at || s.pickup_at,
+        restaurant_name: o.restaurant_name || r.name,
+      };
+    };
+    const printableOrders = (slot) => {
+      const s = slot || pickSlot();
+      return ((s && s.orders) || []).filter((o) => o && o.status !== 'cancelled').map((o) => withWindow(o, s));
+    };
+    const findKitchenOrder = (id) => {
+      for (const s of (data && data.slots) || []) {
+        const o = (s.orders || []).find((x) => String(x.id) === String(id));
+        if (o) return withWindow(o, s);
+      }
+      return null;
+    };
     const range = (x) => `<b>${clock(x.opens_at)}–${clock(x.closes_at)}</b>`;
     function stateChip(x) {
       return x.status === 'open' ? `<span class="chip-s go">Open · closes in <span data-mins="${esc(x.closes_at)}">${minsLeft(x.closes_at)}</span> min</span>`
@@ -177,8 +199,9 @@
       x.orders.forEach((o) => o.items.forEach((i) => { if (!names.includes(i.name)) names.push(i.name); }));
       const qty = (o, n) => o.items.filter((i) => i.name === n).reduce((a, i) => a + i.qty, 0);
       const totals = names.map((n) => live.reduce((a, o) => a + qty(o, n), 0));
-      const action = x.status === 'open' ? `<button class="black kds-batch" data-close="${x.id}">Start cooking all</button>`
-        : x.status === 'cooking' ? `<button class="black kds-batch" data-ready="${x.id}">Batch ready for pickup</button>` : '';
+      const action = (x.status === 'open' ? `<button class="black kds-batch" data-close="${x.id}">Start cooking all</button>`
+        : x.status === 'cooking' ? `<button class="black kds-batch" data-ready="${x.id}">Batch ready for pickup</button>` : '')
+        + (live.length ? `<button type="button" class="kds-batch secondary print-rcpt" data-print-slot="${x.id}">Print receipts</button>` : '');
       const chips = data.slots.length > 1 ? `<div class="chips">${data.slots.slice(0, 8).map((s) => `<button type="button" class="chip small ${s.id === x.id ? 'on' : ''}" data-slot="${s.id}">${clock(s.opens_at)} · ${s.order_count}</button>`).join('')}</div>` : '';
       const closeLeft = x.status === 'open' ? minsLeft(x.closes_at) : 0;
       const pickupLeft = minsLeft(x.pickup_at);
@@ -209,7 +232,7 @@
             </header>
             <ul class="kds-items">${o.items.map((i) => `<li><b class="kds-qty">${i.qty}</b><span class="kds-item">${esc(i.name)}</span></li>`).join('')}</ul>
             ${mods.map((m) => `<div class="kds-mod ${m.urgent ? 'urgent' : ''}">${esc(m.text)}</div>`).join('')}
-            ${btn}
+            <div class="kds-actions">${btn}<button type="button" class="small secondary print-rcpt" data-print-order="${o.id}">Print</button></div>
           </article>`;
       }).join('') || '<p class="muted center kds-empty">No orders in this window yet</p>';
       const big = `<div class="big-totals">${names.map((n, k) => `<div><span>${esc(n)}</span><b>${totals[k]}</b></div>`).join('') || '<p class="foot">Nothing to make yet</p>'}</div>`;
@@ -249,6 +272,11 @@
       if (b.dataset.ready) act(() => rapi(`${base()}/batches/${b.dataset.ready}/ready`, { method: 'POST' }));
       if (b.dataset.bump) act(() => rapi(`${base()}/orders/${b.dataset.bump}/ready`, { method: 'POST', body: { ready: true } }));
       if (b.dataset.recall) act(() => rapi(`${base()}/orders/${b.dataset.recall}/ready`, { method: 'POST', body: { ready: false } }));
+      if (b.dataset.printSlot) printReceipts(printableOrders(pickSlot()));
+      if (b.dataset.printOrder) {
+        const o = findKitchenOrder(b.dataset.printOrder);
+        if (o) printReceipts([o]);
+      }
     };
 
     function itemLine(i) {

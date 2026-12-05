@@ -1043,6 +1043,9 @@ body.kds #top { background: #111; }
   border-radius: 6px; padding: 6px 8px;
 }
 .kds-mod.urgent { background: #e0242e; color: #fff; }
+.kds-actions { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+.kds-actions .kds-bump, .kds-actions .kds-done { margin-top: 0; }
+.kds-actions .print-rcpt { min-height: 44px; font-weight: 800; }
 .kds-bump, .kds-done {
   margin-top: auto;
   min-height: 56px;
@@ -1208,7 +1211,10 @@ body.portal #desk, body.wide main, body.kds #desk { padding-bottom: 88px; }
   .kds-qty { font-size: 2rem; }
   .kds-mod { font-size: 1.2rem; }
   .kds-timer { font-size: 1.5rem; }
-  .kds-bump, .kds-done { min-height: 64px; font-size: 1.5rem; }
+  .kds-actions { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+.kds-actions .kds-bump, .kds-actions .kds-done { margin-top: 0; }
+.kds-actions .print-rcpt { min-height: 44px; font-weight: 800; }
+.kds-bump, .kds-done { min-height: 64px; font-size: 1.5rem; }
   .kds-count, .kds-pickup { font-size: 1.3rem; }
   .kds-count b, .kds-pickup b { font-size: 1.45rem; }
 }
@@ -1698,3 +1704,77 @@ body.track .live-line { margin: 8px 0 12px; }
 }
 .admin-menu-photos .amp-row .amp-empty { display: block; }
 .admin-menu-photos .amp-name { flex: 1; font-weight: 700; font-size: 1rem; }
+
+
+/* Paper receipts: 80mm thermal (58mm also fits), also fine on letter paper. */
+.stl-receipt-root { display: none; }
+.print-offer {
+  position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom));
+  z-index: 60; background: #161616; color: #f3efe6;
+  border: 2px solid var(--gold, #d4af37); border-radius: 14px;
+  padding: 12px; display: grid; gap: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.45);
+}
+.print-offer[hidden] { display: none; }
+.print-offer p { margin: 0; font-weight: 800; }
+.print-offer .row { display: flex; gap: 8px; }
+.print-offer button { flex: 1; min-height: 48px; margin: 0; font-weight: 800; }
+.pickup-actions { display: grid; gap: 8px; margin: 8px 0; }
+.pickup-actions .pickup-go { position: sticky; bottom: 8px; }
+button.print-rcpt, .print-rcpt { font-weight: 800; }
+@media print {
+  @page { size: 80mm auto; margin: 4mm; }
+  html, body { background: #fff !important; color: #000 !important; }
+  body.stl-printing * { visibility: hidden; }
+  body.stl-printing #stl-receipt-root,
+  body.stl-printing #stl-receipt-root * { visibility: visible; }
+  body.stl-printing #stl-receipt-root {
+    display: block !important;
+    position: absolute; left: 0; top: 0; right: auto; width: 72mm; max-width: 80mm;
+    background: #fff !important; color: #000 !important;
+    margin: 0; padding: 0;
+  }
+  .stl-receipt {
+    background: #fff !important;
+    color: #000 !important;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.35;
+    width: 72mm;
+    max-width: 100%;
+    margin: 0 auto 8mm;
+    padding: 0;
+    page-break-after: always;
+    break-after: page;
+  }
+  .stl-receipt:last-child { page-break-after: auto; break-after: auto; }
+  .stl-receipt h1 {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 18px;
+    font-weight: 800;
+    color: #000 !important;
+    text-align: center;
+    margin: 0 0 8px;
+    letter-spacing: 0.04em;
+    background: none !important;
+  }
+  .stl-receipt p { margin: 0 0 4px; color: #000 !important; background: none !important; }
+  .stl-r-id { font-size: 18px; font-weight: 800; }
+  .stl-r-who { font-size: 16px; font-weight: 800; }
+  .stl-r-rest { margin: 8px 0; }
+  .stl-r-note { font-weight: 700; font-style: italic; }
+  .stl-receipt table { width: 100%; border-collapse: collapse; color: #000; background: #fff; }
+  .stl-receipt td { padding: 3px 0; vertical-align: top; color: #000 !important; background: none !important; }
+  .stl-r-amt { text-align: right; white-space: nowrap; padding-left: 8px; }
+  .stl-r-totals { margin-top: 8px; border-top: 2px solid #000; }
+  .stl-r-grand td { font-size: 18px; font-weight: 800; border-top: 2px solid #000; padding-top: 6px; }
+  .stl-r-pay { margin-top: 8px; font-size: 16px; font-weight: 800; }
+  img, video, canvas, svg, .app-build, .tabbar, .admin-tabbar { display: none !important; }
+}
+@media print and (max-width: 60mm) {
+  @page { size: 58mm auto; margin: 3mm; }
+  body.stl-printing #stl-receipt-root, .stl-receipt { width: 52mm; }
+  .stl-receipt, .stl-receipt td { font-size: 13px; }
+  .stl-receipt h1 { font-size: 16px; }
+}

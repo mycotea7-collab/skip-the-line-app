@@ -21,7 +21,7 @@
  * they're in before checkout. Before the first window of the day, orders
  * join the next scheduled window (status "upcoming" = pre-orders).
  * HOURLY CAP: each restaurant takes at most `hourly_cap` orders per window
- * (default HOURLY_ORDER_CAP = 20, editable on its page). A full window sends
+ * (default HOURLY_ORDER_CAP = 10, editable on its page). A full window sends
  * new orders to the next one, which starts when the full one closes.
  * "Stop taking orders" on the dashboard ends service: no new orders at all.
  * WINDOWS CLOSE ON THE CLOCK (Michael, t88u / t119u): each restaurant has a `window_offset`

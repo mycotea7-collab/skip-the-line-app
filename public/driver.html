@@ -26,7 +26,7 @@
   <title>Driver | Skip the Line</title>
   <meta name="description" content="Driver staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t158" />
+  <link rel="stylesheet" href="/css/style.css?v=t160" />
 </head>
 <body>
   <main>
@@ -43,6 +43,13 @@
       <div class="row"><label id="who-wrap">I am<select id="who"></select></label><label>Today's run<select id="run"></select></label></div>
       <p class="muted" id="team-note" hidden></p>
       <div id="jobs"></div>
+      <div id="print-offer" class="print-offer" hidden>
+        <p>Print receipts for this pickup?</p>
+        <div class="row">
+          <button type="button" id="print-offer-go">Print receipts</button>
+          <button type="button" class="secondary" id="print-offer-no">Not now</button>
+        </div>
+      </div>
       <div class="map driver-map" id="map"></div>
       <div class="card row" id="me" hidden>
         <button id="shift"></button><button class="secondary" id="gps">📍 Share GPS</button>
@@ -55,7 +62,7 @@
     <a class="link" href="/">‹ Home</a>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t158"></script>
+  <script src="/js/common.js?v=t160"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token'); // the driver's own login (QR code or typed code)
@@ -133,7 +140,7 @@
       if (st === 'way') return deliverBox(o);
       if (st === 'done') return '';
       if (!o.batch_id) return kitchenNote(o);
-      return `${kitchenNote(o)}<button class="block big-go" data-pick="${o.batch_id}">Picked up the food</button>`;
+      return `${kitchenNote(o)}<div class="pickup-actions"><button class="block big-go" data-pick="${o.batch_id}">Picked up the food</button><button type="button" class="block secondary print-rcpt" data-print-batch="${o.batch_id}">Print receipts</button></div>`;
     }
     const items = (o) => o.items.map((i) => `${i.qty}× ${esc(i.name)}${i.note ? ` <em class="item-note">(${esc(i.note)})</em>` : ''}`).join(', ');
     const itemList = (o) => (o.items || []).map((i) => `<li>${i.qty}× ${esc(i.name)}${i.note ? ` <em class="item-note">${esc(i.note)}</em>` : ''}</li>`).join('');
@@ -232,6 +239,7 @@
                 <div class="muted">${esc(o.restaurant_name)} · <span class="${isReady(o) && o.status !== 'out_for_delivery' ? 'ready-tag' : ''}">${esc(stateOf(o).word)}</span>${o.eta && o.eta.eta_at ? ` · ETA ${clock(o.eta.eta_at)}` : ` · pickup ${clock(o.pickup_at)}`}</div>
               </a>
               ${o.status === 'out_for_delivery' ? deliverBox(o) : ''}
+              <button type="button" class="small secondary print-rcpt" data-print-order="${o.id}">Print receipt</button>
             </div>`;
           // One big "Picked up the food" button per batch, always — even before the kitchen marks it ready.
           const pickupBar = (list) => {
@@ -239,7 +247,7 @@
             const byBatch = {};
             waiting.forEach((o) => { (byBatch[o.batch_id] || (byBatch[o.batch_id] = [])).push(o); });
             return Object.entries(byBatch).map(([bid, os]) =>
-              `${kitchenNote(os[0])}<button class="block big-go pickup-go" data-pick="${bid}">Picked up the food${os.length > 1 ? ` (${os.length} orders)` : ''}</button>`
+              `${kitchenNote(os[0])}<div class="pickup-actions"><button class="block big-go pickup-go" data-pick="${bid}">Picked up the food${os.length > 1 ? ` (${os.length} orders)` : ''}</button><button type="button" class="block secondary print-rcpt" data-print-batch="${bid}">Print receipts</button></div>`
             ).join('');
           };
           const sections = runs.map((run) => {
@@ -277,12 +285,37 @@
     $('run').onchange = (e) => act(() => dapi(`/api/drivers/${driverId}/run`, { method: 'POST', body: { restaurant_id: e.target.value || null } }));
     $('signout').onclick = () => { localStorage.removeItem('driverLogin'); location.href = token ? '/d' : '/admin'; };
     // Buttons work the same on the list and on the order detail.
+
+    const ordersForBatch = (bid) => (data.deliveries || []).filter((o) => String(o.batch_id) === String(bid) && o.status !== 'cancelled');
+    const offerPrintReceipts = (bid) => {
+      const box = $('print-offer');
+      if (!box) { printReceipts(ordersForBatch(bid)); return; }
+      box.hidden = false;
+      const go = $('print-offer-go');
+      const no = $('print-offer-no');
+      const close = () => { box.hidden = true; };
+      go.onclick = () => { close(); printReceipts(ordersForBatch(bid)); };
+      no.onclick = close;
+    };
+
     const onAction = (e) => {
       if (e.target.closest('.backlink')) { e.preventDefault(); location.hash = ''; return; }
       const b = e.target.closest('button');
       if (!b) return;
       if (b.dataset.accept) act(() => dapi(`/api/drivers/${driverId}/orders/${b.dataset.accept}/accept`, { method: 'POST' }));
-      if (b.dataset.pick) { b.disabled = true; act(() => dapi(`/api/drivers/${driverId}/batches/${b.dataset.pick}/pickup`, { method: 'POST' })).then(() => { b.disabled = false; }); }
+      if (b.dataset.pick) {
+        b.disabled = true;
+        const bid = b.dataset.pick;
+        act(() => dapi(`/api/drivers/${driverId}/batches/${bid}/pickup`, { method: 'POST' })).then(() => {
+          b.disabled = false;
+          offerPrintReceipts(bid);
+        });
+      }
+      if (b.dataset.printBatch) printReceipts(ordersForBatch(b.dataset.printBatch));
+      if (b.dataset.printOrder) {
+        const o = (data.deliveries || []).find((x) => String(x.id) === String(b.dataset.printOrder));
+        if (o) printReceipts([o]);
+      }
       if (b.dataset.way) act(() => dapi(`/api/drivers/${driverId}/orders/${b.dataset.way}/on-the-way`, { method: 'POST' }));
       if (b.dataset.done) {
         const code = $(`code-${b.dataset.done}`).value;

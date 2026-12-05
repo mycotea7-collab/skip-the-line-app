@@ -16,7 +16,7 @@
  *     menu: [{ id, name, description, price, category, available }] }
  *
  *   paused: true   // optional: "Stop taking orders" from the restaurant dashboard
- *   hourly_cap: 20 // optional: max orders per 1-hour window (default HOURLY_ORDER_CAP)
+ *   hourly_cap: 10 // optional: max orders per window (default HOURLY_ORDER_CAP)
  *   window_offset: 30 // optional: minutes past the hour its windows close on (restaurant-1 = 0, restaurant-2 = 30)
  *   hours: { opens: "07:00", closes: "14:00" } // optional opening hours in config.tz
  *          (default America/New_York, 24h). Outside them customers see "Closed" and orders are refused.
