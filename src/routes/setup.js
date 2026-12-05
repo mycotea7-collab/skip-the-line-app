@@ -36,7 +36,7 @@ router.get('/', (req, res) => {
   const ev = events.loadEvent(s.event_id);
   res.json({
     event: { id: ev.id, name: ev.name || '', dates: ev.dates || '' },
-    restaurant: { id: s.r.id, name: s.r.name, logo_text: s.r.logo_text || '', tagline: s.r.tagline || '', image: s.r.image || '', lat: s.r.lat ?? null, lng: s.r.lng ?? null, menu: s.r.menu },
+    restaurant: { id: s.r.id, name: s.r.name, logo_text: s.r.logo_text || '', tagline: s.r.tagline || '', image: s.r.image || '', lat: s.r.lat ?? null, lng: s.r.lng ?? null, menu: s.r.menu, fulfillment: events.fulfillmentOf(s.r) },
     listed: events.isListed(s.r),
     ai: Boolean(require('../config').openaiApiKey),
   });
@@ -51,6 +51,8 @@ router.put('/', (req, res, next) => {
       name: String(b.name || '').trim().slice(0, 80),
       logo_text: String(b.logo_text || '').trim().slice(0, 40),
       tagline: String(b.tagline || '').trim().slice(0, 120),
+      // Signing up through the restaurant portal makes them a partner.
+      fulfillment: 'partner',
     };
     if (b.lat !== undefined && b.lng !== undefined) {
       const lat = b.lat === null || b.lat === '' ? null : Number(b.lat);

@@ -30,6 +30,7 @@ const config = require('./config');
 const settings = require('./settings');
 const { validateLogo } = require('./logo');
 const { getSetting, setSetting } = require('./db');
+const fulfillment = require('./fulfillment');
 
 const EVENTS_DIR = path.resolve(config.eventsDir);
 fs.mkdirSync(EVENTS_DIR, { recursive: true });
@@ -93,6 +94,9 @@ function validateEvent(ev) {
     if (r.hours !== undefined && r.hours !== null) {
       const ok = r.hours && HHMM.test(r.hours.opens || '') && HHMM.test(r.hours.closes || '') && r.hours.opens !== r.hours.closes;
       if (!ok) errors.push(`${where}.hours must look like {"opens":"07:00","closes":"14:00"} (different times).`);
+    }
+    if (r.fulfillment !== undefined && r.fulfillment !== null && r.fulfillment !== '' && r.fulfillment !== 'partner' && r.fulfillment !== 'in_person') {
+      errors.push(`${where}.fulfillment must be "partner" or "in_person".`);
     }
     if (r.image) {
       try { validateLogo(r.image); }
@@ -164,7 +168,7 @@ function loadEvent(id) {
   try {
     const ev = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (validateEvent(ev).length) return null;
-    ev.restaurants.forEach((r) => { r.menu = r.menu || []; r.name = r.name || ''; });
+    ev.restaurants.forEach((r) => { r.menu = r.menu || []; r.name = r.name || ''; r.fulfillment = fulfillment.fulfillmentOf(r); });
     return ev;
   } catch {
     return null;
@@ -217,7 +221,7 @@ function addSlot(eventId) {
   if (!ev) throw Object.assign(new Error('Event not found.'), { status: 404 });
   let n = ev.restaurants.length + 1;
   while (ev.restaurants.some((r) => r.id === `restaurant-${n}`)) n++;
-  const slot = { id: `restaurant-${n}`, name: '', logo_text: '', tagline: '', menu: [], window_offset: nextWindowOffset(ev.restaurants) };
+  const slot = { id: `restaurant-${n}`, name: '', logo_text: '', tagline: '', menu: [], window_offset: nextWindowOffset(ev.restaurants), fulfillment: 'in_person' };
   ev.restaurants.push(slot);
   saveEvent(ev);
   return slot;
@@ -319,7 +323,7 @@ function ensureStarterEvent() {
   if (getActiveEvent() || listEvents().length) return null;
   const ev = saveEvent({
     id: 'this-weekend', name: '', dates: '',
-    restaurants: [1, 2].map((n) => ({ id: `restaurant-${n}`, name: `Restaurant ${n}`, logo_text: '', tagline: '', menu: [], window_offset: n === 1 ? 0 : 30 })), // windows alternate: :00 / :30
+    restaurants: [1, 2].map((n) => ({ id: `restaurant-${n}`, name: `Restaurant ${n}`, logo_text: '', tagline: '', menu: [], window_offset: n === 1 ? 0 : 30, fulfillment: 'in_person' })), // windows alternate: :00 / :30
   });
   setActiveEventId(ev.id);
   return ev;
@@ -346,4 +350,7 @@ module.exports = {
   defaultWindowOffset,
   chosenWindowOffset,
   nextWindowOffset,
+  fulfillmentOf: fulfillment.fulfillmentOf,
+  normalizeFulfillment: fulfillment.normalizeFulfillment,
+  isInPerson: fulfillment.isInPerson,
 };

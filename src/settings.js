@@ -23,6 +23,7 @@ function defaultsFromEnv() {
     delivery_fee_cents: config.deliveryFeeCents,
     platform_delivery_cut_cents: config.platformDeliveryCutCents,
     tip_driver_percent: config.tipDriverPercent,
+    tip_in_person_driver_percent: config.tipInPersonDriverPercent,
     tax_rate_percent: envTaxPercent(),
     tax_on: 'food',
     max_stops_per_driver: config.maxStopsPerDriver,
@@ -106,6 +107,7 @@ function live() {
   let cut = readInt('platform_delivery_cut_cents', d.platform_delivery_cut_cents, 0, 10000);
   if (cut > fee) cut = fee;
   const tipDriver = readInt('tip_driver_percent', d.tip_driver_percent, 0, 100);
+  const tipInPersonDriver = readInt('tip_in_person_driver_percent', d.tip_in_person_driver_percent, 0, 100);
   const taxOnRaw = String(readRaw('tax_on', d.tax_on) || 'food').toLowerCase();
   const tax_on = taxOnRaw === 'food_and_delivery' ? 'food_and_delivery' : 'food';
   cache = {
@@ -114,6 +116,8 @@ function live() {
     driver_delivery_share_cents: fee - cut,
     tip_driver_percent: tipDriver,
     tip_restaurant_percent: 100 - tipDriver,
+    tip_in_person_driver_percent: tipInPersonDriver,
+    tip_in_person_business_percent: 100 - tipInPersonDriver,
     tax_rate_percent: readNum('tax_rate_percent', d.tax_rate_percent, 0, 100),
     tax_on,
     max_stops_per_driver: readInt('max_stops_per_driver', d.max_stops_per_driver, 1, 50),
@@ -264,6 +268,27 @@ function normalize(body) {
     }
   }
 
+  let tipInPersonDriver = cur.tip_in_person_driver_percent;
+  if (b.tip_in_person_driver_percent != null || b.tip_in_person_business_percent != null) {
+    if (b.tip_in_person_driver_percent != null && b.tip_in_person_business_percent != null) {
+      const td = Number(b.tip_in_person_driver_percent);
+      const tb = Number(b.tip_in_person_business_percent);
+      if (!Number.isFinite(td) || !Number.isFinite(tb) || td + tb !== 100 || td < 0 || tb < 0 || td > 100 || tb > 100) {
+        throw fail('The in-person tip split has to add up to 100%.');
+      }
+      if (!Number.isInteger(td) || !Number.isInteger(tb)) throw fail('Use whole percents for the in-person tip split.');
+      tipInPersonDriver = td;
+    } else if (b.tip_in_person_driver_percent != null) {
+      const td = Number(b.tip_in_person_driver_percent);
+      if (!Number.isInteger(td) || td < 0 || td > 100) throw fail('The in-person driver tip share must be a whole number from 0 to 100.');
+      tipInPersonDriver = td;
+    } else {
+      const tb = Number(b.tip_in_person_business_percent);
+      if (!Number.isInteger(tb) || tb < 0 || tb > 100) throw fail('The business tip share must be a whole number from 0 to 100.');
+      tipInPersonDriver = 100 - tb;
+    }
+  }
+
   let taxPct = cur.tax_rate_percent;
   if (b.tax_rate_percent != null) {
     const n = Number(b.tax_rate_percent);
@@ -387,6 +412,8 @@ function normalize(body) {
     driver_delivery_share_cents: fee - cut,
     tip_driver_percent: tipDriver,
     tip_restaurant_percent: 100 - tipDriver,
+    tip_in_person_driver_percent: tipInPersonDriver,
+    tip_in_person_business_percent: 100 - tipInPersonDriver,
     tax_rate_percent: taxPct,
     tax_on,
     max_stops_per_driver: maxStops,
@@ -413,6 +440,7 @@ function save(body) {
     setSetting(PREFIX + 'delivery_fee_cents', String(next.delivery_fee_cents));
     setSetting(PREFIX + 'platform_delivery_cut_cents', String(next.platform_delivery_cut_cents));
     setSetting(PREFIX + 'tip_driver_percent', String(next.tip_driver_percent));
+    setSetting(PREFIX + 'tip_in_person_driver_percent', String(next.tip_in_person_driver_percent));
     setSetting(PREFIX + 'tax_rate_percent', String(next.tax_rate_percent));
     setSetting(PREFIX + 'tax_on', next.tax_on);
     setSetting(PREFIX + 'max_stops_per_driver', String(next.max_stops_per_driver));

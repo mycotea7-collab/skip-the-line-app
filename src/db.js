@@ -157,6 +157,9 @@ addColumn('orders', 'platform_delivery_cut_cents', 'INTEGER');
 addColumn('orders', 'tip_driver_percent', 'INTEGER');
 addColumn('orders', 'tax_rate_percent', 'REAL');
 addColumn('orders', 'tax_on', 'TEXT');
+// Snapshot of partner vs in-person, and who gets the non-driver tip share.
+addColumn('orders', 'fulfillment', 'TEXT');
+addColumn('orders', 'tip_share_to', 'TEXT');
 db.exec('CREATE INDEX IF NOT EXISTS idx_orders_code ON orders(delivery_code)');
 
 /** Read a setting (returns null if missing). */

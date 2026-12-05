@@ -8,12 +8,14 @@
  *
  * Tax applies to food, or to food plus the delivery fee, based on live settings.
  * TIPS: the customer leaves one tip, split between the delivering driver and
- * the restaurant by TIP_DRIVER_PERCENT (default 50% driver / 50% restaurant).
+ * either the restaurant (partner) or the business (in-person). The split used
+ * is snapshotted on the order (fulfillment, tip_driver_percent, tip_share_to).
  * Both shares are stored on the order (tip_driver_cents, tip_restaurant_cents)
  * and are never counted as platform revenue.
  */
 const config = require('./config');
 const settings = require('./settings');
+const fulfillment = require('./fulfillment');
 
 const fail = (msg) => Object.assign(new Error(msg), { status: 400 });
 
@@ -33,13 +35,18 @@ function parseTipCents(value) {
 }
 
 /**
- * Split a tip: driver gets TIP_DRIVER_PERCENT (rounded to the cent), the
- * restaurant gets the remainder, so the two always add up to the full tip.
+ * Split a tip using the restaurant's type: partner uses the restaurant split,
+ * in-person uses the business split. The two shares always add up to the tip.
  */
-function splitTip(tipCents) {
-  const tipPct = settings.live().tip_driver_percent;
-  const driver = Math.round((tipCents * tipPct) / 100);
-  return { tip_driver_cents: driver, tip_restaurant_cents: tipCents - driver };
+function splitTip(tipCents, restaurant) {
+  const mode = fulfillment.fulfillmentOf(restaurant);
+  const tipPct = fulfillment.tipDriverPercentFor(mode, settings.live());
+  return {
+    fulfillment: mode,
+    tip_share_to: fulfillment.tipShareTo(mode),
+    tip_driver_percent: tipPct,
+    ...fulfillment.splitTipCents(tipCents, tipPct),
+  };
 }
 
 /**
@@ -92,8 +99,7 @@ function priceCart(restaurant, cartItems, tipCents = 0) {
     tax_rate_percent: live.tax_rate_percent,
     tax_on: live.tax_on,
     tip_cents: tip,
-    tip_driver_percent: live.tip_driver_percent,
-    ...splitTip(tip),
+    ...splitTip(tip, restaurant),
     total_cents: subtotal + fee + tax + tip,
   };
 }

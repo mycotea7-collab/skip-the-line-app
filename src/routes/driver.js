@@ -187,12 +187,16 @@ router.get('/:id/deliveries', (req, res) => {
     driver: { id: driver.id, name: driver.name, is_available: Boolean(driver.is_available), lat: driver.lat, lng: driver.lng, run_restaurant_id: driver.run_restaurant_id || null },
     deliveries: rows, pickups, next_pickup: nextPickup, runs, event_center: ev && ev.location ? ev.location : null, tips,
     earned_today_cents: today.cents, delivered_today: today.n,
-    pay: {
-      delivery_fee_cents: require('../config').deliveryFeeCents,
-      platform_cut_cents: require('../config').platformDeliveryCutCents,
-      driver_fee_cents: require('../config').driverDeliveryShareCents,
-      tip_driver_percent: require('../config').tipDriverPercent,
-    },
+    pay: (() => {
+      const live = settings.live();
+      return {
+        delivery_fee_cents: live.delivery_fee_cents,
+        platform_cut_cents: live.platform_delivery_cut_cents,
+        driver_fee_cents: live.driver_delivery_share_cents,
+        tip_driver_percent: live.tip_driver_percent,
+        tip_in_person_driver_percent: live.tip_in_person_driver_percent,
+      };
+    })(),
     restaurants: ev ? ev.restaurants.filter(events.isListed).map((r) => ({ id: r.id, name: r.name })) : [],
     unassigned: dispatch.unassignedWaiting(ev && ev.id).filter((w) => !driver.run_restaurant_id || w.restaurant_id === driver.run_restaurant_id || !dispatch.teamDrivers(w.restaurant_id).length),
   });

@@ -1778,3 +1778,31 @@ button.print-rcpt, .print-rcpt { font-weight: 800; }
   .stl-receipt, .stl-receipt td { font-size: 13px; }
   .stl-receipt h1 { font-size: 16px; }
 }
+
+/* Partner vs in-person toggle on the admin restaurant card */
+.type-toggle { display: flex; gap: 8px; margin: 0 0 8px; }
+.type-toggle button {
+  flex: 1;
+  min-height: 52px;
+  font-size: 1rem;
+  font-weight: 800;
+  padding: 10px 8px;
+  background: #111;
+  color: var(--gold);
+  border: 2px solid var(--gold);
+  border-radius: 10px;
+  line-height: 1.2;
+}
+.type-toggle button.on { background: var(--gold); color: #111; }
+.type-note { margin: 0 0 12px; }
+.counter-box {
+  background: #111;
+  border: 2px solid var(--gold);
+  border-radius: 12px;
+  padding: 14px 14px 10px;
+  margin: 0 0 10px;
+}
+.counter-box h3 { margin: 0 0 4px; font-size: 1.15rem; color: var(--gold); }
+.counter-box .pickup-items { margin: 8px 0; padding-left: 1.2em; font-size: 1.05rem; font-weight: 700; }
+.counter-pay { margin: 8px 0 4px; font-size: 1.35rem; font-weight: 800; text-align: center; color: var(--gold); }
+.in-person-box { background: #161616; }

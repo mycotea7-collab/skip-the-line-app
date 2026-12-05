@@ -46,6 +46,8 @@ router.get('/config', (req, res) => {
     tip_percents: live.tip_percents,
     tip_driver_percent: live.tip_driver_percent,
     tip_restaurant_percent: live.tip_restaurant_percent,
+    tip_in_person_driver_percent: live.tip_in_person_driver_percent,
+    tip_in_person_business_percent: live.tip_in_person_business_percent,
     max_tip_cents: live.max_tip_cents,
     order_window_minutes: live.order_window_minutes,
     prep_minutes: live.prep_minutes,
@@ -72,6 +74,7 @@ function publicRestaurant(eventId, r) {
     image: r.image || '',
     open: Boolean(w), // can order now (false when paused / not started yet)
     paused: Boolean(r.paused),
+    fulfillment: events.fulfillmentOf(r),
     window_offset: batches.windowOffset(r), // windows close at :00 (0) or :30 (30) past the hour
     hours: hours.set ? { opens: hours.opens, closes: hours.closes, label: hours.label } : null,
     closed_hours: !hours.open,          // true = outside opening hours ("Closed - opens 7:00 AM")

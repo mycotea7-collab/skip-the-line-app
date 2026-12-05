@@ -55,7 +55,7 @@ check "logo upload on restaurant and admin pages; home cards use the image" "$(g
 check "one location button in checkout, GPS reused; tracking page has no manual GPS button after pay" "$(grep -c 'id="gps"' public/checkout.html),$(grep -c DeliveryLoc public/js/common.js | tr -d ' '),$(grep -c askGps public/checkout.html | tr -d ' '),$(grep -cE 'Update with GPS|Drag my pin|id="loc-gps"|id="loc-pin"' public/order.html | tr -d ' ')" "1,1,3,0"
 check "menu: tap an item -> bottom sheet with Special requests and Add to cart; notes stay editable in the cart" "$(grep -c 'id="s-note"' public/menu.html),$(grep -c 'id="s-add"' public/menu.html),$(grep -c 'role="dialog"' public/menu.html),$(grep -c 'data-edit-note' public/checkout.html | tr -d ' '),$(grep -c setNote public/js/common.js | tr -d ' ')" "1,1,1,2,1"
 check "portal rows have a description box (setup + menu tab); customers see it under the item, clamped to 2 lines" "$(grep -c 'data-sd=' public/restaurant.html),$(grep -c 'data-desc=' public/restaurant.html),$(grep -c 'sample\|Sample' public/restaurant.html),$(grep -c 'webkit-line-clamp: 2' public/css/shop.css),$(grep -c 'class="desc"' public/menu.html)" "1,1,0,1,1"
-check "css and js are versioned so phones load the new files" "$(grep -l 'style.css?v=t160' public/*.html | wc -l | tr -d ' '),$(grep -l 'shop.css?v=t160' public/*.html | wc -l | tr -d ' '),$(grep -l 'common.js?v=t160' public/*.html | wc -l | tr -d ' ')" "10,3,13"
+check "css and js are versioned so phones load the new files" "$(grep -l 'style.css?v=t162' public/*.html | wc -l | tr -d ' '),$(grep -l 'shop.css?v=t162' public/*.html | wc -l | tr -d ' '),$(grep -l 'common.js?v=t162' public/*.html | wc -l | tr -d ' ')" "10,3,13"
 
 # --- t122 phone / tips / PWA ---
 check "phone-first css: 17px base type and 48px tap targets" "$(grep -c 'font-size: 17px' public/css/style.css),$(grep -c 'min-height: 48px' public/css/style.css)" "2,23"
@@ -111,7 +111,7 @@ check "admin API needs login" "$(curl -s -o /dev/null -w '%{http_code}' $B/api/a
 echo "== Admin: event + empty restaurant slots + QR codes"
 check "create event" "$(apost /api/admin/events '{"id":"smoke-weekend","name":"Smoke Test Fest","dates":"test","location":{"lat":40,"lng":-75,"radius_km":5}}' | j 'o.id')" "smoke-weekend"
 check "activate event" "$(curl -s $AUTH -X PUT $JSON -d '{"event_id":"smoke-weekend"}' $B/api/admin/active-event | j 'o.active_event_id')" "smoke-weekend"
-check "add empty slot 1" "$(apost /api/admin/events/smoke-weekend/slots | j 'o.id+","+(o.name==="")+","+o.menu.length')" "restaurant-1,true,0"
+check "add empty slot 1" "$(apost /api/admin/events/smoke-weekend/slots | j 'o.id+","+(o.name==="")+","+o.menu.length+","+o.fulfillment')" "restaurant-1,true,0,in_person"
 apost /api/admin/events/smoke-weekend/slots >/dev/null
 check "blank slots hidden from customers" "$(curl -s $B/api/restaurants | j 'o.restaurants.length')" "0"
 SLOTS=$(curl -s $AUTH $B/api/admin/events/smoke-weekend/slots)
@@ -136,6 +136,7 @@ check "menu assistant (parser fallback) proposes 3 items" "$(echo "$ASSIST" | j 
 MENU=$(echo "$ASSIST" | j 'JSON.stringify(o.items)')
 SAVE=$(curl -s -X PUT $JSON -d "{\"token\":\"$TOKEN\",\"name\":\"TEST Grill\",\"logo_text\":\"TG\",\"lat\":40,\"lng\":-75,\"menu\":$MENU}" $B/api/setup)
 check "restaurant saves name/logo/menu" "$(echo "$SAVE" | j 'o.restaurant.name+","+o.restaurant.logo_text+","+o.restaurant.menu.map(i=>i.id).join("+")+","+o.listed')" "TEST Grill,TG,burger+fries+add-cheese,true"
+check "signing up through the portal marks the restaurant as a partner" "$(echo "$SAVE" | j 'o.restaurant.fulfillment'),$(curl -s $AUTH $B/api/admin/events/smoke-weekend/slots | j 'o.find(s=>s.id==="restaurant-1").fulfillment')" "partner,partner"
 check "edit price / delete item" "$(curl -s -X PUT $JSON -d "{\"token\":\"$TOKEN\",\"name\":\"TEST Grill\",\"logo_text\":\"TG\",\"menu\":[{\"id\":\"burger\",\"name\":\"Burger\",\"price\":12.5,\"category\":\"Menu\"},{\"id\":\"fries\",\"name\":\"Fries\",\"price\":5,\"category\":\"Menu\"}]}" $B/api/setup | j 'o.restaurant.menu.map(i=>i.name+"="+i.price).join()')" "Burger=12.5,Fries=5"
 check "invalid menu item rejected" "$(curl -s -X PUT $JSON -d "{\"token\":\"$TOKEN\",\"name\":\"TEST Grill\",\"menu\":[{\"name\":\"\",\"price\":-1}]}" $B/api/setup)" "name is required"
 
@@ -348,9 +349,9 @@ check "hub settings: fee, 50/50, window/prep, speed" "$(echo "$SET" | j '[o.deli
 check "hub settings: business keeps \$6, driver gets \$4 of the fee" "$(echo "$SET" | j '[o.platform_delivery_cut_cents,o.driver_delivery_share_cents].join()')" "600,400"
 check "hub settings: key status only (no secrets)" "$(echo "$SET" | j '[o.keys.stripe.set,o.keys.twilio.set,o.keys.twilio.dry_run,o.keys.openai.set].join()'),$(echo "$SET" | grep -c smoke-pass)" "false,false,true,false,0"
 echo "== Admin can edit settings (fee, splits, tax, caps); changes apply to new orders only"
-check "settings screen is an editable form with a Save button" "$(grep -c 'id=\"settings-form\"' public/admin.html),$(grep -c 'id=\"set-save\"' public/admin.html),$(grep -c '50/50' public/admin.html),$(grep -c 'Tax food + delivery' public/admin.html)" "1,1,1,1"
-check "settings start as the env defaults and are marked editable" "$(echo "$SET" | j '[o.editable,o.delivery_fee_cents,o.driver_delivery_share_cents,o.platform_delivery_cut_cents,o.tip_driver_percent,o.tax_rate_percent,o.tax_on,o.max_stops_per_driver,o.hourly_order_cap].join()')" "true,1000,400,600,50,0,food,6,10"
-check "public config matches those defaults" "$(curl -s $B/api/config | j '[o.delivery_fee_cents,o.driver_delivery_share_cents,o.tip_driver_percent,o.tax_rate_percent,o.tax_on].join()')" "1000,400,50,0,food"
+check "settings screen is an editable form with a Save button" "$(grep -c 'id=\"settings-form\"' public/admin.html),$(grep -c 'id=\"set-save\"' public/admin.html),$(grep -c '50/50' public/admin.html),$(grep -c 'Tax food + delivery' public/admin.html)" "1,1,2,1"
+check "settings start as the env defaults and are marked editable" "$(echo "$SET" | j '[o.editable,o.delivery_fee_cents,o.driver_delivery_share_cents,o.platform_delivery_cut_cents,o.tip_driver_percent,o.tip_in_person_driver_percent,o.tax_rate_percent,o.tax_on,o.max_stops_per_driver,o.hourly_order_cap].join()')" "true,1000,400,600,50,50,0,food,6,10"
+check "public config matches those defaults" "$(curl -s $B/api/config | j '[o.delivery_fee_cents,o.driver_delivery_share_cents,o.tip_driver_percent,o.tip_in_person_driver_percent,o.tip_in_person_business_percent,o.tax_rate_percent,o.tax_on].join()')" "1000,400,50,50,50,0,food"
 check "settings cannot be changed without admin login" "$(curl -s -o /dev/null -w '%{http_code}' -X PUT -H 'Content-Type: application/json' -d '{"tip_driver_percent":50}' $B/api/admin/settings)" "401"
 check "tip split must add up to 100" "$(curl -s $AUTH $JSON -X PUT -d '{"tip_driver_percent":40,"tip_restaurant_percent":40}' $B/api/admin/settings)" "add up to 100"
 check "fee shares must add up to the fee" "$(curl -s $AUTH $JSON -X PUT -d '{"delivery_fee_cents":1000,"driver_delivery_share_cents":700,"platform_delivery_cut_cents":400}' $B/api/admin/settings)" "add up to the delivery fee"
@@ -523,9 +524,11 @@ check "Find photo is a small link on each item, with a bottom sheet and Fill mis
 check "stock photo search is refused without a restaurant or admin login" "$(curl -s -o /dev/null -w '%{http_code}' $B/api/stock-photos?q=cheeseburger)" "401"
 STOCK_TEST=$(node scripts/stock-photos-test.js 2>/dev/null | tail -1)
 check "stock photo search uses Openverse without a key, falls back to Wikimedia, and blocks unknown URLs" "$STOCK_TEST" "stock-photos-test: ok"
+FULFILL_TEST=$(node scripts/fulfillment-test.js 2>/dev/null | tail -1)
+check "partner vs in-person fulfillment, tip snapshots, and counter pay" "$FULFILL_TEST" "fulfillment-test: ok"
 check "item photos are resized client-side to about 800 px JPEG" "$(grep -c 'const max = 800' public/js/common.js),$(grep -c "toDataURL('image/jpeg'" public/js/common.js)" "1,1"
 kill $PID3 2>/dev/null; rm -rf "$RPD"
-check "service worker is t160, network-first for html/js, skipWaiting + clients.claim, and pages show a Build label" "$(grep -c stl-t160 public/sw.js),$(grep -c skipWaiting public/sw.js),$(grep -c clients.claim public/sw.js),$(grep -c no-store public/sw.js),$(grep -c APP_BUILD public/js/common.js)" "1,2,2,1,2"
+check "service worker is t162, network-first for html/js, skipWaiting + clients.claim, and pages show a Build label" "$(grep -c stl-t162 public/sw.js),$(grep -c skipWaiting public/sw.js),$(grep -c clients.claim public/sw.js),$(grep -c no-store public/sw.js),$(grep -c APP_BUILD public/js/common.js)" "1,2,2,1,2"
 echo "== Default password + BASE_URL fallback (second server, nothing set)"
 P2=$((PORT+1)); T2D=$(mktemp -d); mkdir -p "$T2D/events"
 ( unset ADMIN_PASSWORD BASE_URL RENDER_EXTERNAL_URL SEED_DEMO; GOOGLE_SITE_VERIFICATION='<meta name="google-site-verification" content="smokeVerify_123" />' MAX_STOPS_PER_DRIVER=10 HOURLY_ORDER_CAP=20 PORT=$P2 DB_PATH="$T2D/t.db" EVENTS_DIR="$T2D/events" exec node server.js > "$T2D/log" 2>&1 ) & PID2=$!
@@ -640,6 +643,36 @@ check "rolling 30-minute window: pickup is at close (no +30 delay) and the windo
 check "restaurant cannot change its own pickup schedule" "$(curl -s -o /dev/null -w '%{http_code}' -X PUT $JSON -H "X-Restaurant-Token: $NTOK" -d '{"window_minutes":60,"prep_minutes":30}' $B/api/restaurant/$NRID/profile)" "403"
 check "admin can change default windows, max tip, zone, and ETA numbers" "$(curl -s $AUTH $JSON -X PUT -d '{"order_window_minutes":30,"prep_minutes":0,"max_tip":50,"zone_check":true,"delivery_zips":"26505","driver_speed_kmh":12,"stop_minutes":4,"owner_cut_percent":0}' $B/api/admin/settings | j '[o.order_window_minutes,o.prep_minutes,o.max_tip_cents,o.zone_check,o.delivery_zips.join(),o.driver_speed_kmh,o.stop_minutes].join()'),$(curl -s $B/api/config | j '[o.order_window_minutes,o.prep_minutes,o.max_tip_cents,o.zone_check].join()')" "30,0,5000,true,26505,12,4,30,0,5000,true"
 curl -s $AUTH $JSON -X PUT -d '{"order_window_minutes":60,"prep_minutes":30,"max_tip":100,"zone_check":false,"delivery_zips":"","driver_speed_kmh":15,"stop_minutes":3}' $B/api/admin/settings >/dev/null
+echo "== t162: partner vs I-order-in-person, tip splits, paid at counter, driver Order at counter"
+check "admin has a partner / in-person toggle at the top of each restaurant" "$(grep -c 'Partner (has portal)' public/admin.html),$(grep -c 'I order in person' public/admin.html),$(grep -c 'type-toggle' public/admin.html)" "2,2,4"
+check "driver screen has an Order at counter step with the amount to pay" "$(grep -c 'Order at counter' public/driver.html),$(grep -c 'Pay ' public/driver.html),$(grep -c 'counter-box' public/driver.html),$(grep -c 'pay_at_counter_cents' public/driver.html)" "1,1,1,1"
+# Downtown Burgers was added by admin (no portal signup), so it stays in-person.
+check "admin-built restaurant without a kitchen signup stays in-person" "$(curl -s $AUTH $B/api/admin/events/$EVID/slots | j "o.find(x=>x.id==='$NBID').fulfillment")" "in_person"
+FLIP=$(curl -s $AUTH $JSON -X PUT -d '{"fulfillment":"partner"}' $B/api/admin/events/$EVID/slots/$NBID)
+check "admin can switch a restaurant to partner" "$(echo "$FLIP" | j 'o.fulfillment')" "partner"
+FLIP2=$(curl -s $AUTH $JSON -X PUT -d '{"fulfillment":"in_person"}' $B/api/admin/events/$EVID/slots/$NBID)
+check "admin can switch it back to in-person" "$(echo "$FLIP2" | j 'o.fulfillment')" "in_person"
+check "bad fulfillment value is refused" "$(curl -s $AUTH $JSON -X PUT -d '{"fulfillment":"delivery"}' $B/api/admin/events/$EVID/slots/$NBID | j 'o.error')" "Partner (has portal) or I order in person"
+# Fresh in-person vendor so the menu and hours are known.
+IPV=$(curl -s $AUTH -X POST $B/api/admin/events/$EVID/slots)
+IPVID=$(echo "$IPV" | j 'o.id')
+curl -s $AUTH $JSON -X PUT -d '{"name":"Festival Tacos","fulfillment":"in_person","menu":[{"id":"taco","name":"Taco","price":5,"category":"Menu","available":true}]}' $B/api/admin/events/$EVID/slots/$IPVID >/dev/null
+# Change only the in-person split; partner quotes on TEST Grill must stay 50/50.
+curl -s $AUTH $JSON -X PUT -d '{"tip_in_person_driver_percent":70,"tip_in_person_business_percent":30}' $B/api/admin/settings >/dev/null
+check "changing the in-person tip split leaves partner quotes at 50/50" "$(post /api/quote '{"restaurant_id":"restaurant-1","items":[{"id":"burger","qty":1}],"tip_cents":1000}' | j '[o.fulfillment,o.tip_share_to,o.tip_driver_percent,o.tip_driver_cents,o.tip_restaurant_cents].join()')" "partner,restaurant,50,500,500"
+curl -s $AUTH -X POST $B/api/admin/restaurants/$IPVID/window/open >/dev/null
+IPQ=$(post /api/quote '{"restaurant_id":"'"$IPVID"'","items":[{"id":"taco","qty":1}],"tip_cents":1000}')
+check "in-person quote uses the 70/30 business split and snapshots the type" "$(echo "$IPQ" | j '[o.fulfillment,o.tip_share_to,o.tip_driver_percent,o.tip_driver_cents,o.tip_restaurant_cents,o.subtotal_cents].join()')" "in_person,business,70,700,300,500"
+IPORD=$(post /api/orders '{"restaurant_id":"'"$IPVID"'","items":[{"id":"taco","qty":1}],"customer":{"name":"Festival Guest","phone":"5550000099"},"delivery":{"campsite":"A-1"},"location":{"lat":40,"lng":-74.996,"source":"pin"},"tip_cents":1000}')
+IPID=$(echo "$IPORD" | j 'o.order_id || (o.order&&o.order.id) || 0')
+IPTOK=$(echo "$IPORD" | j 'o.token || (o.order&&o.order.public_token) || ""')
+check "in-person order snapshots the split and pay-at-counter amount" "$(curl -s "$B/api/orders/$IPID?token=$IPTOK" | j '[o.fulfillment,o.tip_share_to,o.tip_driver_percent,o.tip_driver_cents,o.tip_restaurant_cents,o.pay_at_counter_cents,o.subtotal_cents].join()')" "in_person,business,70,700,300,500,500"
+OWED_IP=$(curl -s $AUTH $B/api/admin/owed)
+check "owed view lists in-person food as paid at counter, not owed to the restaurant" "$(echo "$OWED_IP" | j "const r=o.restaurants.find(x=>x.id==='$IPVID'); [r.fulfillment,r.paid_at_counter_cents,r.owed_cents,r.tip_share_cents,r.business_tip_cents,o.total_paid_at_counter_cents>=r.paid_at_counter_cents].join()")" "in_person,500,0,0,300,true"
+# Deliveries for a driver should include the counter-pay fields (even before assignment, claimable list).
+# Restore in-person tip split so later checks see the defaults.
+curl -s $AUTH $JSON -X PUT -d '{"tip_in_person_driver_percent":50,"tip_in_person_business_percent":50}' $B/api/admin/settings >/dev/null
+check "public config still shows both tip splits after restore" "$(curl -s $B/api/config | j '[o.tip_driver_percent,o.tip_restaurant_percent,o.tip_in_person_driver_percent,o.tip_in_person_business_percent].join()')" "50,50,50,50"
 echo "== Fallback: other-team drivers still get a ready batch when this restaurant has no one on shift"
 # The seed check above cleared restaurant-1's menu. Put a burger back through the running server so we can place a test order.
 EV2=$(curl -s $A2 $U2/api/admin/events | j 'o.active_event_id')

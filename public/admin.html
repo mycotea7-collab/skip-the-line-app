@@ -27,7 +27,7 @@
   <title>Admin hub | Skip the Line</title>
   <meta name="description" content="Organizer staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t160" />
+  <link rel="stylesheet" href="/css/style.css?v=t162" />
   <style>
     .pills .s { display: none; }
     .hub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 20px; }
@@ -217,7 +217,8 @@
           <p class="muted" id="set-split-note">The two shares always add up to the fee.</p>
         </fieldset>
         <fieldset>
-          <legend>Tip split</legend>
+          <legend>Tip split — Partner (has portal)</legend>
+          <p class="muted">Used when the restaurant signed up and uses its kitchen screen.</p>
           <div class="set-row">
             <label>Driver (%)<input id="set-tip-driver" type="number" inputmode="numeric" min="0" max="100" step="1" /></label>
             <label>Restaurant (%)<input id="set-tip-rest" type="number" inputmode="numeric" min="0" max="100" step="1" /></label>
@@ -228,6 +229,21 @@
             <button type="button" data-tip-split="70">70/30</button>
             <button type="button" data-tip-split="80">80/20</button>
             <button type="button" data-tip-split="100">100/0</button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Tip split — I order in person</legend>
+          <p class="muted">Used when you or the driver orders and pays at the counter.</p>
+          <div class="set-row">
+            <label>Driver (%)<input id="set-tip-ip-driver" type="number" inputmode="numeric" min="0" max="100" step="1" /></label>
+            <label>Business (%)<input id="set-tip-ip-biz" type="number" inputmode="numeric" min="0" max="100" step="1" /></label>
+          </div>
+          <div class="set-presets" id="set-tip-ip-presets">
+            <button type="button" data-tip-ip-split="50">50/50</button>
+            <button type="button" data-tip-ip-split="60">60/40</button>
+            <button type="button" data-tip-ip-split="70">70/30</button>
+            <button type="button" data-tip-ip-split="80">80/20</button>
+            <button type="button" data-tip-ip-split="100">100/0</button>
           </div>
           <p class="muted cash-tip-note">Cash tips handed to the driver are 100% the driver's and aren't tracked in the app.</p>
         </fieldset>
@@ -313,7 +329,7 @@
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <div id="print-area" hidden></div>
 
-  <script src="/js/common.js?v=t160"></script>
+  <script src="/js/common.js?v=t162"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     let state = { events: null, slots: [], map: null };
@@ -414,6 +430,8 @@
       d.window_minutes = Number(card.querySelector('[name="window_minutes"]').value);
       d.prep_minutes = Number(card.querySelector('[name="prep_minutes"]').value);
       d.hourly_cap = Number(card.querySelector('[name="hourly_cap"]').value);
+      const typeBtn = card.querySelector('.type-toggle button.on');
+      if (typeBtn) d.fulfillment = typeBtn.dataset.fulfillment;
       d.hours_on = card.querySelector('[name="hours_on"]').checked;
       d.hours = d.hours_on ? {
         opens: card.querySelector('[name="opens"]').value,
@@ -452,6 +470,7 @@
       }
       const body = {
         name,
+        fulfillment: d.fulfillment === 'partner' ? 'partner' : 'in_person',
         window_offset: Number(d.window_offset),
         window_minutes: Number(d.window_minutes),
         prep_minutes: Number(d.prep_minutes),
@@ -477,6 +496,7 @@
           cur.hourly_cap = saved.hourly_cap;
           cur.hours = saved.hours || null;
           cur.hours_on = !!(saved.hours && saved.hours.opens);
+          if (saved.fulfillment) cur.fulfillment = saved.fulfillment;
           if (saved.menu) cur.menu = saved.menu.map((m) => ({ ...m, image_credit: m.image_credit ? { ...m.image_credit } : null }));
           const card = cardOf(rid);
           if (card) card.classList.remove('is-dirty');
@@ -504,6 +524,11 @@
       const d = state.drafts[rid];
       const card = cardOf(rid);
       if (!d || !card) return;
+      const fulfillment = d.fulfillment === 'partner' ? 'partner' : 'in_person';
+      card.dataset.fulfillment = fulfillment;
+      card.querySelectorAll('.type-toggle button').forEach((b) => b.classList.toggle('on', b.dataset.fulfillment === fulfillment));
+      const note = card.querySelector('.type-note');
+      if (note) note.textContent = fulfillment === 'partner' ? 'They use a kitchen screen. The other half of in-app tips goes to the restaurant.' : 'You or the driver will order and pay at the counter. No kitchen login needed. The other half of in-app tips comes to the business.';
       const pill = card.querySelector('.rest-status-pill');
       if (pill) {
         const listed = d.listed || (String(d.name || '').trim() && (d.menu || []).some((m) => String(m.name || '').trim()));
@@ -555,7 +580,13 @@
         const listed = s.listed || (String(s.name || '').trim() && (s.menu || []).some((m) => String(m.name || '').trim()));
         const rolling = Number(s.window_minutes) === 30 && Number(s.prep_minutes) === 0;
         const closeOnly = Number(s.window_minutes) === 60 && Number(s.prep_minutes) === 30;
-        return `<article class="rest-card${state.slotDirty[s.id] ? ' is-dirty' : ''}" data-rid="${esc(s.id)}" data-sched="${esc(s.id)}">
+        const fulfillment = s.fulfillment === 'partner' ? 'partner' : 'in_person';
+        return `<article class="rest-card${state.slotDirty[s.id] ? ' is-dirty' : ''}" data-rid="${esc(s.id)}" data-sched="${esc(s.id)}" data-fulfillment="${esc(fulfillment)}">
+          <div class="type-toggle" role="group" aria-label="Restaurant type">
+            <button type="button" class="${fulfillment === 'partner' ? 'on' : ''}" data-fulfillment="partner">Partner (has portal)</button>
+            <button type="button" class="${fulfillment === 'in_person' ? 'on' : ''}" data-fulfillment="in_person">I order in person</button>
+          </div>
+          <p class="muted type-note">${fulfillment === 'partner' ? 'They use a kitchen screen. The other half of in-app tips goes to the restaurant.' : 'You or the driver will order and pay at the counter. No kitchen login needed. The other half of in-app tips comes to the business.'}</p>
           <div class="rest-head">
             <button type="button" class="rest-logo-btn" data-logo-pick="${esc(s.id)}" aria-label="Add logo">${s.image ? `<img src="${esc(s.image)}" alt="">` : esc(initials)}</button>
             <div>
@@ -589,7 +620,7 @@
           </div>
           <div class="menu-list">${renderMenuRows(s.id)}</div>
           <button type="button" class="small" data-add-item="${esc(s.id)}">+ Add item</button>
-          <div class="kitchen-box">
+          ${fulfillment === 'partner' ? `<div class="kitchen-box">
             <div>Kitchen screen: <a href="${esc(s.dashboard_url || '/restaurant.html')}" target="_blank" rel="noopener">Open kitchen</a></div>
             <div>Login code <span class="code">${esc(s.code || '')}</span> · type it at <a href="/r">/r</a></div>
             <div class="flex" style="margin-top:8px">
@@ -597,7 +628,12 @@
               <button type="button" class="small secondary" data-rotate="${esc(s.id)}">New login code</button>
               <button type="button" class="small secondary" data-open="${esc(s.id)}" ${s.window_open ? 'disabled' : ''}>Open the window now</button>
             </div>
-          </div>
+          </div>` : `<div class="kitchen-box in-person-box">
+            <div>No kitchen screen. The driver sees an Order at counter step with the items and the amount to pay.</div>
+            <div class="flex" style="margin-top:8px">
+              <button type="button" class="small secondary" data-open="${esc(s.id)}" ${s.window_open ? 'disabled' : ''}>Open the window now</button>
+            </div>
+          </div>`}
           <div class="rest-sticky">
             <button type="button" class="big-save" data-save="${esc(s.id)}">Save</button>
             <p class="rest-save-msg" aria-live="polite"></p>
@@ -820,6 +856,16 @@
       const ev = encodeURIComponent(state.events.active_event_id);
       const card = e.target.closest('[data-rid]');
       const rid = card && card.dataset.rid;
+      const typeBtn = e.target.closest('[data-fulfillment]');
+      if (typeBtn && rid && typeBtn.closest('.type-toggle')) {
+        const d = state.drafts[rid];
+        if (d) {
+          d.fulfillment = typeBtn.dataset.fulfillment;
+          updateSlotChrome(rid);
+          markDirty(rid);
+        }
+        return;
+      }
       const saveBtn = e.target.closest('[data-save]');
       if (saveBtn) {
         e.preventDefault();
@@ -1141,18 +1187,26 @@
       al.innerHTML = alerts.map((a) => esc(a.message)).join('<br>');
       const totalTips = o.restaurants.reduce((n, r) => n + (r.tip_share_cents || 0), 0);
       const totalOrders = o.restaurants.reduce((n, r) => n + r.orders, 0);
+      const foodCell = (r) => {
+        if (r.food_status === 'paid_at_counter' || (r.paid_at_counter_cents && !r.owed_cents)) return `Paid at counter · ${money(r.paid_at_counter_cents)}`;
+        if (r.food_status === 'mixed') return `${money(r.owed_cents)} owed · ${money(r.paid_at_counter_cents)} paid at counter`;
+        return money(r.owed_cents);
+      };
+      const foodLabel = (r) => (r.food_status === 'paid_at_counter' || (r.paid_at_counter_cents && !r.owed_cents)) ? 'Paid at counter' : 'Food owed';
       const split = `<div class="paper"><div class="ptitle">Owed to each vendor</div>
           <table class="plain owed-split"><tr><th>Vendor</th><th class="c">Orders</th><th class="r">Food owed</th><th class="r">Tip share</th><th class="r">Tax collected</th></tr>
-          ${o.restaurants.map((r) => `<tr><td data-label="Vendor">${esc(r.name)}</td><td class="c n" data-label="Orders">${r.orders}</td><td class="r" data-label="Food owed">${money(r.owed_cents)}</td><td class="r" data-label="Tip share">${money(r.tip_share_cents)}</td><td class="r" data-label="Tax collected">${money(r.tax_cents || 0)}</td></tr>`).join('') || '<tr><td class="t" colspan="5">No restaurants yet.</td></tr>'}
+          ${o.restaurants.map((r) => `<tr><td data-label="Vendor">${esc(r.name)}${r.fulfillment === 'in_person' ? ' <span class="muted">· in person</span>' : ''}</td><td class="c n" data-label="Orders">${r.orders}</td><td class="r" data-label="${foodLabel(r)}">${foodCell(r)}</td><td class="r" data-label="Tip share">${money(r.tip_share_cents)}</td><td class="r" data-label="Tax collected">${money(r.tax_cents || 0)}</td></tr>`).join('') || '<tr><td class="t" colspan="5">No restaurants yet.</td></tr>'}
           <tr class="total"><td data-label="Vendor">Total owed to vendors</td><td class="c n" data-label="Orders">${totalOrders}</td><td class="r" data-label="Food owed">${money(o.total_owed_cents)}</td><td class="r" data-label="Tip share">${money(totalTips)}</td><td class="r" data-label="Tax collected">${money(o.tax_collected_cents || 0)}</td></tr></table>
-          <p class="foot">Food sales only. Delivery fees and tips are not included. Tip share is paid separately.</p></div>`;
+          <p class="foot">Food sales only. Delivery fees and tips are not included. Tip share is paid separately. In-person food is paid at the counter, not owed to the restaurant.</p></div>`;
       $('owed-body').innerHTML = split + o.restaurants.map((r) => `<div class="paper"><div class="ptitle">${esc(r.name)} · ${r.orders} orders</div>
           <table class="plain">${r.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="c n">${i.qty}</td><td class="r">${money(i.cents)}</td></tr>`).join('') || '<tr><td class="t" colspan="3">Nothing sold yet.</td></tr>'}
-          ${cut ? `<tr><td>Owner cut ${cut}%</td><td></td><td class="r">−${money(r.owner_cut_cents)}</td></tr>` : ''}
-          <tr class="total"><td colspan="2">Owed to vendor</td><td class="r">${money(r.owed_cents)}</td></tr></table>
-          <p class="foot">Their tip share (paid separately): ${money(r.tip_share_cents)}</p></div>`).join('')
+          ${cut && r.owed_cents ? `<tr><td>Owner cut ${cut}%</td><td></td><td class="r">−${money(r.owner_cut_cents)}</td></tr>` : ''}
+          ${r.paid_at_counter_cents ? `<tr class="total"><td colspan="2">Paid at counter</td><td class="r">${money(r.paid_at_counter_cents)}</td></tr>` : ''}
+          ${r.owed_cents || !r.paid_at_counter_cents ? `<tr class="total"><td colspan="2">Owed to vendor</td><td class="r">${money(r.owed_cents)}</td></tr>` : ''}
+          </table>
+          <p class="foot">${r.business_tip_cents ? `Tip share to the business: ${money(r.business_tip_cents)}. ` : ''}Their tip share (paid separately): ${money(r.tip_share_cents)}</p></div>`).join('')
         + `<div class="paper"><div class="ptitle" style="margin:0">Total owed to vendors: ${money(o.total_owed_cents)}</div>
-          <p class="foot">Food sales only. Delivery fees and tips are not included.</p></div>
+          <p class="foot">Food sales only. Delivery fees and tips are not included.${o.total_paid_at_counter_cents ? ` Paid at counter: ${money(o.total_paid_at_counter_cents)}.` : ''}${o.business_tip_cents ? ` In-person tip share to the business: ${money(o.business_tip_cents)}.` : ''}</p></div>
         <div class="paper"><div class="ptitle" style="margin:0">Tax collected: ${money(o.tax_collected_cents || 0)}</div>
           <p class="foot">Sales tax on orders that were not cancelled, listed per vendor above.</p></div>
         <div class="paper"><div class="ptitle" style="margin:0">Platform revenue: ${money(o.platform_revenue_cents)}</div>
@@ -1203,6 +1257,9 @@
     function markTipPreset(pct) {
       document.querySelectorAll('#set-tip-presets button').forEach((b) => b.classList.toggle('on', Number(b.dataset.tipSplit) === Number(pct)));
     }
+    function markTipIpPreset(pct) {
+      document.querySelectorAll('#set-tip-ip-presets button').forEach((b) => b.classList.toggle('on', Number(b.dataset.tipIpSplit) === Number(pct)));
+    }
     function fillSettingsForm(s) {
       $('set-fee').value = dollars(s.delivery_fee_cents);
       $('set-driver-share').value = dollars(s.driver_delivery_share_cents);
@@ -1210,6 +1267,9 @@
       $('set-tip-driver').value = s.tip_driver_percent;
       $('set-tip-rest').value = s.tip_restaurant_percent;
       markTipPreset(s.tip_driver_percent);
+      $('set-tip-ip-driver').value = s.tip_in_person_driver_percent;
+      $('set-tip-ip-biz').value = s.tip_in_person_business_percent;
+      markTipIpPreset(s.tip_in_person_driver_percent);
       $('set-tax-rate').value = s.tax_rate_percent;
       markTaxOn(s.tax_on || 'food');
       $('set-max-stops').value = s.max_stops_per_driver;
@@ -1287,11 +1347,25 @@
       $('set-tip-rest').value = r;
       markTipPreset(d);
     }
+    function syncTipIpSplit(which) {
+      settingsDirty = true;
+      let d = Math.round(Number($('set-tip-ip-driver').value));
+      let r = Math.round(Number($('set-tip-ip-biz').value));
+      if (!Number.isFinite(d)) d = 0;
+      if (!Number.isFinite(r)) r = 0;
+      if (which === 'driver') { d = Math.min(100, Math.max(0, d)); r = 100 - d; }
+      else { r = Math.min(100, Math.max(0, r)); d = 100 - r; }
+      $('set-tip-ip-driver').value = d;
+      $('set-tip-ip-biz').value = r;
+      markTipIpPreset(d);
+    }
     $('set-fee').addEventListener('input', () => syncFeeShares('fee'));
     $('set-driver-share').addEventListener('input', () => syncFeeShares('driver'));
     $('set-business-share').addEventListener('input', () => syncFeeShares('biz'));
     $('set-tip-driver').addEventListener('input', () => syncTipSplit('driver'));
     $('set-tip-rest').addEventListener('input', () => syncTipSplit('rest'));
+    $('set-tip-ip-driver').addEventListener('input', () => syncTipIpSplit('driver'));
+    $('set-tip-ip-biz').addEventListener('input', () => syncTipIpSplit('rest'));
     $('settings-form').addEventListener('input', () => { settingsDirty = true; });
     $('set-tip-presets').onclick = (e) => {
       const b = e.target.closest('[data-tip-split]');
@@ -1300,6 +1374,15 @@
       $('set-tip-driver').value = d;
       $('set-tip-rest').value = 100 - d;
       markTipPreset(d);
+      settingsDirty = true;
+    };
+    $('set-tip-ip-presets').onclick = (e) => {
+      const b = e.target.closest('[data-tip-ip-split]');
+      if (!b) return;
+      const d = Number(b.dataset.tipIpSplit);
+      $('set-tip-ip-driver').value = d;
+      $('set-tip-ip-biz').value = 100 - d;
+      markTipIpPreset(d);
       settingsDirty = true;
     };
     $('set-tax-on').onclick = (e) => {
@@ -1333,6 +1416,8 @@
         platform_delivery_cut_cents: centsOf('set-business-share'),
         tip_driver_percent: Math.round(Number($('set-tip-driver').value)),
         tip_restaurant_percent: Math.round(Number($('set-tip-rest').value)),
+        tip_in_person_driver_percent: Math.round(Number($('set-tip-ip-driver').value)),
+        tip_in_person_business_percent: Math.round(Number($('set-tip-ip-biz').value)),
         tax_rate_percent: Number($('set-tax-rate').value || 0),
         tax_on: (taxBtn && taxBtn.dataset.taxOn) || 'food',
         max_stops_per_driver: Math.round(Number($('set-max-stops').value)),

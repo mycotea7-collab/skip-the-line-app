@@ -16,6 +16,7 @@
 const crypto = require('crypto');
 const { db } = require('./db');
 const config = require('./config');
+const fulfillment = require('./fulfillment');
 
 const STATUSES = ['placed', 'accepted', 'preparing', 'out_for_delivery', 'delivered', 'cancelled'];
 
@@ -69,12 +70,12 @@ function createOrder(o) {
     .prepare(
       `INSERT INTO orders (public_token, event_id, restaurant_id, restaurant_name, items_json,
          subtotal_cents, delivery_fee_cents, platform_delivery_cut_cents, tax_cents, tax_rate_percent, tax_on,
-         tip_cents, tip_driver_cents, tip_restaurant_cents, tip_driver_percent, total_cents,
+         tip_cents, tip_driver_cents, tip_restaurant_cents, tip_driver_percent, fulfillment, tip_share_to, total_cents,
          customer_name, customer_phone, lat, lng, location_accuracy_m, location_source, location_updated_at, batch_id, sms_opt_in, campsite, location_note, address_line1, city, zip, notes,
          payment_method, payment_status, delivery_code)
        VALUES (@token, @event_id, @restaurant_id, @restaurant_name, @items_json,
          @subtotal_cents, @delivery_fee_cents, @platform_delivery_cut_cents, @tax_cents, @tax_rate_percent, @tax_on,
-         @tip_cents, @tip_driver_cents, @tip_restaurant_cents, @tip_driver_percent, @total_cents,
+         @tip_cents, @tip_driver_cents, @tip_restaurant_cents, @tip_driver_percent, @fulfillment, @tip_share_to, @total_cents,
          @customer_name, @customer_phone, @lat, @lng, @location_accuracy_m, @location_source, @location_updated_at, @batch_id, @sms_opt_in, @campsite, @location_note, @address_line1, @city, @zip, @notes,
          @payment_method, @payment_status, @delivery_code)`
     )
@@ -89,7 +90,15 @@ function getOrder(id) {
 }
 
 function hydrate(row) {
-  return { ...row, items: JSON.parse(row.items_json), ready_for_pickup: Boolean(row.ready_for_pickup) };
+  const mode = fulfillment.fulfillmentOf(row);
+  return {
+    ...row,
+    items: JSON.parse(row.items_json),
+    ready_for_pickup: Boolean(row.ready_for_pickup),
+    fulfillment: mode,
+    tip_share_to: row.tip_share_to || fulfillment.tipShareTo(mode),
+    pay_at_counter_cents: fulfillment.counterPayCents(row),
+  };
 }
 
 function getHistory(id) {
@@ -166,6 +175,10 @@ function publicView(order) {
     tip_cents: order.tip_cents,
     tip_driver_cents: order.tip_driver_cents,
     tip_restaurant_cents: order.tip_restaurant_cents,
+    tip_driver_percent: order.tip_driver_percent,
+    fulfillment: order.fulfillment,
+    tip_share_to: order.tip_share_to,
+    pay_at_counter_cents: order.pay_at_counter_cents,
     total_cents: order.total_cents,
     payment_method: order.payment_method,
     payment_status: order.payment_status,

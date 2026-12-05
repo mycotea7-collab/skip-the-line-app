@@ -51,14 +51,15 @@ const config = {
   // from DELIVERY_ZIPS (placeholder list) for street-address deliveries.
   zoneCheck: /^(on|true|1|yes)$/i.test(process.env.ZONE_CHECK || ''),
 
-  // Tips. The customer leaves ONE tip, which is split between the driver who
-  // delivers the order and the restaurant. Michael's split: 50% driver /
-  // 50% restaurant (TIP_DRIVER_PERCENT=50). The restaurant gets the rest.
+  // Tips. The customer leaves ONE tip, split between the driver and either
+  // the restaurant (partner) or the business (in-person orders). Both default
+  // to 50/50 (TIP_DRIVER_PERCENT and TIP_IN_PERSON_DRIVER_PERCENT).
   // Cash tips handed to the driver are 100% the driver's and are not tracked here.
   // ASSUMPTION: custom tips are capped at MAX_TIP dollars to catch typos.
   tipPresetsCents: [0, 200, 500, 1000], // kept for older clients; checkout uses percents
   tipPercents: [10, 20, 30], // of the food subtotal (plus No tip and Custom)
   tipDriverPercent: clampPercent(process.env.TIP_DRIVER_PERCENT, 50),
+  tipInPersonDriverPercent: clampPercent(process.env.TIP_IN_PERSON_DRIVER_PERCENT, 50),
   maxTipCents: dollarsToCents(process.env.MAX_TIP, 10000),
 
   // ASSUMPTION: placeholder ZIP list (only used when ZONE_CHECK=on). Empty = any ZIP.

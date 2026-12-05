@@ -26,7 +26,7 @@
   <title>Driver | Skip the Line</title>
   <meta name="description" content="Driver staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t160" />
+  <link rel="stylesheet" href="/css/style.css?v=t162" />
 </head>
 <body>
   <main>
@@ -62,7 +62,7 @@
     <a class="link" href="/">‹ Home</a>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t160"></script>
+  <script src="/js/common.js?v=t162"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token'); // the driver's own login (QR code or typed code)
@@ -133,14 +133,36 @@
     // The one big gold button for the order's state. No separate "accept" step:
     // "Picked up the food" assigns the order to this driver and sends it out in one tap.
     function kitchenNote(o) {
+      if (o && o.fulfillment === 'in_person') return '';
       return isReady(o) ? '' : `<p class="waiting-kitchen">Kitchen has not marked this ready yet · pickup about ${clock(o.pickup_at)}. You can still pick it up.</p>`;
+    }
+    function counterPay(o) {
+      return o.pay_at_counter_cents != null ? o.pay_at_counter_cents : (o.subtotal_cents || 0);
+    }
+    function counterBox(os) {
+      if (!os.length || os[0].fulfillment !== 'in_person') return kitchenNote(os[0]);
+      const by = new Map();
+      os.forEach((o) => (o.items || []).forEach((i) => {
+        const key = i.name + '\n' + (i.note || '');
+        const prev = by.get(key) || { name: i.name, note: i.note || '', qty: 0 };
+        prev.qty += i.qty;
+        by.set(key, prev);
+      }));
+      const pay = os.reduce((n, o) => n + counterPay(o), 0);
+      const items = [...by.values()].map((i) => `<li>${i.qty}× ${esc(i.name)}${i.note ? ` <em class="item-note">${esc(i.note)}</em>` : ''}</li>`).join('');
+      return `<div class="counter-box">
+        <h3>Order at counter</h3>
+        <p class="muted">Read this order to the cashier and pay this amount.</p>
+        <ul class="pickup-items">${items}</ul>
+        <p class="counter-pay">Pay ${money(pay)} at the counter</p>
+      </div>`;
     }
     function actionFor(o) {
       const st = stateOf(o).key;
       if (st === 'way') return deliverBox(o);
       if (st === 'done') return '';
       if (!o.batch_id) return kitchenNote(o);
-      return `${kitchenNote(o)}<div class="pickup-actions"><button class="block big-go" data-pick="${o.batch_id}">Picked up the food</button><button type="button" class="block secondary print-rcpt" data-print-batch="${o.batch_id}">Print receipts</button></div>`;
+      return `${counterBox([o])}<div class="pickup-actions"><button class="block big-go" data-pick="${o.batch_id}">Picked up the food</button><button type="button" class="block secondary print-rcpt" data-print-batch="${o.batch_id}">Print receipts</button></div>`;
     }
     const items = (o) => o.items.map((i) => `${i.qty}× ${esc(i.name)}${i.note ? ` <em class="item-note">(${esc(i.note)})</em>` : ''}`).join(', ');
     const itemList = (o) => (o.items || []).map((i) => `<li>${i.qty}× ${esc(i.name)}${i.note ? ` <em class="item-note">${esc(i.note)}</em>` : ''}</li>`).join('');
@@ -211,7 +233,11 @@
         $('earned-n').textContent = data.delivered_today ? `· ${data.delivered_today} delivered` : '';
         if (data.pay) {
           $('pay-tip').hidden = false;
-          $('pay-note').textContent = `You get ${money(data.pay.driver_fee_cents)} of the ${money(data.pay.delivery_fee_cents)} delivery fee, plus ${data.pay.tip_driver_percent}% of in-app tips. Cash tips handed to the driver are 100% the driver's and aren't tracked in the app.`;
+          const ip = data.pay.tip_in_person_driver_percent;
+          const tipNote = (ip != null && ip !== data.pay.tip_driver_percent)
+            ? `${data.pay.tip_driver_percent}% of in-app tips at partner restaurants, or ${ip}% when you order at the counter`
+            : `${data.pay.tip_driver_percent}% of in-app tips`;
+          $('pay-note').textContent = `You get ${money(data.pay.driver_fee_cents)} of the ${money(data.pay.delivery_fee_cents)} delivery fee, plus ${tipNote}. Cash tips handed to the driver are 100% the driver's and aren't tracked in the app.`;
         }
         const active = data.deliveries.filter((o) => !['delivered', 'cancelled'].includes(o.status)).sort((a, b) => (a.route_seq || 99) - (b.route_seq || 99));
         renderPickupBanner(data, active);
@@ -247,7 +273,7 @@
             const byBatch = {};
             waiting.forEach((o) => { (byBatch[o.batch_id] || (byBatch[o.batch_id] = [])).push(o); });
             return Object.entries(byBatch).map(([bid, os]) =>
-              `${kitchenNote(os[0])}<div class="pickup-actions"><button class="block big-go pickup-go" data-pick="${bid}">Picked up the food${os.length > 1 ? ` (${os.length} orders)` : ''}</button><button type="button" class="block secondary print-rcpt" data-print-batch="${bid}">Print receipts</button></div>`
+              `${counterBox(os)}<div class="pickup-actions"><button class="block big-go pickup-go" data-pick="${bid}">Picked up the food${os.length > 1 ? ` (${os.length} orders)` : ''}</button><button type="button" class="block secondary print-rcpt" data-print-batch="${bid}">Print receipts</button></div>`
             ).join('');
           };
           const sections = runs.map((run) => {

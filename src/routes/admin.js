@@ -103,6 +103,7 @@ router.get('/events/:id/slots', (req, res) => {
     const open = batches.getOpenBatch(ev.id, r.id);
     return {
       id: r.id, name: r.name, listed: events.isListed(r), items: r.menu.length, image: r.image || '',
+      fulfillment: events.fulfillmentOf(r),
       menu: (r.menu || []).map((m) => ({ id: m.id, name: m.name, image: m.image || '', image_credit: m.image_credit || null, available: m.available !== false, price: m.price, description: m.description || '', category: m.category || 'Menu' })),
       has_pin: Number.isFinite(r.lat), window_open: Boolean(open),
       window_offset: batches.windowOffset(r),
@@ -205,6 +206,11 @@ router.put('/events/:id/slots/:rid', (req, res) => {
     else if (h && events.HHMM.test(h.opens || '') && events.HHMM.test(h.closes || '') && h.opens !== h.closes) fields.hours = { opens: h.opens, closes: h.closes };
     else return res.status(400).json({ error: 'Pick an opening and a closing time (they must be different).' });
   }
+  if (req.body && req.body.fulfillment !== undefined) {
+    const mode = String(req.body.fulfillment || '').trim();
+    if (mode !== 'partner' && mode !== 'in_person') return res.status(400).json({ error: 'Pick Partner (has portal) or I order in person.' });
+    fields.fulfillment = mode;
+  }
   if (!Object.keys(fields).length) return res.status(400).json({ error: 'Nothing to save.' });
   demoSeed.applyNameSideEffects(current, fields);
   let saved;
@@ -226,6 +232,7 @@ router.put('/events/:id/slots/:rid', (req, res) => {
     prep_minutes: batches.prepMinutes(saved),
     hourly_cap: batches.hourlyCap(saved),
     hours: saved.hours || null,
+    fulfillment: events.fulfillmentOf(saved),
     uses_global_window: saved.window_minutes == null,
     uses_global_prep: saved.prep_minutes == null,
     uses_global_cap: saved.hourly_cap == null,
@@ -519,45 +526,61 @@ router.get('/owed', (req, res) => {
   const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
   const q = String(req.query.date || '') === 'today' ? today : String(req.query.date || '');
   const date = /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : null;
-  const { salesByDay } = require('./restaurant');
-  const cut = settings.live().owner_cut_percent;
-  const list = ev.restaurants.filter((r) => r.name).map((r) => {
-    const s = salesByDay(ev.id, r.id);
-    const days = date ? s.days.filter((d) => d.date === date) : s.days;
-    const food = days.reduce((n, d) => n + d.food_cents, 0);
-    const ownerCut = Math.round((food * cut) / 100);
-    const items = {};
-    days.forEach((d) => d.items.forEach((i) => {
-      const it = (items[i.name] = items[i.name] || { name: i.name, qty: 0, cents: 0 });
-      it.qty += i.qty; it.cents += i.cents;
-    }));
-    return {
-      id: r.id, name: r.name,
-      orders: days.reduce((n, d) => n + d.orders, 0),
-      food_sales_cents: food,
-      owner_cut_cents: ownerCut,
-      owed_cents: food - ownerCut,
-      tip_share_cents: days.reduce((n, d) => n + d.tip_cents, 0),
-      tax_cents: 0,
-      days: days.map((d) => ({ date: d.date, orders: d.orders, food_cents: d.food_cents })),
-      items: Object.values(items).sort((a, b) => b.qty - a.qty), // what sold, for the Owner screen
-
-    };
-  });
   const onDate = (iso) => {
     if (!date || !iso) return !date;
     const d = new Date(String(iso).includes('T') ? iso : String(iso).replace(' ', 'T') + 'Z');
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     return key === date;
   };
+  const { salesByDay } = require('./restaurant');
+  const fulfillmentMod = require('../fulfillment');
+  const cut = settings.live().owner_cut_percent;
+  const allOrders = db.prepare("SELECT restaurant_id, subtotal_cents, tip_restaurant_cents, tax_cents, tax_rate_percent, fulfillment, tip_share_to, items_json, created_at, delivered_at, status FROM orders WHERE event_id = ? AND status != 'cancelled' AND IFNULL(payment_status,'') != 'awaiting_payment'").all(ev.id);
+  const list = ev.restaurants.filter((r) => r.name).map((r) => {
+    const s = salesByDay(ev.id, r.id);
+    const days = date ? s.days.filter((d) => d.date === date) : s.days;
+    const items = {};
+    days.forEach((d) => d.items.forEach((i) => {
+      const it = (items[i.name] = items[i.name] || { name: i.name, qty: 0, cents: 0 });
+      it.qty += i.qty; it.cents += i.cents;
+    }));
+    const rows = allOrders.filter((o) => o.restaurant_id === r.id && onDate(o.created_at));
+    const food = rows.reduce((n, o) => n + (o.subtotal_cents || 0), 0);
+    const ownerCut = Math.round((food * cut) / 100);
+    let partnerFood = 0, paidAtCounter = 0, tipRestaurant = 0, tipBusiness = 0;
+    rows.forEach((o) => {
+      const mode = fulfillmentMod.fulfillmentOf(o);
+      const shareTo = o.tip_share_to || fulfillmentMod.tipShareTo(mode);
+      const tip = o.tip_restaurant_cents || 0;
+      if (mode === 'in_person') paidAtCounter += o.subtotal_cents || 0;
+      else partnerFood += o.subtotal_cents || 0;
+      if (shareTo === 'business') tipBusiness += tip;
+      else tipRestaurant += tip;
+    });
+    const partnerCut = Math.round((partnerFood * cut) / 100);
+    return {
+      id: r.id, name: r.name,
+      fulfillment: events.fulfillmentOf(r),
+      orders: rows.length,
+      food_sales_cents: food,
+      owner_cut_cents: partnerCut,
+      owed_cents: Math.max(0, partnerFood - partnerCut),
+      paid_at_counter_cents: paidAtCounter,
+      food_status: paidAtCounter && !partnerFood ? 'paid_at_counter' : (paidAtCounter && partnerFood ? 'mixed' : 'owed'),
+      tip_share_cents: tipRestaurant,
+      business_tip_cents: tipBusiness,
+      tax_cents: 0,
+      days: days.map((d) => ({ date: d.date, orders: d.orders, food_cents: d.food_cents })),
+      items: Object.values(items).sort((a, b) => b.qty - a.qty),
+    };
+  });
   const taxRows = db.prepare("SELECT restaurant_id, tax_cents, created_at, delivered_at FROM orders WHERE event_id = ? AND status != 'cancelled'").all(ev.id)
     .filter((o) => onDate(o.delivered_at || o.created_at));
   const taxByRest = {};
   taxRows.forEach((o) => { taxByRest[o.restaurant_id] = (taxByRest[o.restaurant_id] || 0) + (o.tax_cents || 0); });
   list.forEach((r) => { r.tax_cents = taxByRest[r.id] || 0; });
   const tax_collected_cents = list.reduce((n, r) => n + r.tax_cents, 0);
-  // Platform / driver split of the fee, plus driver tip share, on delivered orders only.
-  const delivered = db.prepare("SELECT delivery_fee_cents, platform_delivery_cut_cents, tax_cents, tip_driver_cents, delivered_at FROM orders WHERE event_id = ? AND status = 'delivered'").all(ev.id)
+  const delivered = db.prepare("SELECT delivery_fee_cents, platform_delivery_cut_cents, tax_cents, tip_driver_cents, tip_restaurant_cents, fulfillment, tip_share_to, delivered_at FROM orders WHERE event_id = ? AND status = 'delivered'").all(ev.id)
     .filter((o) => onDate(o.delivered_at));
   const live = settings.live();
   const feeCut = live.platform_delivery_cut_cents;
@@ -565,9 +588,13 @@ router.get('/owed', (req, res) => {
   const platform_revenue_cents = delivered.reduce((n, o) => n + orders.platformCutCents(o), 0);
   const driver_fee_cents = delivered.reduce((n, o) => n + orders.driverFeeCents(o), 0);
   const driver_tip_cents = delivered.reduce((n, o) => n + (o.tip_driver_cents || 0), 0);
+  const business_tip_cents = list.reduce((n, r) => n + (r.business_tip_cents || 0), 0);
+  const total_paid_at_counter_cents = list.reduce((n, r) => n + (r.paid_at_counter_cents || 0), 0);
   res.json({
     event_id: ev.id, date, today, all_days: [...new Set(ev.restaurants.filter((r) => r.name).flatMap((r) => salesByDay(ev.id, r.id).days.map((d) => d.date)))].sort().reverse(), owner_cut_percent: cut, restaurants: list,
     total_owed_cents: list.reduce((n, r) => n + r.owed_cents, 0),
+    total_paid_at_counter_cents,
+    business_tip_cents,
     tax_collected_cents,
     delivery_fee_cents: live.delivery_fee_cents,
     platform_delivery_cut_cents: feeCut,
@@ -577,7 +604,7 @@ router.get('/owed', (req, res) => {
     driver_payout_cents: driver_fee_cents + driver_tip_cents,
     driver_fee_cents,
     driver_tip_cents,
-    assumption: `Restaurants get ${100 - cut}% of food sales${cut ? ` (owner keeps ${cut}%)` : ''}. Of each $${(live.delivery_fee_cents/100).toFixed(0)} delivery fee the platform keeps $${(feeCut/100).toFixed(0)} and the driver gets $${(feeShare/100).toFixed(0)}, plus ${live.tip_driver_percent}% of the tip. Each restaurant's tip share is shown separately.`,
+    assumption: `Partner restaurants get ${100 - cut}% of food sales${cut ? ` (owner keeps ${cut}%)` : ''}. Food for in-person orders is paid at the counter, not owed to the restaurant. Of each $${(live.delivery_fee_cents/100).toFixed(0)} delivery fee the platform keeps $${(feeCut/100).toFixed(0)} and the driver gets $${(feeShare/100).toFixed(0)}. In-app tips: partner ${live.tip_driver_percent}% driver / ${live.tip_restaurant_percent}% restaurant; in-person ${live.tip_in_person_driver_percent}% driver / ${live.tip_in_person_business_percent}% business.`,
     unassigned: dispatch.unassignedWaiting(ev.id),
   });
 });
@@ -598,15 +625,25 @@ router.get('/tips', (req, res) => {
   const restaurants = db
     .prepare(
       `SELECT event_id, restaurant_id, restaurant_name, COUNT(*) AS delivered_orders, SUM(tip_restaurant_cents) AS earned_cents
-       FROM orders WHERE status = 'delivered' AND (? IS NULL OR event_id = ?)
+       FROM orders WHERE status = 'delivered' AND IFNULL(tip_share_to, 'restaurant') = 'restaurant' AND (? IS NULL OR event_id = ?)
        GROUP BY event_id, restaurant_id ORDER BY earned_cents DESC`
     )
     .all(eventId, eventId);
+  const live = settings.live();
+  const businessRows = db
+    .prepare(
+      `SELECT COUNT(*) AS delivered_orders, COALESCE(SUM(tip_restaurant_cents), 0) AS earned_cents
+       FROM orders WHERE status = 'delivered' AND IFNULL(tip_share_to, 'restaurant') = 'business' AND (? IS NULL OR event_id = ?)`
+    )
+    .get(eventId, eventId);
   res.json({
     event_id: eventId,
-    driver_percent: settings.live().tip_driver_percent,
+    driver_percent: live.tip_driver_percent,
+    tip_in_person_driver_percent: live.tip_in_person_driver_percent,
     total_driver_cents: drivers.reduce((s, r) => s + r.earned_cents, 0),
     total_restaurant_cents: restaurants.reduce((s, r) => s + r.earned_cents, 0),
+    total_business_cents: businessRows.earned_cents || 0,
+    business_orders: businessRows.delivered_orders || 0,
     drivers,
     restaurants,
   });
