@@ -99,6 +99,10 @@ function setStatus(id, status, note) {
   if (!STATUSES.includes(status)) throw new Error(`Unknown status ${status}`);
   db.prepare("UPDATE orders SET status = ?, updated_at = datetime('now') WHERE id = ?").run(status, id);
   if (status === 'delivered') db.prepare('UPDATE orders SET delivered_at = ? WHERE id = ?').run(new Date().toISOString(), id);
+  if (status === 'out_for_delivery') {
+    const row = db.prepare('SELECT picked_up_at FROM orders WHERE id = ?').get(id);
+    if (row && !row.picked_up_at) db.prepare('UPDATE orders SET picked_up_at = ? WHERE id = ?').run(new Date().toISOString(), id);
+  }
   addOrderEvent(id, status, note);
   return getOrder(id);
 }
@@ -143,6 +147,7 @@ function publicView(order) {
     stage: stage(order),
     delivery_code: order.delivery_code, // shown ONLY to the customer (never in driver views)
     on_the_way_at: order.on_the_way_at,
+    picked_up_at: order.picked_up_at,
     delivered_at: order.delivered_at,
     ready_for_pickup: order.ready_for_pickup,
     restaurant_id: order.restaurant_id,

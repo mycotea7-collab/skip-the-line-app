@@ -147,6 +147,7 @@ addColumn('restaurant_tokens', 'code', 'TEXT');
 addColumn('orders', 'delivery_code', 'TEXT');        // 4 digits, unique among open orders; customer gives it to the driver
 addColumn('orders', 'driver_accepted_at', 'TEXT');   // driver tapped "Accept"
 addColumn('orders', 'on_the_way_at', 'TEXT');        // driver tapped "On the way" (heading to this stop)
+addColumn('orders', 'picked_up_at', 'TEXT');         // driver marked the batch/order picked up
 addColumn('orders', 'delivered_at', 'TEXT');         // handoff confirmed with the code
 addColumn('drivers', 'run_restaurant_id', 'TEXT');   // "Today's run": the one restaurant this driver works (NULL = any)
 db.exec('CREATE INDEX IF NOT EXISTS idx_orders_code ON orders(delivery_code)');

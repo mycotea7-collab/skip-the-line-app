@@ -63,17 +63,22 @@ router.get('/:rid/dashboard', (req, res) => {
       )
       .all(b.id)
       .map(orders.hydrate);
-    // Aggregated prep list: item x total qty across the slot (cancelled excluded).
+    // Aggregated prep list: item x total qty across the slot, with special-request notes.
     const prep = {};
-    list.filter((o) => o.status !== 'cancelled').forEach((o) => o.items.forEach((i) => { prep[i.name] = (prep[i.name] || 0) + i.qty; }));
+    list.filter((o) => o.status !== 'cancelled').forEach((o) => o.items.forEach((i) => {
+      const row = prep[i.name] || (prep[i.name] = { qty: 0, notes: [] });
+      row.qty += i.qty;
+      if (i.note) row.notes.push({ qty: i.qty, note: i.note, order_id: o.id });
+    }));
     return {
       ...b,
       status_label: STATUS_LABEL[b.status] || b.status,
-      prep_list: Object.entries(prep).map(([name, qty]) => ({ name, qty })).sort((a, z) => z.qty - a.qty),
+      prep_list: Object.entries(prep).map(([name, row]) => ({ name, qty: row.qty, notes: row.notes })).sort((a, z) => z.qty - a.qty),
       orders: list.map((o) => ({
         id: o.id, status: o.status, items: o.items, notes: o.notes, customer_name: o.customer_name,
         campsite: o.campsite, subtotal_cents: o.subtotal_cents, tip_restaurant_cents: o.tip_restaurant_cents,
         driver_name: o.driver_name, created_at: o.created_at, stage: orders.stage(o),
+        picked_up_at: o.picked_up_at || null, on_the_way_at: o.on_the_way_at || null,
       })),
     };
   });

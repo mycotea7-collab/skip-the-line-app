@@ -744,3 +744,19 @@ main > p.muted,
 #menu .cart-line { margin-top: 10px; padding: 10px; border: 1px solid var(--olive); border-radius: 12px; background: rgba(0, 0, 0, 0.4); }
 #menu .cart-line-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #menu .item.soldout { opacity: .7; }
+
+/* t114u: restaurant setup wizard + compact portal tabs */
+.wiz-dots { display: flex; justify-content: center; gap: 10px; margin: 12px 0 16px; }
+.wiz-dot { width: 40px; height: 40px; border-radius: 50%; padding: 0; font-weight: 800;
+  background: rgba(0, 0, 0, 0.75); color: var(--gold); border: 2px solid var(--gold); box-shadow: none; }
+#wizard .wiz-dot.on { background: linear-gradient(180deg, var(--gold-light), #d9a52b); color: #111; border-color: var(--gold); }
+.wiz-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+.wiz-step h2 { margin-top: 0; }
+.prep-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid #e6e6e6; text-align: left; }
+.prep-qty { font-size: 1.6rem; line-height: 1; }
+.ticket-card { border: 1px solid #ddd; border-radius: 12px; padding: 10px 12px; margin: 8px 0; text-align: left; }
+.ticket-items { margin: 6px 0 0; padding-left: 18px; }
+.pickup-driver { text-align: left; margin: 10px 0; }
+.pickup-driver ul { margin: 4px 0 0; padding-left: 18px; }
+#tabs { gap: 6px; }
+#tabs button { padding: 8px 12px; font-size: .9rem; }

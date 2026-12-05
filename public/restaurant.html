@@ -3,20 +3,14 @@
   restaurant.html - VENDOR PORTAL (one restaurant). Opened from the restaurant's QR code or
   sign-in at /r (-> ?r=<id>&token=..., no password), or by the owner from /admin.
   Look = the Claude demo: gold blackletter titles, pill tabs, white data cards.
-  Tabs:  Orders | Sales | Menu & hours        (+ "Sign out" pill on its own row)
-   ORDERS - "Time now", then a white card for one hour: window · "N of CAP orders" · Due time,
-            "Still collecting orders (closes in X min)", black "Start cooking all" (closes the
-            window), then "Batch ready" while cooking. Orders / Totals switch:
-              Orders = table  # Name | Time | one column per item (short names)
-              Totals = big counts per item for the cooks ("Smash Burger 14").
-            Earlier hours as chips. Under the card: Open order window, Stop taking orders,
-            Cancel an order.
-   SALES  - "Sold today · N orders": Item | Sold | Amount, Total; one card per earlier day.
-   MENU & HOURS - Hours (Opens / Closes; outside them customers see Closed and can't order),
-            Order limit (− 20 + orders / hour; a full hour rolls new orders to the next one),
-            Menu rows [name][price][Showing/Hidden][✕] that save as you type, Add item,
-            your name on the front page.
-  ?tab=orders|totals|sales|menu opens a tab directly.
+  First sign-in (demo name or no menu): a 3-step wizard — name, logo (skippable), menu + prices.
+  After setup, compact tabs:
+   ORDERS  - current window: incoming orders with items + special requests, count vs cap, closes-at
+   PREP    - grouped batch totals (with notes) and per-order tickets
+   PICKUP  - scheduled pickup time + countdown, assigned drivers, picked-up times
+   MENU & SETTINGS - re-edit name, logo, menu, hours, order limit, and sales
+  Owners cannot change window :00/:30 timing. Early close keeps pickup at close + 30 min.
+  ?tab=orders|prep|pickup|menu|sales|totals opens a tab directly.
 -->
 <html lang="en">
 <head>
@@ -24,16 +18,73 @@
   <title>Vendor portal | Skip the Line</title>
   <meta name="description" content="Restaurant staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t112" />
+  <link rel="stylesheet" href="/css/style.css?v=t114" />
 </head>
 <body>
   <main>
     <a class="backlink" id="owner-back" href="/admin" hidden>‹ Owner</a>
+
+    <!-- First-run setup wizard: name → logo → menu. Hidden once the restaurant is set up. -->
+    <div id="wizard" hidden>
+      <h1 class="caps">Set up your restaurant</h1>
+      <p class="sub">This is what customers will see. Each step saves as you go.</p>
+      <div class="wiz-dots" id="wiz-dots" role="tablist" aria-label="Setup steps">
+        <button type="button" class="wiz-dot on" data-wiz="1" aria-label="Step 1, name">1</button>
+        <button type="button" class="wiz-dot" data-wiz="2" aria-label="Step 2, logo">2</button>
+        <button type="button" class="wiz-dot" data-wiz="3" aria-label="Step 3, menu">3</button>
+      </div>
+      <section class="card wiz-step" id="wiz-step-1">
+        <h2>Restaurant name</h2>
+        <p class="sub">This is the name on the customer home page.</p>
+        <label>Restaurant name
+          <input id="wiz-name" placeholder="e.g. Gilligans" autocomplete="organization" />
+        </label>
+        <p id="wiz-name-msg" class="muted"></p>
+        <button type="button" class="block" id="wiz-next-1">Next</button>
+      </section>
+      <section class="card wiz-step" id="wiz-step-2" hidden>
+        <h2>Your logo</h2>
+        <p class="sub">Optional. This picture goes in the circle on the home page. Skip if you want initials instead.</p>
+        <div class="logo-pick">
+          <div class="logo-dot" id="wiz-logo-dot">?</div>
+          <div>
+            <input type="file" id="wiz-logo-file" accept="image/png,image/jpeg,image/webp" />
+          </div>
+        </div>
+        <p id="wiz-logo-msg" class="muted"></p>
+        <div class="wiz-nav">
+          <button type="button" class="secondary" id="wiz-back-2">Back</button>
+          <button type="button" id="wiz-next-2">Next</button>
+        </div>
+        <button type="button" class="secondary block" id="wiz-skip-2" style="margin-top:8px">Skip for now</button>
+      </section>
+      <section class="card wiz-step" id="wiz-step-3" hidden>
+        <h2>Menu and prices</h2>
+        <p class="sub">Add each item. You can edit or delete a row any time — it saves as you type.</p>
+        <div id="wiz-menu"></div>
+        <form class="mrow" id="wiz-add" style="grid-template-columns:1fr 74px auto">
+          <input name="name" placeholder="New item" autocomplete="off" required />
+          <input name="price" placeholder="$" inputmode="decimal" autocomplete="off" required />
+          <button type="submit">+ Add</button>
+        </form>
+        <p id="wiz-menu-msg" class="center"></p>
+        <div class="wiz-nav">
+          <button type="button" class="secondary" id="wiz-back-3">Back</button>
+          <button type="button" id="wiz-finish">Finish</button>
+        </div>
+      </section>
+    </div>
+
+    <div id="desk">
     <div id="head-menu" hidden><h1 class="caps">Vendor portal</h1><p class="sub" id="rname-grey"></p></div>
     <div class="vname" id="rname-white">Your restaurant</div>
     <label id="picker-wrap" hidden>Restaurant<select id="picker"></select></label>
     <nav class="pills" id="tabs">
-      <button type="button" id="tab-orders" class="on">Orders</button><button type="button" id="tab-sales">Sales</button><button type="button" id="tab-menu">Menu &amp; hours</button>
+      <button type="button" id="tab-orders" class="on">Orders</button>
+      <button type="button" id="tab-prep">Prep</button>
+      <button type="button" id="tab-pickup">Pickup</button>
+      <button type="button" id="tab-menu">Menu &amp; settings</button>
+      <button type="button" id="tab-sales" hidden>Sales</button>
     </nav>
     <nav class="pills"><button type="button" id="signout">Sign out</button></nav>
 
@@ -44,7 +95,19 @@
       <div id="top"></div>
     </div>
 
-    <!-- SALES -->
+    <!-- PREP -->
+    <div id="pane-prep" hidden>
+      <p class="timenow">Time now: <span data-now></span></p>
+      <div class="paper" id="k-prep"></div>
+    </div>
+
+    <!-- PICKUP -->
+    <div id="pane-pickup" hidden>
+      <p class="timenow">Time now: <span data-now></span></p>
+      <div class="paper" id="k-pickup"></div>
+    </div>
+
+    <!-- SALES (also shown inside Menu & settings) -->
     <div id="pane-sales" hidden><div id="k-sales"></div></div>
 
     <!-- MENU & HOURS -->
@@ -97,11 +160,16 @@
         </form>
         <p id="menu-msg" class="center"></p>
       </section>
+      <section class="vsec" id="sales-sec">
+        <h2>Sales</h2>
+        <div id="k-sales-copy"></div>
+      </section>
     </div>
     <a class="link" href="/">‹ Back to customer view</a>
+    </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · Questions? Ask the festival organizer · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t112"></script>
+  <script src="/js/common.js?v=t114"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token');
@@ -111,6 +179,22 @@
     const base = () => `/api/restaurant/${encodeURIComponent(rid)}`;
     const act = async (fn) => { try { await fn(); await load(); } catch (e) { alert(e.message); } };
     const minsLeft = (t) => Math.max(0, Math.ceil((Date.parse(t) - Date.now()) / 60000));
+    // Early close keeps pickup on the :00/:30 schedule (close boundary + 30 min),
+    // so say the clock time clearly — "in 80 min" alone looks like a bug.
+    function pickupExplain(x) {
+      const when = clock(x.pickup_at);
+      const close = clock(x.closes_at);
+      const mins = minsLeft(x.pickup_at);
+      const early = Date.parse(x.closes_at) - Date.now() > 60 * 1000;
+      if (early) {
+        return `Drivers pick up at ${when}, the scheduled time` +
+          (mins ? ` (in <span data-mins="${esc(x.pickup_at)}">${mins}</span> min)` : '') +
+          `. That is 30 minutes after the ${close} close, not 30 minutes from when you close the window.`;
+      }
+      return `Drivers pick up at ${when}` +
+        (mins ? ` (in <span data-mins="${esc(x.pickup_at)}">${mins}</span> min)` : '') + '.';
+    }
+
     const short = (n) => (n.length <= 8 ? n : n.split(/\s+/).sort((a, b) => b.length - a.length)[0].slice(0, 8));
 
     async function picker() {
@@ -142,7 +226,8 @@
       const totals = names.map((n) => live.reduce((a, o) => a + qty(o, n), 0));
       const state = x.status === 'open' ? `Still collecting orders (closes in <span data-mins="${esc(x.closes_at)}">${minsLeft(x.closes_at)}</span> min)`
         : x.status === 'upcoming' ? `Pre-orders - window opens ${clock(x.opens_at)}`
-        : x.status === 'cooking' ? `Cooking - drivers pick up in <span data-mins="${esc(x.pickup_at)}">${minsLeft(x.pickup_at)}</span> min`
+        : x.status === 'cooking' ? `Cooking. ${pickupExplain(x)}`
+        : x.status === 'ready' ? `Ready for pickup. ${pickupExplain(x)}`
         : esc(x.status_label);
       const action = x.status === 'open' ? `<button class="black" data-close="${x.id}">Start cooking all</button>`
         : x.status === 'cooking' ? `<button class="black" data-ready="${x.id}">Batch ready for pickup</button>` : '';
@@ -180,11 +265,54 @@
     $('k-orders').onclick = (e) => {
       const b = e.target.closest('button');
       if (!b) return;
-      if (b.dataset.slot) { selSlot = Number(b.dataset.slot); renderOrders(); }
+      if (b.dataset.slot) { selSlot = Number(b.dataset.slot); renderOrders(); renderPrep(); renderPickup(); }
       if (b.dataset.view) { view = b.dataset.view; renderOrders(); }
       if (b.dataset.close && confirm('Close the order window and start cooking?')) act(() => rapi(`${base()}/batches/${b.dataset.close}/close`, { method: 'POST' }));
       if (b.dataset.ready) act(() => rapi(`${base()}/batches/${b.dataset.ready}/ready`, { method: 'POST' }));
     };
+
+    function itemLine(i) {
+      return `${i.qty}× ${esc(i.name)}${i.note ? ` <em class="item-note">(${esc(i.note)})</em>` : ''}`;
+    }
+    function renderPrep() {
+      const x = pickSlot();
+      if (!x) { $('k-prep').innerHTML = '<div class="ptitle">No batch yet</div><p class="muted">Open an order window on the Orders tab to start a batch.</p>'; return; }
+      const live = x.orders.filter((o) => o.status !== 'cancelled');
+      const totals = (x.prep_list || []).map((row) => {
+        const notes = (row.notes || []).map((n) => `<div class="req">${n.qty}× ${esc(n.note)}</div>`).join('');
+        return `<div class="prep-row"><div><b>${esc(row.name)}</b>${notes}</div><b class="prep-qty">${row.qty}</b></div>`;
+      }).join('') || '<p class="foot">Nothing to make in this window yet.</p>';
+      const tickets = live.map((o) => `<div class="ticket-card">
+          <div class="ptitle">#${o.id} · ${esc(o.customer_name)}${o.campsite ? ' · ' + esc(o.campsite) : ''}</div>
+          <ul class="ticket-items">${o.items.map((i) => `<li>${itemLine(i)}</li>`).join('')}</ul>
+          ${o.notes ? `<div class="req">${esc(o.notes)}</div>` : ''}
+        </div>`).join('') || '<p class="foot">No order tickets yet.</p>';
+      $('k-prep').innerHTML = `<div><b>${clock(x.opens_at)}–${clock(x.closes_at)}</b> · ${live.length} of ${data.restaurant.hourly_cap} orders</div>
+        <p style="font-weight:800;margin:8px 0 12px">${x.status === 'open' ? 'Still collecting — these are the running totals.' : x.status === 'cooking' || x.status === 'ready' ? 'Make this batch for pickup.' : esc(x.status_label)}</p>
+        <div class="smallcaps">Totals to make</div>${totals}
+        <div class="smallcaps">Order tickets</div>${tickets}`;
+    }
+    function renderPickup() {
+      const x = pickSlot();
+      if (!x) { $('k-pickup').innerHTML = '<div class="ptitle">No pickup scheduled</div><p class="muted">Open an order window on the Orders tab first.</p>'; return; }
+      const live = x.orders.filter((o) => o.status !== 'cancelled');
+      const mins = minsLeft(x.pickup_at);
+      const groups = {};
+      live.forEach((o) => {
+        const key = o.driver_name || 'Not assigned yet';
+        (groups[key] || (groups[key] = [])).push(o);
+      });
+      const drivers = Object.entries(groups).map(([name, list]) => {
+        const rows = list.map((o) => {
+          const when = o.picked_up_at ? `Picked up at ${clock(o.picked_up_at)}` : (o.status === 'out_for_delivery' ? 'Picked up' : 'Not picked up yet');
+          return `<li>#${o.id} ${esc(o.customer_name)} — ${when}</li>`;
+        }).join('');
+        return `<div class="pickup-driver"><div class="ptitle">${esc(name)} · ${list.length} stop${list.length === 1 ? '' : 's'}</div><ul>${rows}</ul></div>`;
+      }).join('') || '<p class="foot">No orders in this batch yet.</p>';
+      $('k-pickup').innerHTML = `<div><b>${clock(x.opens_at)}–${clock(x.closes_at)}</b> · Due <b>${clock(x.pickup_at)}</b></div>
+        <p style="font-weight:800;margin:8px 0 12px">${x.status === 'open' ? `Window still open. Drivers pick up at ${clock(x.pickup_at)}` + (mins ? ` (in <span data-mins="${esc(x.pickup_at)}">${mins}</span> min)` : '') + '.' : pickupExplain(x)}</p>
+        <div class="smallcaps">Who is picking up</div>${drivers}`;
+    }
 
     // ---------- SALES ----------
     const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -198,8 +326,10 @@
             <tr class="total"><td>Total</td><td></td><td class="r">${money(day.food_cents)}</td></tr></table>
             <p class="foot">Counts every order placed ${day.date === today ? 'today' : 'that day'}, at the price when it was ordered. Food only: delivery fees and tips are not included.${day.tip_cents ? ` Your tip share (paid separately): ${money(day.tip_cents)}.` : ''}</p></div>`;
         const days = d.days.some((x) => x.date === today) ? d.days : [{ date: today, orders: 0, food_cents: 0, tip_cents: 0, items: [] }, ...d.days];
-        $('k-sales').innerHTML = days.map(card).join('');
-      } catch (e) { $('k-sales').innerHTML = `<p class="error">${esc(e.message)}</p>`; }
+        const html = days.map(card).join('');
+        $('k-sales').innerHTML = html;
+        if ($('k-sales-copy')) $('k-sales-copy').innerHTML = html;
+      } catch (e) { $('k-sales').innerHTML = `<p class="error">${esc(e.message)}</p>`; if ($('k-sales-copy')) $('k-sales-copy').innerHTML = $('k-sales').innerHTML; }
     }
 
     // ---------- MENU & HOURS ----------
@@ -237,34 +367,44 @@
     let menu = [];
     const toPrice = (v) => parseFloat(String(v).replace(/[$\s]/g, ''));
     function renderMenu() {
-      $('menu').innerHTML = menu.map((m, i) => `<div class="mrow ${m.available === false ? 'off' : ''}">
+      const html = menu.map((m, i) => `<div class="mrow ${m.available === false ? 'off' : ''}">
           <input data-name="${i}" value="${esc(m.name)}" aria-label="Item name" />
           <input data-price="${i}" value="${esc(Number(m.price).toFixed(2))}" inputmode="decimal" aria-label="Price" />
           <button type="button" class="secondary ${m.available === false ? 'hid' : ''}" data-toggle="${i}">${m.available === false ? 'Hidden' : 'Showing'}</button>
           <button type="button" class="secondary x" data-del="${i}" aria-label="Delete">✕</button></div>`).join('')
         || '<p class="muted center">No items yet. Add your first one below.</p>';
+      $('menu').innerHTML = html;
+      if ($('wiz-menu')) $('wiz-menu').innerHTML = html;
+    }
+    function bindMenuBox(el, msgId) {
+      if (!el || el.dataset.bound) return;
+      el.dataset.bound = '1';
+      el.addEventListener('change', (e) => {
+        const t = e.target;
+        if (t.dataset.name !== undefined) { const v = t.value.trim(); if (!v) { $(msgId).innerHTML = '<span class="error">Type a name.</span>'; return; } menu[t.dataset.name].name = v; saveMenu('Saved'); }
+        if (t.dataset.price !== undefined) { const p = toPrice(t.value); if (!(p >= 0)) { $(msgId).innerHTML = '<span class="error">Type a price, e.g. 12 or 12.50</span>'; return; } menu[t.dataset.price].price = p; saveMenu('Saved'); }
+      });
+      el.addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        if (b.dataset.toggle) { const m = menu[Number(b.dataset.toggle)]; m.available = m.available === false; saveMenu(m.available ? `${m.name} is showing` : `${m.name} is hidden`); }
+        if (b.dataset.del && confirm(`Delete ${menu[Number(b.dataset.del)].name}?`)) { const [gone] = menu.splice(Number(b.dataset.del), 1); saveMenu(`Deleted ${gone.name}`); }
+      });
     }
     async function saveMenu(msg) {
       try {
         const r = await rapi(`${base()}/menu`, { method: 'PUT', body: { menu } });
         menu = r.menu; renderMenu();
         const extra = r.stripped ? ` Sample items you hadn't renamed were removed so they don't mix with yours.` : '';
-        $('menu-msg').innerHTML = `<span class="ok-text">✓ ${esc(msg)}${extra}</span>`;
+        const ok = `<span class="ok-text">✓ ${esc(msg)}${extra}</span>`;
+        $('menu-msg').innerHTML = ok;
+        if ($('wiz-menu-msg')) $('wiz-menu-msg').innerHTML = ok;
         load();
-      } catch (x) { $('menu-msg').innerHTML = `<span class="error">${esc(x.message)}</span>`; }
+      } catch (x) { const err = `<span class="error">${esc(x.message)}</span>`; $('menu-msg').innerHTML = err; if ($('wiz-menu-msg')) $('wiz-menu-msg').innerHTML = err; }
     }
-    $('menu').onchange = (e) => {
-      const t = e.target;
-      if (t.dataset.name !== undefined) { const v = t.value.trim(); if (!v) { $('menu-msg').innerHTML = '<span class="error">Type a name.</span>'; return; } menu[t.dataset.name].name = v; saveMenu('Saved'); }
-      if (t.dataset.price !== undefined) { const p = toPrice(t.value); if (!(p >= 0)) { $('menu-msg').innerHTML = '<span class="error">Type a price, e.g. 12 or 12.50</span>'; return; } menu[t.dataset.price].price = p; saveMenu('Saved'); }
-    };
-    $('menu').onclick = (e) => {
-      const b = e.target.closest('button');
-      if (!b) return;
-      if (b.dataset.toggle) { const m = menu[Number(b.dataset.toggle)]; m.available = m.available === false; saveMenu(m.available ? `${m.name} is showing` : `${m.name} is hidden`); }
-      if (b.dataset.del && confirm(`Delete ${menu[Number(b.dataset.del)].name}?`)) { const [gone] = menu.splice(Number(b.dataset.del), 1); saveMenu(`Deleted ${gone.name}`); }
-    };
-    $('add').onsubmit = (e) => {
+    bindMenuBox($('menu'), 'menu-msg');
+    bindMenuBox($('wiz-menu'), 'wiz-menu-msg');
+    const onAdd = (e) => {
       e.preventDefault();
       const f = new FormData(e.target);
       const name = String(f.get('name')).trim(), price = toPrice(f.get('price'));
@@ -274,29 +414,35 @@
       e.target.reset(); e.target.elements.name.focus();
       saveMenu(`Added ${name}`);
     };
+    $('add').onsubmit = onAdd;
+    if ($('wiz-add')) $('wiz-add').onsubmit = onAdd;
 
     function showLogo(image, name) {
-      const dot = $('logo-dot');
       const initials = (name || '?').trim().split(/\s+/).filter(Boolean);
       const letters = !initials.length ? '?' : initials.length === 1 ? initials[0].slice(0, 2).toUpperCase() : initials.map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-      dot.innerHTML = image ? `<img src="${esc(image)}" alt="" />` : esc(letters);
+      const html = image ? `<img src="${esc(image)}" alt="" />` : esc(letters);
+      $('logo-dot').innerHTML = html;
+      if ($('wiz-logo-dot')) $('wiz-logo-dot').innerHTML = html;
       $('logo-remove').hidden = !image;
     }
     async function saveLogo(image, okText) {
       try {
         const r = await rapi(`${base()}/profile`, { method: 'PUT', body: { image } });
         showLogo(r.image, r.name || $('p-name').value);
-        $('logo-msg').innerHTML = `<span class="ok-text">✓ ${esc(okText)}</span>`;
-      } catch (x) { $('logo-msg').innerHTML = `<span class="error">${esc(x.message)}</span>`; }
+        const ok = `<span class="ok-text">✓ ${esc(okText)}</span>`; $('logo-msg').innerHTML = ok; if ($('wiz-logo-msg')) $('wiz-logo-msg').innerHTML = ok;
+      } catch (x) { const err = `<span class="error">${esc(x.message)}</span>`; $('logo-msg').innerHTML = err; if ($('wiz-logo-msg')) $('wiz-logo-msg').innerHTML = err; }
     }
-    $('logo-file').onchange = async (e) => {
+    const onLogoFile = async (e) => {
       const file = e.target.files && e.target.files[0];
       e.target.value = '';
       if (!file) return;
       $('logo-msg').textContent = 'Resizing…';
+      if ($('wiz-logo-msg')) $('wiz-logo-msg').textContent = 'Resizing…';
       try { await saveLogo(await resizeLogoFile(file), 'Logo saved. Customers see it on the home page.'); }
-      catch (x) { $('logo-msg').innerHTML = `<span class="error">${esc(x.message)}</span>`; }
+      catch (x) { const err = `<span class="error">${esc(x.message)}</span>`; $('logo-msg').innerHTML = err; if ($('wiz-logo-msg')) $('wiz-logo-msg').innerHTML = err; }
     };
+    $('logo-file').onchange = onLogoFile;
+    if ($('wiz-logo-file')) $('wiz-logo-file').onchange = onLogoFile;
     $('logo-remove').onclick = () => { if (confirm('Remove your logo? The home page will show your initials instead.')) saveLogo('', 'Logo removed.'); };
 
     $('profile').onsubmit = async (e) => {
@@ -336,17 +482,28 @@
         $('ai-link').hidden = !token;
         if (token) $('ai-link').href = `/setup.html?token=${encodeURIComponent(token)}`;
         renderOrders();
-        if (!$('pane-sales').hidden) loadSales();
+        renderPrep();
+        renderPickup();
+        if (!$('pane-sales').hidden || !$('pane-menu').hidden) loadSales();
+        showWizardIfNeeded(r);
       } catch (e) { $('k-orders').innerHTML = `<p class="error">${esc(e.message)}</p>`; }
     }
-    const TABS = ['orders', 'sales', 'menu'];
+    const TABS = ['orders', 'prep', 'pickup', 'menu', 'sales'];
     function tab(name) {
-      TABS.forEach((t) => { $(`pane-${t}`).hidden = t !== name; $(`tab-${t}`).classList.toggle('on', t === name); });
-      $('head-menu').hidden = name !== 'menu';      // Menu & hours: "VENDOR PORTAL" + grey name
-      $('rname-white').hidden = name === 'menu';    // Orders / Sales: white bold name
-      if (name === 'sales') loadSales();
+      if (name === 'sales') name = 'menu';
+      TABS.forEach((t) => {
+        const pane = $(`pane-${t}`);
+        const btn = $(`tab-${t}`);
+        if (pane) pane.hidden = t !== name && !(t === 'sales' && name === 'menu');
+        if (btn) btn.classList.toggle('on', t === name);
+      });
+      // Keep the sales pane hidden — sales cards also render inside Menu & settings.
+      if ($('pane-sales')) $('pane-sales').hidden = true;
+      $('head-menu').hidden = name !== 'menu';
+      $('rname-white').hidden = name === 'menu';
+      if (name === 'menu') loadSales();
     }
-    TABS.forEach((t) => { $(`tab-${t}`).onclick = () => tab(t); });
+    TABS.forEach((t) => { if ($(`tab-${t}`)) $(`tab-${t}`).onclick = () => tab(t); });
     const want = param('tab') === 'totals' ? 'orders' : param('tab');
     tab(TABS.includes(want) ? want : 'orders');
     $('signout').onclick = () => {
@@ -359,10 +516,90 @@
       document.querySelectorAll('[data-mins]').forEach((el) => { el.textContent = minsLeft(el.dataset.mins); });
     }, 1000);
     document.querySelectorAll('[data-now]').forEach((el) => { el.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); });
+    // ---------- first-run wizard ----------
+    let wizardOpen = false;
+    let wizStep = 1;
+    function isPlaceholderName(n) {
+      n = String(n || '').trim();
+      return !n || /^Restaurant \d+$/i.test(n) || /^Demo\s/i.test(n);
+    }
+    function needsSetup(r) {
+      if (!r) return true;
+      if (r.demo || isPlaceholderName(r.name)) return true;
+      if (!(r.menu && r.menu.length)) return true;
+      return false;
+    }
+    function showWizardIfNeeded(r) {
+      if (wizardOpen) { syncWizard(r); return; }
+      if (!needsSetup(r)) { setWizardVisible(false); return; }
+      wizardOpen = true;
+      wizStep = 1;
+      setWizardVisible(true);
+      syncWizard(r);
+      showWizStep(1);
+    }
+    function setWizardVisible(on) {
+      $('wizard').hidden = !on;
+      $('desk').hidden = on;
+    }
+    function syncWizard(r) {
+      if ($('wiz-name') && document.activeElement !== $('wiz-name')) {
+        $('wiz-name').value = isPlaceholderName(r.name) ? '' : (r.name || '');
+      }
+      showLogo(r.image, $('wiz-name').value || r.name);
+    }
+    function showWizStep(n) {
+      wizStep = n;
+      [1, 2, 3].forEach((i) => {
+        $(`wiz-step-${i}`).hidden = i !== n;
+        const dot = document.querySelector(`.wiz-dot[data-wiz="${i}"]`);
+        if (dot) dot.classList.toggle('on', i === n);
+      });
+    }
+    let wizNameTimer;
+    async function saveWizName(silent) {
+      const name = $('wiz-name').value.trim();
+      if (isPlaceholderName(name)) {
+        if (!silent) $('wiz-name-msg').innerHTML = '<span class="error">Type the real restaurant name customers should see.</span>';
+        return false;
+      }
+      try {
+        await rapi(`${base()}/profile`, { method: 'PUT', body: { name } });
+        $('p-name').value = name;
+        $('wiz-name-msg').innerHTML = '<span class="ok-text">✓ Name saved.</span>';
+        $('rname-white').textContent = $('rname-grey').textContent = name;
+        return true;
+      } catch (x) {
+        $('wiz-name-msg').innerHTML = `<span class="error">${esc(x.message)}</span>`;
+        return false;
+      }
+    }
+    $('wiz-name').addEventListener('input', () => {
+      clearTimeout(wizNameTimer);
+      wizNameTimer = setTimeout(() => saveWizName(true), 400);
+    });
+    $('wiz-name').addEventListener('change', () => saveWizName(true));
+    $('wiz-next-1').onclick = async () => { if (await saveWizName(false)) showWizStep(2); };
+    $('wiz-back-2').onclick = () => showWizStep(1);
+    $('wiz-next-2').onclick = () => showWizStep(3);
+    $('wiz-skip-2').onclick = () => showWizStep(3);
+    $('wiz-back-3').onclick = () => showWizStep(2);
+    $('wiz-finish').onclick = async () => {
+      if (!(await saveWizName(false))) { showWizStep(1); return; }
+      if (!menu.length) { $('wiz-menu-msg').innerHTML = '<span class="error">Add at least one menu item and price.</span>'; return; }
+      wizardOpen = false;
+      setWizardVisible(false);
+      await load();
+      tab('orders');
+    };
+    document.getElementById('wiz-dots').onclick = (e) => {
+      const b = e.target.closest('[data-wiz]');
+      if (b) showWizStep(Number(b.dataset.wiz));
+    };
+
     (async () => {
       await picker().catch((e) => { $('k-orders').innerHTML = `<p class="error">${esc(e.message)}</p>`; });
       await load();
-      if (data && !data.restaurant.menu.length && !param('tab')) tab('menu'); // brand-new restaurant: start on the menu
       setInterval(load, 15000);
     })();
   </script>
