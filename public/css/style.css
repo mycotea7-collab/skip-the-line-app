@@ -1213,39 +1213,51 @@ body.portal #desk, body.wide main, body.kds #desk { padding-bottom: 88px; }
   .kds-count b, .kds-pickup b { font-size: 1.45rem; }
 }
 
-/* admin + other tables become stacked cards on a phone */
+/* admin list + owed-to-vendors tables become stacked cards on a phone */
 @media (max-width: 700px) {
   .scroll { overflow-x: visible; }
-  table.list, table.owed-split, table.plain, table.totals {
+  table.list, table.owed-split {
+    display: block; width: 100%;
+    color: #f5f1e6;
+  }
+  table.list thead, table.owed-split thead { display: none; }
+  table.list tbody, table.owed-split tbody,
+  table.list tr, table.owed-split tr {
     display: block; width: 100%;
   }
-  table.list thead, table.owed-split thead, table.plain thead { display: none; }
-  table.list tbody, table.owed-split tbody, table.plain tbody,
-  table.list tr, table.owed-split tr, table.plain tr {
-    display: block; width: 100%;
-  }
-  table.list tr, table.owed-split tr, table.plain tr {
+  table.list tr:first-child:has(> th),
+  table.owed-split tr:first-child:has(> th) { display: none; }
+  table.list tr, table.owed-split tr {
     background: #1a1a1a;
-    border: 1px solid var(--line);
+    color: #f5f1e6;
+    border: 1px solid var(--gold);
     border-radius: 14px;
     padding: 12px 14px;
     margin: 0 0 12px;
   }
-  table.list td, table.owed-split td, table.plain td,
-  table.list th, table.owed-split th, table.plain th {
+  table.list td, table.owed-split td,
+  table.list th, table.owed-split th {
     display: block; width: 100%;
     text-align: left;
-    padding: 4px 0;
+    padding: 6px 0;
     border: 0;
-    font-size: 1.05rem;
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: #f5f1e6;
     word-break: break-word;
   }
-  table.owed-split tr.total, table.plain tr.total, table.list tr.total {
+  table.list td[data-label]::before,
+  table.owed-split td[data-label]::before {
+    content: attr(data-label);
+    display: inline-block;
+    min-width: 7rem;
+    margin-right: 8px;
+    color: var(--gold);
+    font-weight: 800;
+  }
+  table.owed-split tr.total, table.list tr.total {
     border: 2px solid var(--gold);
   }
-  table.totals { display: table; }
-  table.totals tr, table.totals td { display: table-row; }
-  table.totals td { display: table-cell; }
   .qr { max-width: 100%; }
 }
 

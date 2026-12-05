@@ -458,8 +458,8 @@
       const totalOrders = o.restaurants.reduce((n, r) => n + r.orders, 0);
       const split = `<div class="paper"><div class="ptitle">Owed to each vendor</div>
           <table class="plain owed-split"><tr><th>Vendor</th><th class="c">Orders</th><th class="r">Food owed</th><th class="r">Tip share</th></tr>
-          ${o.restaurants.map((r) => `<tr><td>${esc(r.name)}</td><td class="c n">${r.orders}</td><td class="r">${money(r.owed_cents)}</td><td class="r">${money(r.tip_share_cents)}</td></tr>`).join('') || '<tr><td class="t" colspan="4">No restaurants yet.</td></tr>'}
-          <tr class="total"><td>Total owed to vendors</td><td class="c n">${totalOrders}</td><td class="r">${money(o.total_owed_cents)}</td><td class="r">${money(totalTips)}</td></tr></table>
+          ${o.restaurants.map((r) => `<tr><td data-label="Vendor">${esc(r.name)}</td><td class="c n" data-label="Orders">${r.orders}</td><td class="r" data-label="Food owed">${money(r.owed_cents)}</td><td class="r" data-label="Tip share">${money(r.tip_share_cents)}</td></tr>`).join('') || '<tr><td class="t" colspan="4">No restaurants yet.</td></tr>'}
+          <tr class="total"><td data-label="Vendor">Total owed to vendors</td><td class="c n" data-label="Orders">${totalOrders}</td><td class="r" data-label="Food owed">${money(o.total_owed_cents)}</td><td class="r" data-label="Tip share">${money(totalTips)}</td></tr></table>
           <p class="foot">Food sales only. Delivery fees and tips are not included. Tip share is paid separately.</p></div>`;
       $('owed-body').innerHTML = split + o.restaurants.map((r) => `<div class="paper"><div class="ptitle">${esc(r.name)} · ${r.orders} orders</div>
           <table class="plain">${r.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="c n">${i.qty}</td><td class="r">${money(i.cents)}</td></tr>`).join('') || '<tr><td class="t" colspan="3">Nothing sold yet.</td></tr>'}
