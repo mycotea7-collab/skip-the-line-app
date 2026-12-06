@@ -17,10 +17,10 @@
   <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Checkout | Skip the Line</title>
   <meta name="description" content="Checkout for your Skip the Line festival food order." />
-  <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+  <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t;var l=new URLSearchParams(location.search).get("look")||localStorage.getItem("stl-look");if(l&&/^[abcd]$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
   <link rel="stylesheet" href="/css/shop.css?v=t170" />
   <link rel="stylesheet" href="/css/campside.css?v=t170" />
-  <link rel="stylesheet" href="/css/premium.css?v=t170" />
+  <link rel="stylesheet" href="/css/premium.css?v=t171" />
 </head>
 <body class="shop has-sticky cust">
   <header class="bar"><div class="wrap"><a class="back" id="back" href="/" aria-label="Back to menu">‹</a><span class="grow">Your order</span></div></header>

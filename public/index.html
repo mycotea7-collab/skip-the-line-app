@@ -12,7 +12,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0e0d0b" />
+  <meta name="theme-color" content="#121212" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -21,23 +21,39 @@
   <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Skip the Line | Festival food, brought to you</title>
   <meta name="description" content="Skip the Line: order from the festival's restaurants and have it brought to you. Flat $10 delivery, no account needed." />
-  <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+  <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t;var l=new URLSearchParams(location.search).get("look")||localStorage.getItem("stl-look");if(l&&/^[abcd]$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
   <link rel="stylesheet" href="/css/shop.css?v=t170" />
   <link rel="stylesheet" href="/css/campside.css?v=t170" />
-  <link rel="stylesheet" href="/css/premium.css?v=t170" />
+  <link rel="stylesheet" href="/css/premium.css?v=t171" />
 </head>
 <body class="shop cust">
-  <header class="bar"><div class="wrap"><a class="brand-name" href="/">Skip the <b>Line</b></a><span class="fee" id="fee-pill">$10 flat delivery</span></div></header>
+  <header class="bar"><div class="wrap"><a class="brand-name" href="/">Skip the Line</a><span class="fee" id="fee-pill">$10 flat delivery</span></div></header>
   <nav class="tabs" aria-label="Sections"><a href="/" aria-current="page">Order</a><a href="/order-lookup.html">Track your order</a><a href="/about.html">About</a></nav>
   <main class="wrap">
     <section class="hero" id="hero">
-      <h1 id="title">Festival food, delivered.</h1>
-      <p class="lede">Pick one restaurant. A runner brings it to you.</p>
-      <div class="stub" id="stub">
-        <button class="btn" id="loc-btn" type="button">Share my location</button>
-        <p id="loc-msg" role="status">Used only for your order. No account needed.</p>
+      <div class="hero-photo" aria-hidden="true"></div>
+      <div class="hero-mark">
+        <p class="script-stack" aria-hidden="true"><span>Skip the</span><span>Line</span></p>
+        <p class="hero-tag">Festival food delivery</p>
       </div>
+      <h1 id="title" class="sr-only">Festival food, delivered.</h1>
+      <p class="sr-only">No account needed.</p>
     </section>
+    <div class="info-strip" id="info-strip">
+      <div class="stub" id="stub">
+        <span class="ico" aria-hidden="true">📍</span>
+        <div><b>Selected location</b><span id="loc-msg">Tap Share to set it</span></div>
+        <button class="btn" id="loc-btn" type="button">Share</button>
+      </div>
+      <div class="eta" id="eta-strip">
+        <span class="ico" aria-hidden="true">⏱</span>
+        <div><b>Delivery time</b><span id="eta-text">About 30 minutes</span></div>
+      </div>
+    </div>
+    <div class="promo" id="promo">
+      <img src="/img/stock/burger.jpg" alt="">
+      <span class="price-badge"><b id="promo-fee">$10</b><small>flat delivery</small></span>
+    </div>
     <div class="search" id="search" hidden><input id="q" type="search" placeholder="Search restaurants" aria-label="Search restaurants" autocomplete="off" enterkeyhint="search" /></div>
     <div class="eventline" id="subtitle" hidden></div>
     <div class="allback" id="allback" hidden><button type="button" id="allback-btn"><span aria-hidden="true">‹</span> All restaurants</button></div>
@@ -50,9 +66,22 @@
     </section>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
+  <nav class="tabbar" aria-label="App">
+    <a href="/" aria-current="page"><span class="ticon" aria-hidden="true">🍽</span>Order</a>
+    <a href="/order-lookup.html"><span class="ticon" aria-hidden="true">⌕</span>Track</a>
+    <span class="fab-slot" aria-hidden="true"></span>
+    <a href="/about.html"><span class="ticon" aria-hidden="true">ℹ</span>About</a>
+    <a href="/r"><span class="ticon" aria-hidden="true">•</span>Staff</a>
+  </nav>
+  <a class="fab" id="cart-fab-idle" href="#" aria-label="Cart is empty">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="20" r="1.6"/><circle cx="18" cy="20" r="1.6"/><path d="M3 4h2l2.2 11h11.3l1.8-8H7"/></svg>
+  </a>
   <div class="cart-bar" id="cart-bar" hidden>
     <button class="clr" id="cart-clear" type="button" aria-label="Clear cart">Clear</button>
-    <a class="btn go" id="checkout" href="#"><span id="cart-name">View cart</span><span class="count" id="cart-count">0</span><span id="cart-total">$0.00</span></a>
+    <a class="btn go" id="checkout" href="#">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="20" r="1.6"/><circle cx="18" cy="20" r="1.6"/><path d="M3 4h2l2.2 11h11.3l1.8-8H7"/></svg>
+      <span id="cart-name">View cart</span><span class="count" id="cart-count">0</span><span id="cart-total">$0.00</span>
+    </a>
   </div>
   <script src="/js/common.js?v=t170"></script>
   <script>
@@ -87,7 +116,7 @@
         const ctl = sold ? '<span class="sold-pill">Sold out</span>' : !ok ? '' : q
           ? `<div class="qty"><button type="button" data-d="-1" data-i="${esc(it.id)}" aria-label="One less ${esc(it.name)}">−</button><output>${q}</output><button type="button" class="add" data-d="1" data-i="${esc(it.id)}" aria-label="One more ${esc(it.name)}">+</button></div>`
           : `<div class="qty"><button type="button" class="add" data-d="1" data-i="${esc(it.id)}" aria-label="Add ${esc(it.name)}">+</button></div>`;
-        return `<div class="vitem ${sold ? 'sold' : ''}"><div class="t"><div class="nm">${esc(it.name)}</div>${it.description ? `<div class="d">${esc(it.description)}</div>` : ''}<div class="p">${money(Math.round(it.price * 100))}</div></div>${ctl}</div>`;
+        return `<div class="vitem ${sold ? 'sold' : ''}"><div class="pic"><img src="${esc(photoOf(it))}" alt="" loading="lazy" /><span class="price-tag">${money(Math.round(it.price * 100))}</span>${ctl}</div><div class="t"><div class="nm">${esc(it.name)}</div></div></div>`;
       }).join('');
     }
     function qtyBadge(r) { const n = Cart.count(cartOf(r.id)); return n && canOrder(r) ? `<span class="qbadge" aria-label="${n} in cart">${n}</span>` : ''; }
@@ -100,16 +129,19 @@
       const rows = focus ? all.filter((r) => r.id === openId)
         : all.filter((r) => !q || `${r.name} ${r.tagline || ''} ${r.cuisine || ''}`.toLowerCase().includes(q));
       $('hero').hidden = focus;
+      if ($('promo')) $('promo').hidden = focus;
+      if ($('info-strip')) $('info-strip').hidden = focus;
       $('search').hidden = focus || all.length < 6;
       $('sec-title').hidden = focus;
       $('subtitle').hidden = focus || !$('subtitle').textContent;
       $('allback').hidden = !focus;
       document.body.classList.toggle('one-open', focus);
+      paintEta();
       $('list').innerHTML = rows.map((r) => {
         const isOpen = openId === r.id;
         const cu = cuisineOf(r);
         return `<div class="vend ${isOpen ? 'open' : ''} ${canOrder(r) ? '' : 'closed'}" data-r="${esc(r.id)}">
-          <button class="store" type="button" aria-expanded="${isOpen}" aria-controls="m-${esc(r.id)}"><span class="logo">${logoMono(r)}</span>
+          <button class="store" type="button" aria-expanded="${isOpen}" aria-controls="m-${esc(r.id)}"><span class="cover"><img src="${esc(r.image || photoOf(r))}" alt="" loading="lazy" /></span><span class="logo">${logoMono(r)}</span>
             <span class="info"><span class="name">${esc(r.name)}</span><span class="meta">${cu ? `<b>${esc(cu)}</b> · ` : ''}${statusLine(r)}</span></span>${qtyBadge(r)}<span class="chev" aria-hidden="true"></span></button>
           ${isOpen ? `<div class="vmenu" id="m-${esc(r.id)}">${itemRows(r)}<a class="vfull" href="/menu.html?r=${encodeURIComponent(r.id)}"><span>Full menu, photos &amp; special requests</span><span aria-hidden="true">›</span></a></div>` : ''}
         </div>`;
@@ -144,6 +176,7 @@
       if (await stlConfirm({ title: 'Clear your cart?', body: 'This removes everything you added.', yes: 'Clear cart', no: 'Keep it' })) { Cart.clear(id); delete carts[id]; draw(); }
     };
     $('checkout').addEventListener('click', (e) => { if (!$('checkout').getAttribute('href')) e.preventDefault(); });
+    const idleFab = $('cart-fab-idle'); if (idleFab) idleFab.addEventListener('click', (e) => e.preventDefault());
 
     async function ensureMenu(r) {
       if (menus[r.id] || !r.listed) return;
@@ -188,12 +221,18 @@
     });
 
     // ---- "Share my location": saved for this visit, checkout uses it ----
+    function paintEta() {
+      const el = $('eta-text'); if (!el) return;
+      const r = all.find(canOrder) || all[0];
+      const w = r && r.window;
+      el.textContent = (w && w.pickup_at) ? `~${clock(w.pickup_at)}` : 'About 30 minutes';
+    }
     function paintLoc(msg, err) {
       const l = DeliveryLoc.load(), stub = $('stub');
       stub.classList.toggle('set', Boolean(l));
       stub.innerHTML = l
-        ? `<p role="status">Location saved${l.accuracy_m != null ? ` (±${l.accuracy_m} m)` : ''}. Checkout will use it.</p><button class="btn line" id="loc-btn" type="button">Update</button>`
-        : `<button class="btn" id="loc-btn" type="button">Share my location</button><p id="loc-msg" role="status" ${err ? 'class="error"' : ''}>${esc(msg || 'Used only for your order. No account needed.')}</p>`;
+        ? `<span class="ico" aria-hidden="true">📍</span><div><b>Selected location</b><span>Ready for checkout</span></div><button class="btn line" id="loc-btn" type="button">Update</button>`
+        : `<span class="ico" aria-hidden="true">📍</span><div><b>Selected location</b><span id="loc-msg" role="status" ${err ? 'class="error"' : ''}>${esc(msg || 'Tap Share to set it')}</span></div><button class="btn" id="loc-btn" type="button">${err ? 'Try again' : 'Share'}</button>`;
     }
     $('stub').addEventListener('click', async (e) => {
       if (!e.target.closest('#loc-btn')) return;
@@ -208,6 +247,7 @@
         if (cfg) {
           feeText = cfg.delivery_fee_cents % 100 ? money(cfg.delivery_fee_cents) : '$' + cfg.delivery_fee_cents / 100;
           $('fee-pill').textContent = `${feeText} flat delivery`;
+          if ($('promo-fee')) $('promo-fee').textContent = feeText;
         }
         const sub = $('subtitle');
         if (data.event && data.event.name) { sub.textContent = `${data.event.name}${data.event.dates ? ' · ' + data.event.dates : ''}`; } else { sub.textContent = ''; }

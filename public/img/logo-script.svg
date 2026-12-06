@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" role="img" aria-label="Skip the Line">
+  <defs>
+    <style>
+      @font-face { font-family: "Kaushan Script"; src: url("/fonts/kaushan-script-latin.woff2") format("woff2"); font-weight: 400; font-style: normal; }
+      .s { font-family: "Kaushan Script", "Segoe Script", cursive; fill: currentColor; }
+      .a { font-size: 140px; }
+      .b { font-size: 200px; }
+      .t { font-family: Inter, system-ui, sans-serif; font-size: 22px; font-weight: 700; letter-spacing: .28em; fill: currentColor; }
+    </style>
+  </defs>
+  <text class="s a" x="400" y="180" text-anchor="middle">Skip the</text>
+  <text class="s b" x="400" y="360" text-anchor="middle">Line</text>
+  <text class="t" x="400" y="430" text-anchor="middle">FESTIVAL FOOD DELIVERY</text>
+</svg>

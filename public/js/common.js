@@ -818,3 +818,27 @@ async function ensureSingleRestaurant(rid, eventId, toName) {
   if (ok) others.forEach((o) => Cart.clear(o.id));
   return ok;
 }
+
+/* Fallback food photos when a restaurant or item has no picture of its own (Unsplash, see /img/stock/CREDITS.txt). */
+const STOCK_PHOTO = {
+  burger: '/img/stock/burger.jpg',
+  taco: '/img/stock/tacos.jpg',
+  fries: '/img/stock/fries.jpg',
+  sandwich: '/img/stock/sandwich.jpg',
+  drink: '/img/stock/lemonade.jpg',
+  food: '/img/stock/burger.jpg',
+};
+function stockPhotoFor(name, cuisine) {
+  const s = `${name || ''} ${cuisine || ''}`.toLowerCase();
+  if (/taco|mexican/.test(s)) return STOCK_PHOTO.taco;
+  if (/sandwich|chicken/.test(s)) return STOCK_PHOTO.sandwich;
+  if (/fries|fry|potato|side/.test(s)) return STOCK_PHOTO.fries;
+  if (/lemon|drink|soda|cola|tea|juice|agua|beverage|limeade/.test(s)) return STOCK_PHOTO.drink;
+  if (/burger|grill|beef/.test(s)) return STOCK_PHOTO.burger;
+  return STOCK_PHOTO.food;
+}
+/** Photo for a restaurant or menu item: its own image, or a stock photo that matches the name / cuisine. */
+function photoOf(obj) {
+  if (obj && obj.image) return obj.image;
+  return stockPhotoFor(obj && obj.name, obj && obj.cuisine);
+}

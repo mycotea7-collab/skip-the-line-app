@@ -29,7 +29,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       back: !document.getElementById('allback').hidden, hero: !document.getElementById('hero').hidden, bar: !document.getElementById('cart-bar').hidden }));
     await p.goto(B + '/'); await p.waitForSelector('.vend');
     let s = await st();
-    check('home lists both restaurants, no All-restaurants button, dark by default', [s.vends, s.back, await p.evaluate(() => getComputedStyle(document.body).backgroundColor)], [2, false, 'rgb(14, 13, 11)']);
+    check('home lists both restaurants, no All-restaurants button, dark by default', [s.vends, s.back, await p.evaluate(() => getComputedStyle(document.body).backgroundColor)], [2, false, 'rgb(18, 18, 18)']);
     await p.click('.vend[data-r="restaurant-1"] .store'); await p.waitForSelector('.vitem');
     s = await st();
     check('opening one restaurant removes the others (1 row, back button, hero hidden)', [s.vends, s.open, s.back, s.hero], [1, 1, true, false]);
@@ -58,7 +58,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const closed = await p.evaluate(() => ({ off: document.getElementById('cart-bar').classList.contains('off'), txt: document.getElementById('cart-name').textContent, href: document.getElementById('checkout').getAttribute('href') }));
     check('closed restaurant + items in cart: bar stays, labelled "cart saved", no checkout link', [closed.off, /is closed\. Your cart is saved/.test(closed.txt), closed.href], [true, true, null]);
     await p.unroute('**/api/restaurants');
-    await p.click('#cart-clear'); await p.click('.stl-yes'); await sleep(200);
+    await p.evaluate(() => document.getElementById('cart-clear').click()); await p.locator('.stl-yes').waitFor({ state: 'visible' }); await p.locator('.stl-yes').click(); await sleep(200);
     s = await st();
     check('Clear on the cart bar empties it and hides the bar', s.bar, false);
 

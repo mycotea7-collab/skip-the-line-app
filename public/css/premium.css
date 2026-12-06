@@ -4,41 +4,125 @@
    and every rule is scoped to body.cust, so the restaurant / driver / admin screens keep their own look.
    Layout patterns follow the big delivery apps (flat list rows with hairline dividers, store header,
    menu rows with the add button on the right, sticky cart bar, sectioned checkout, vertical tracker).
-   Colour: edit the tokens in the first block. Gold is used for the wordmark, headline, primary buttons,
-   the selected state and thin lines; everything else is warm off-white on warm black.
+   Colour: four switchable looks (html[data-look=a|b|c|d], default A). Each look has its own vivid accent
+   for buttons, the headline, selected states and the geometry lines. Surfaces are layered; a soft radial
+   glow sits behind the hero so the dark ground does not go flat. Crisp near-white text.
    ===================================================================== */
 @font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900; font-display: swap;
   src: url('/fonts/inter-var-latin.woff2') format('woff2'); }
+@font-face { font-family: 'Kaushan Script'; font-style: normal; font-weight: 400; font-display: swap;
+  src: url('/fonts/kaushan-script-latin.woff2') format('woff2'); }
 
-html { background: #0e0d0b; }
-html[data-theme="light"] { background: #f6f2ea; }
+/* Page chrome follows the selected look (default A). html[data-look="a|b|c|d"] switches the set. */
+html, html[data-look="a"] { background: #121212; }
+html[data-look="b"] { background: #0B0614; }
+html[data-look="c"] { background: #050814; }
+html[data-look="d"] { background: #0C0704; }
+html[data-theme="light"] { background: #F4F7F5; }
 
-/* ---------- tokens (dark is the default) ---------- */
+/* ---------- typography (shared) ---------- */
 body.cust {
-  --bg: #0e0d0b; --surface: #16140f; --surface-2: #1d1a14; --ink: #ede8df; --muted: #a39b8b; --line: #2b2720;
-  --gold: #c9a96e; --gold-light: #e6cf95; --gold-dark: #8a6a2f; --gold-mid: #b08d4a;
-  --gold-line: rgba(201, 169, 110, .38); --gold-tint: rgba(201, 169, 110, .10);
-  --metal: linear-gradient(100deg, #9c7a3a 0%, #e6cf95 46%, #b08d4a 100%);
-  --btn: linear-gradient(180deg, #d6bb84, #bd9c5e); --btn-ink: #17130b;
-  --geo: #c9a96e; --geo-opacity: .065;
-  --ok: #8fbf9a; --warn: #d9a441; --danger: #e8897b;
   --font-head: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; --font-text: var(--font-head);
   --font-body: var(--font-head); --font-display: var(--font-head);
-  /* names the older stylesheets use */
   --soft: var(--surface); --accent: var(--gold); --accent-ink: var(--btn-ink); --link: var(--gold);
   --pink: var(--gold); --pink-ink: var(--btn-ink); --sun: var(--gold); --teal: var(--gold);
-  --card: var(--surface); --card-2: var(--surface-2); --olive: var(--line); --gold-light: #e6cf95;
+  --card: var(--surface); --card-2: var(--surface-2); --olive: var(--line);
   color-scheme: dark;
 }
+
+/* =====================================================================
+   Look A (default) — RestBurger charcoal + bold red
+   Dark charcoal, vivid red #E3262F for buttons / selected states / geometry,
+   white script wordmark over a darkened food-photo hero.
+   bg #121212 · surface #1A1A1A · ink #FFFFFF · red #E3262F
+   ===================================================================== */
+body.cust, html[data-look="a"] body.cust {
+  --bg: #121212; --surface: #1A1A1A; --surface-2: #242424; --ink: #FFFFFF; --muted: #B5B5B5; --line: #2A2A2A;
+  --gold: #E3262F; --gold-light: #FF6B70; --gold-dark: #B51B23; --gold-mid: #E3262F;
+  --gold-line: rgba(227, 38, 47, .50); --gold-tint: rgba(227, 38, 47, .14);
+  --metal: #FFFFFF;
+  --btn: #E3262F; --btn-ink: #FFFFFF;
+  --geo: #E3262F; --geo-opacity: .08; --glow: rgba(227, 38, 47, .22);
+  --ok: #3DCC7A; --warn: #F0C14A; --danger: #FF6B70;
+  --font-script: 'Kaushan Script', 'Segoe Script', 'Snell Roundhand', cursive;
+}
+
+/* =====================================================================
+   Look B — Amethyst Night
+   Royal violet-black with an electric cyan accent (nightlife luxury).
+   bg #0B0614 · surface #160D24 · ink #F7F3FF · cyan #3EEFFF · violet #B48CFF
+   ===================================================================== */
+html[data-look="b"] body.cust {
+  --bg: #0B0614; --surface: #160D24; --surface-2: #1F1433; --ink: #F7F3FF; --muted: #B3A4D0; --line: #2A1C45;
+  --gold: #3EEFFF; --gold-light: #9AFFF8; --gold-dark: #0098B0; --gold-mid: #1AD8F0;
+  --gold-line: rgba(62, 239, 255, .45); --gold-tint: rgba(62, 239, 255, .14);
+  --metal: linear-gradient(100deg, #B48CFF 0%, #F4EDFF 46%, #3EEFFF 100%);
+  --btn: linear-gradient(180deg, #6AF4FF, #1AD8F0); --btn-ink: #04131A;
+  --geo: #3EEFFF; --geo-opacity: .15; --glow: rgba(180, 140, 255, .30);
+  --ok: #5EF0B0; --warn: #FFD056; --danger: #FF8AA8;
+}
+
+/* =====================================================================
+   Look C — Midnight Sapphire
+   Deep navy with icy aqua and a white glow (cool, high-contrast luxury).
+   bg #050814 · surface #0B1222 · ink #F5F8FF · aqua #5CE8FF · white #FFFFFF
+   ===================================================================== */
+html[data-look="c"] body.cust {
+  --bg: #050814; --surface: #0B1222; --surface-2: #121C34; --ink: #F5F8FF; --muted: #97A6C8; --line: #1B2A4A;
+  --gold: #5CE8FF; --gold-light: #B8F4FF; --gold-dark: #1A8BB0; --gold-mid: #3AD4F0;
+  --gold-line: rgba(92, 232, 255, .45); --gold-tint: rgba(92, 232, 255, .14);
+  --metal: linear-gradient(100deg, #7EA6FF 0%, #FFFFFF 48%, #5CE8FF 100%);
+  --btn: linear-gradient(180deg, #7AEEFF, #3AD4F0); --btn-ink: #021018;
+  --geo: #5CE8FF; --geo-opacity: .15; --glow: rgba(92, 232, 255, .30);
+  --ok: #5EF0B0; --warn: #FFD056; --danger: #FF8A8A;
+}
+
+/* =====================================================================
+   Look D — Ember Obsidian
+   Warm obsidian with a vivid copper / amber-orange ember accent.
+   bg #0C0704 · surface #18100A · ink #FFF6EC · ember #FF7A2E · amber #FFB347
+   ===================================================================== */
+html[data-look="d"] body.cust {
+  --bg: #0C0704; --surface: #18100A; --surface-2: #23160C; --ink: #FFF6EC; --muted: #C4A894; --line: #3A2416;
+  --gold: #FF7A2E; --gold-light: #FFC07A; --gold-dark: #C04A10; --gold-mid: #FF9A4A;
+  --gold-line: rgba(255, 122, 46, .48); --gold-tint: rgba(255, 122, 46, .14);
+  --metal: linear-gradient(100deg, #C04A10 0%, #FFB347 42%, #FFE0A8 58%, #FF7A2E 100%);
+  --btn: linear-gradient(180deg, #FF9A4A, #FF6A1A); --btn-ink: #1A0A04;
+  --geo: #FF7A2E; --geo-opacity: .15; --glow: rgba(255, 122, 46, .28);
+  --ok: #5EF0B0; --warn: #FFB347; --danger: #FF6B6B;
+}
+
+/* Light mode keeps the chosen accent on a pale paper ground. */
 html[data-theme="light"] body.cust {
-  --bg: #f6f2ea; --surface: #fffdf8; --surface-2: #efe9dc; --ink: #1b1913; --muted: #6a6354; --line: #ded6c5;
-  --gold: #8a6a2f; --gold-light: #6f5320; --gold-dark: #6f5320; --gold-mid: #a2803f;
-  --gold-line: rgba(138, 106, 47, .45); --gold-tint: rgba(138, 106, 47, .09);
-  --metal: linear-gradient(100deg, #6f5320 0%, #a2803f 50%, #7d5f27 100%);
-  --btn: linear-gradient(180deg, #d2b67d, #b9975a); --btn-ink: #17130b;
-  --geo: #8a6a2f; --geo-opacity: .08;
-  --ok: #2f7a45; --warn: #96640a; --danger: #b3382a;
+  --bg: #F4F4F4; --surface: #FFFFFF; --surface-2: #ECECEC; --ink: #161616; --muted: #5A5A5A; --line: #D8D8D8;
+  --gold: #C41E26; --gold-light: #E3262F; --gold-dark: #9A181E; --gold-mid: #C41E26;
+  --gold-line: rgba(196, 30, 38, .40); --gold-tint: rgba(196, 30, 38, .10);
+  --metal: #C41E26;
+  --btn: #E3262F; --btn-ink: #FFFFFF;
+  --geo: #C41E26; --geo-opacity: .08; --glow: rgba(227, 38, 47, .10);
+  --ok: #1A8A52; --warn: #A06A00; --danger: #C03838;
   color-scheme: light;
+}
+html[data-theme="light"][data-look="b"] body.cust {
+  --bg: #F6F3FB; --surface: #FFFFFF; --surface-2: #EDE7F6; --ink: #1A1028; --muted: #5B4E78; --line: #DDD4EC;
+  --gold: #007A8C; --gold-light: #006272; --gold-line: rgba(0, 122, 140, .40); --gold-tint: rgba(0, 122, 140, .10);
+  --metal: linear-gradient(100deg, #6B4CA8 0%, #007A8C 100%);
+  --btn: linear-gradient(180deg, #3EEFFF, #12C8DC); --btn-ink: #04131A;
+  --geo: #6B4CA8; --glow: rgba(107, 76, 168, .10);
+}
+html[data-theme="light"][data-look="c"] body.cust {
+  --bg: #F3F6FB; --surface: #FFFFFF; --surface-2: #E6ECF6; --ink: #0C1528; --muted: #4A5878; --line: #D4DCEC;
+  --gold: #0A7390; --gold-light: #085A70; --gold-line: rgba(10, 115, 144, .40); --gold-tint: rgba(10, 115, 144, .10);
+  --metal: linear-gradient(100deg, #2A4A9A 0%, #0A7390 100%);
+  --btn: linear-gradient(180deg, #5CE8FF, #2AB4D4); --btn-ink: #021018;
+  --geo: #0A7390; --glow: rgba(10, 115, 144, .10);
+}
+html[data-theme="light"][data-look="d"] body.cust {
+  --bg: #FBF6F1; --surface: #FFFFFF; --surface-2: #F3E8DC; --ink: #1A1008; --muted: #6E5340; --line: #E8D8C8;
+  --gold: #C04A10; --gold-light: #9A3A0C; --gold-line: rgba(192, 74, 16, .40); --gold-tint: rgba(192, 74, 16, .10);
+  --metal: linear-gradient(100deg, #C04A10 0%, #E07A20 100%);
+  --btn: linear-gradient(180deg, #FF9A4A, #FF6A1A); --btn-ink: #1A0A04;
+  --geo: #C04A10; --glow: rgba(192, 74, 16, .10);
 }
 
 /* ---------- base ---------- */
@@ -52,7 +136,13 @@ body.cust ::selection { background: var(--gold-tint); }
 /* faint sacred geometry (Flower of Life + Metatron lines): a fixed, masked background, never behind text at full strength */
 body.cust::before { content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none; background: var(--geo); opacity: var(--geo-opacity);
   -webkit-mask: url('/img/sacred-geometry.svg') 50% 18% / min(150vw, 980px) no-repeat; mask: url('/img/sacred-geometry.svg') 50% 18% / min(150vw, 980px) no-repeat; }
+body.cust::after { content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background: radial-gradient(ellipse 90% 48% at 50% -4%, var(--glow) 0%, transparent 64%); }
 body.cust > main, body.cust > footer, body.cust > .tabs { position: relative; z-index: 1; }
+body.cust .hero { position: relative; }
+body.cust .stub { box-shadow: 0 10px 36px color-mix(in srgb, var(--glow) 55%, transparent); }
+body.cust .btn, body.cust .big-btn { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), 0 6px 20px color-mix(in srgb, var(--glow) 70%, transparent); }
+body.cust .cart-bar .go { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), 0 6px 20px color-mix(in srgb, var(--glow) 70%, transparent); }
 body.cust .wrap { max-width: 560px; }
 
 /* ---------- header, wordmark, tabs ---------- */
@@ -153,13 +243,13 @@ body.cust .cart-bar.off .count { background: var(--bg); color: var(--muted); }
 
 /* ---------- confirm dialog ---------- */
 .stl-modal { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(8, 7, 5, .72); }
-.stl-modal-card { width: 100%; max-width: 360px; background: var(--surface, #16140f); color: var(--ink, #ede8df); border: 1px solid var(--gold-line, rgba(201, 169, 110, .38)); border-radius: 14px; padding: 24px 20px 20px; font-family: var(--font-text, system-ui); }
-.stl-modal-card h2 { margin: 0 0 8px; font: 600 18px/1.25 var(--font-head, system-ui); letter-spacing: -.01em; color: var(--ink, #ede8df); }
+.stl-modal-card { width: 100%; max-width: 360px; background: var(--surface, #1A1A1A); color: var(--ink, #ffffff); border: 1px solid var(--gold-line, rgba(201, 169, 110, .38)); border-radius: 14px; padding: 24px 20px 20px; font-family: var(--font-text, system-ui); }
+.stl-modal-card h2 { margin: 0 0 8px; font: 600 18px/1.25 var(--font-head, system-ui); letter-spacing: -.01em; color: var(--ink, #ffffff); }
 .stl-modal-card p { margin: 0 0 20px; font-size: 14px; line-height: 1.5; color: var(--muted, #a39b8b); }
 .stl-modal-btns { display: flex; flex-direction: column-reverse; gap: 8px; }
 .stl-modal-btns button { min-height: 48px; border-radius: 10px; font: 600 15px var(--font-head, system-ui); cursor: pointer; }
-.stl-modal-btns .stl-yes { background: var(--btn, #c9a96e); color: var(--btn-ink, #17130b); border: 0; }
-.stl-modal-btns .stl-no { background: transparent; color: var(--ink, #ede8df); border: 1px solid var(--line, #2b2720); }
+.stl-modal-btns .stl-yes { background: var(--btn, #E3262F); color: var(--btn-ink, #17130b); border: 0; }
+.stl-modal-btns .stl-no { background: transparent; color: var(--ink, #ffffff); border: 1px solid var(--line, #2b2720); }
 
 /* ---------- menu page ---------- */
 body.cust .rhead { padding: 20px 16px 16px; gap: 14px; }
@@ -301,3 +391,177 @@ body.cust header.brand:has(.back) .pill { display: none; }
 body.cust .cart-bar.off .go { display: block; padding: 8px 14px; line-height: 1.35; white-space: normal; text-align: left; min-height: 52px; display: flex; align-items: center; }
 body.cust .cart-bar.off #cart-name { white-space: normal; overflow: visible; text-overflow: clip; }
 body.cust .cart-bar.off .count, body.cust .cart-bar.off #cart-total { display: none; }
+
+/* =====================================================================
+   Photo-led customer layout (RestBurger cues): food-photo hero + script wordmark,
+   a light location / delivery-time strip, 2-column photo tiles, item cards with a
+   red price tag and + button, and a bottom nav with a raised centre cart button.
+   Applies to all four looks; only the accent colour changes.
+   ===================================================================== */
+body.cust { --font-script: 'Kaushan Script', 'Segoe Script', 'Snell Roundhand', cursive; }
+body.cust .bar .brand-name,
+body.cust header.brand .logo {
+  font: 400 22px/1 var(--font-script); text-transform: none; letter-spacing: 0;
+  background: none; -webkit-background-clip: initial; background-clip: initial;
+  color: #fff; -webkit-text-fill-color: #fff;
+}
+body.cust .bar .brand-name b,
+body.cust header.brand .logo b { font-weight: 400; color: #fff; -webkit-text-fill-color: #fff; background: none; }
+html[data-look="b"] body.cust .bar .brand-name,
+html[data-look="b"] body.cust header.brand .logo,
+html[data-look="c"] body.cust .bar .brand-name,
+html[data-look="c"] body.cust header.brand .logo,
+html[data-look="d"] body.cust .bar .brand-name,
+html[data-look="d"] body.cust header.brand .logo { color: var(--gold-light); -webkit-text-fill-color: var(--gold-light); }
+html[data-theme="light"] body.cust .bar .brand-name,
+html[data-theme="light"] body.cust header.brand .logo { color: var(--gold); -webkit-text-fill-color: var(--gold); }
+body.cust .bar { background: #121212; border-bottom: 0; }
+html[data-look="b"] body.cust .bar { background: #0B0614; }
+html[data-look="c"] body.cust .bar { background: #050814; }
+html[data-look="d"] body.cust .bar { background: #0C0704; }
+body.cust .bar .fee { display: none; } /* the $10 badge lives on the promo banner */
+body.cust .tabs { display: none; } /* nav moves to the bottom bar */
+
+/* Hero: darkened food photo, centred script wordmark */
+body.cust .hero { position: relative; padding: 0; min-height: 260px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+body.cust .hero-photo { position: absolute; inset: 0; background: #111 url('/img/stock/burger.jpg') center 40%/cover no-repeat; transform: scale(1.04); filter: blur(1.2px) saturate(1.05); }
+body.cust .hero-photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.35) 0%, rgba(0,0,0,.62) 50%, rgba(0,0,0,.78) 100%); }
+body.cust .hero-mark { position: relative; z-index: 1; text-align: center; padding: 36px 20px 28px; color: #fff; }
+body.cust .script-stack { margin: 0; display: flex; flex-direction: column; align-items: center; line-height: .88; }
+body.cust .script-stack span { font-family: var(--font-script); font-weight: 400; color: #fff; letter-spacing: 0; text-transform: none;
+  background: none; -webkit-text-fill-color: #fff; }
+body.cust .script-stack span:first-child { font-size: clamp(42px, 14vw, 56px); }
+body.cust .script-stack span:last-child { font-size: clamp(64px, 22vw, 92px); margin-top: 2px; }
+body.cust .hero-tag { margin: 18px 0 0; font: 700 10px/1 var(--font-head); letter-spacing: .32em; text-transform: uppercase; color: rgba(255,255,255,.88); }
+body.cust .hero h1, body.cust .hero .lede { display: none; }
+body.cust .hero .stub { display: none; } /* location moved into the white strip */
+
+/* White location + delivery-time strip */
+body.cust .info-strip { display: grid; grid-template-columns: 1fr 1fr; background: #fff; color: #161616; min-height: 64px; position: relative; z-index: 2; }
+body.cust .info-strip > * { display: flex; align-items: center; gap: 10px; padding: 10px 14px; min-height: 64px; }
+body.cust .info-strip .eta { border-left: 1px solid #E6E6E6; }
+body.cust .info-strip .ico { flex: none; width: 28px; height: 28px; display: grid; place-items: center; color: var(--gold); font-size: 16px; }
+body.cust .info-strip b { display: block; font: 700 11px/1.15 var(--font-head); letter-spacing: .04em; text-transform: uppercase; color: #161616; }
+body.cust .info-strip span, body.cust .info-strip #loc-msg, body.cust .info-strip #eta-text { display: block; font: 500 12px/1.3 var(--font-head); color: #555; }
+body.cust .info-strip .btn { margin-left: auto; width: auto; min-height: 32px; padding: 0 10px; font-size: 12px; border-radius: 16px; }
+body.cust .info-strip .btn.line { background: transparent; color: var(--gold); border: 1px solid var(--gold); box-shadow: none; }
+body.cust #stub, body.cust .stub { background: transparent; border: 0; border-radius: 0; padding: 10px 14px; box-shadow: none; }
+body.cust .stub.set { display: flex; }
+
+/* Promo banner with price badge */
+body.cust .promo { position: relative; margin: 12px 16px 4px; border-radius: 14px; overflow: hidden; height: 140px; background: #1a1a1a; }
+body.cust .promo img { width: 100%; height: 100%; object-fit: cover; display: block; filter: brightness(.92); }
+body.cust .price-badge { position: absolute; top: 12px; left: 12px; background: var(--gold); color: #fff; border-radius: 10px; padding: 8px 12px; display: flex; flex-direction: column; line-height: 1; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+body.cust .price-badge b { font: 800 22px/1 var(--font-head); letter-spacing: -.02em; }
+body.cust .price-badge small { font: 600 9px var(--font-head); letter-spacing: .08em; text-transform: uppercase; opacity: .9; margin-top: 3px; }
+
+/* Restaurant tiles: 2-column photo cards */
+body.cust h2.sec { margin: 18px 16px 8px; color: #fff; letter-spacing: .14em; }
+body.cust .stores { margin: 0 12px 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; border: 0; }
+body.cust .vend { background: var(--surface); border: 0; border-radius: 16px; overflow: hidden; position: relative; }
+body.cust .store { display: block; padding: 0; min-height: 0; position: relative; }
+body.cust .store .cover { display: block; width: 100%; height: 130px; overflow: hidden; background: #222; }
+body.cust .store .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+body.cust .store .logo { display: none; } /* photo replaces the monogram on the home grid */
+body.cust .store .info { display: block; padding: 8px 10px 12px; }
+body.cust .store .name { display: block; font: 700 14px/1.25 var(--font-head); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.cust .store .meta { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.cust .store .chev { display: none; }
+body.cust .store .qbadge { position: absolute; top: 8px; right: 8px; }
+body.cust .vend.closed .store .cover img { filter: grayscale(.4) brightness(.7); }
+body.cust .vend.open { grid-column: 1 / -1; background: transparent; border-radius: 0; }
+body.cust .vend.open .store { display: flex; align-items: center; gap: 12px; padding: 4px 4px 12px; min-height: 0; }
+body.cust .vend.open .store .cover { width: 72px; height: 72px; border-radius: 12px; flex: none; }
+body.cust .vend.open .store .info { padding: 0; flex: 1; }
+body.cust .vend.open .store .name { font-size: 22px; }
+body.cust .vmenu { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 4px 0 8px; }
+body.cust .vmenu .note { grid-column: 1 / -1; }
+body.cust .vfull { grid-column: 1 / -1; }
+
+/* Menu item cards: light card, photo, accent price tag, + in the corner */
+body.cust .vitem { display: flex; flex-direction: column; background: #fff; color: #161616; border-radius: 14px; overflow: hidden; padding: 0; gap: 0; border: 0; }
+body.cust .vitem + .vitem, body.cust .vitem:first-child { border: 0; }
+body.cust .vitem .pic { position: relative; height: 118px; background: #eee; }
+body.cust .vitem .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+body.cust .vitem .price-tag { position: absolute; top: 8px; left: 8px; background: var(--gold); color: #fff; border-radius: 8px; padding: 4px 8px; font: 700 12px var(--font-head); }
+body.cust .vitem .qty { position: absolute; right: 8px; bottom: 8px; gap: 4px; }
+body.cust .vitem .qty button { width: 32px; height: 32px; border-radius: 50%; background: var(--gold); color: #fff; border: 0; font-size: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+body.cust .vitem .qty button.add { background: var(--gold); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+body.cust .vitem .qty output { background: #fff; color: #161616; border-radius: 8px; min-width: 20px; font-weight: 700; }
+body.cust .vitem .t { padding: 8px 10px 10px; }
+body.cust .vitem .nm { font: 700 13px/1.25 var(--font-head); color: #161616; }
+body.cust .vitem .d { display: none; }
+body.cust .vitem .p { display: none; } /* price is the tag on the photo */
+body.cust .vitem.sold { opacity: .55; }
+body.cust .sold-pill { position: absolute; inset: auto 8px 8px auto; }
+
+/* Menu page: same 2-column photo cards */
+body.cust #menu { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 8px 16px 24px; }
+body.cust #menu .cat, body.cust #menu .none, body.cust #menu .error { grid-column: 1 / -1; }
+body.cust .item, body.cust .item:first-of-type { flex-direction: column; background: #fff; color: #161616; border: 0; border-radius: 14px; overflow: hidden; padding: 0; gap: 0; min-height: 0; }
+body.cust .item:active { background: #fff; }
+body.cust .item .txt { padding: 8px 10px 12px; order: 2; }
+body.cust .item .nm { color: #161616; font: 700 13px/1.25 var(--font-head); }
+body.cust .item .desc { color: #666; font-size: 11px; }
+body.cust .item .pr { display: none; }
+body.cust .item .side { position: relative; width: 100%; order: 1; display: block; }
+body.cust .item .thumb { width: 100%; height: 118px; border-radius: 0; object-fit: cover; }
+body.cust .item .add { position: absolute; right: 8px; bottom: 8px; width: 32px; height: 32px; background: var(--gold); color: #fff; border: 0; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+body.cust .item .add.qty { background: var(--gold); color: #fff; }
+body.cust .item::after { /* price tag from data? filled in JS via a .price-tag if present */ }
+body.cust .rhead { background: transparent; }
+body.cust .rhead .logo { width: 64px; height: 64px; border-radius: 12px; overflow: hidden; border: 0; }
+body.cust .rhead .logo img { width: 100%; height: 100%; object-fit: cover; }
+
+/* Bottom tab bar + raised centre cart */
+body.cust .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 45;
+  display: grid; grid-template-columns: 1fr 1fr 72px 1fr 1fr; align-items: stretch;
+  height: calc(58px + env(safe-area-inset-bottom, 0px));
+  padding: 0 6px env(safe-area-inset-bottom, 0px); background: #161616; border-top: 1px solid #2A2A2A; }
+html[data-look="b"] body.cust .tabbar { background: #120A1C; }
+html[data-look="c"] body.cust .tabbar { background: #0A101C; }
+html[data-look="d"] body.cust .tabbar { background: #140E0A; }
+body.cust .tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  color: #9A9A9A; text-decoration: none; font: 600 10px/1 var(--font-head); letter-spacing: .08em; text-transform: uppercase; min-height: 0; }
+body.cust .tabbar a[aria-current="page"] { color: #fff; }
+body.cust .tabbar a svg, body.cust .tabbar a .ticon { font-size: 16px; line-height: 1; }
+body.cust #cart-fab-idle, body.cust .cart-bar .go {
+  width: 62px; height: 62px; border-radius: 50%; background: var(--gold); color: #fff;
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--gold) 55%, transparent); border: 4px solid #161616;
+  display: grid; place-items: center; padding: 0; text-decoration: none;
+}
+body.cust #cart-fab-idle { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 46; }
+body.has-cart #cart-fab-idle { visibility: hidden; }
+body.cust .cart-bar { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  z-index: 50; width: auto; max-width: none; background: transparent; border: 0; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: auto; }
+body.cust .cart-bar[hidden] { display: none; }
+body.cust .cart-bar .go { position: relative; margin: 0; max-width: none; min-height: 0; }
+body.cust .cart-bar .go > span:first-child,
+body.cust .cart-bar .go #cart-name,
+body.cust .cart-bar .go #cart-total { display: none; }
+body.cust .cart-bar .count { position: absolute; top: -6px; right: -6px; min-width: 22px; height: 22px; background: #fff; color: var(--gold); border: 0; }
+body.cust .cart-bar .clr { position: absolute; left: 70px; bottom: 14px; background: #161616; color: #fff; border: 1px solid #333; min-height: 32px; padding: 0 10px; font-size: 11px; }
+body.cust .cart-bar.off .go { background: #3A3A3A; color: #ddd; border-color: #161616; }
+body.cust .cart-bar.off #cart-name { display: block; position: absolute; bottom: 68px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 240px; background: #161616; color: #fff; font-size: 12px; padding: 6px 10px; border-radius: 8px; white-space: normal; text-align: center; }
+body.cust main, body.cust .site-foot { padding-bottom: 24px; }
+body.has-cart .site-foot, body.cust .site-foot { padding-bottom: 96px; }
+body.cust.one-open .hero, body.cust.one-open .promo, body.cust.one-open .info-strip { display: none; }
+body.cust.one-open h2.sec { display: none; }
+
+/* Checkout keeps the sectioned layout; buttons pick up the accent automatically. */
+body.cust .sticky-action .btn { border-radius: 12px; }
+body.cust .item .price-tag { position: absolute; top: 8px; left: 8px; z-index: 1; background: var(--gold); color: #fff; border-radius: 8px; padding: 4px 8px; font: 700 12px var(--font-head); }
+body.cust #cart-fab-idle,
+body.cust .cart-bar .go {
+  box-sizing: content-box;
+  width: 58px !important; height: 58px !important; min-height: 0 !important; min-width: 0 !important;
+  border-radius: 50% !important; padding: 0 !important;
+  border: 4px solid var(--bg) !important;
+  display: grid !important; place-items: center !important;
+  flex: none !important; gap: 0 !important;
+}
+body.cust .cart-bar .go svg, body.cust #cart-fab-idle svg { display: block; }
+body.cust main.menu-main { padding-bottom: 110px; }
+
+body.cust .cart-bar { flex-direction: column; align-items: center; }
+body.cust .cart-bar .clr { position: static; left: auto; bottom: auto; margin: 0 0 6px; background: #161616; color: #fff; border: 1px solid #444; border-radius: 14px; min-height: 28px; padding: 0 12px; }

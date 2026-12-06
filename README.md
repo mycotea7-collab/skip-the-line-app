@@ -495,3 +495,9 @@ Dark is the default; the header toggle gives an ivory light mode. The restaurant
 - **Default tip.** Checkout starts on the middle percent chip (20% with the 10/20/30 presets). No tip and Custom stay available. In-app tips are still split by `TIP_DRIVER_PERCENT`.
 - **Cart bar.** Hidden when the cart is empty; for a closed or paused restaurant that still holds items it stays, says the restaurant is closed and the cart is saved, and has Clear.
 - Tests: `bash scripts/smoke-test.sh` (static + API) and `node scripts/customer-flow-test.js` (phone-width browser flow; needs Playwright + Chrome, skips otherwise).
+
+The customer look is now four switchable palettes (set `html[data-look]` to `a`, `b`, `c` or `d`, or open a customer page with `?look=a`). Default is A. They replace the rejected champagne-gold-on-black.
+- A Charcoal + red (RestBurger-inspired, default): charcoal `#121212`, bold red `#E3262F`, white Kaushan Script wordmark over a food-photo hero, photo tiles, raised cart button
+- B Amethyst Night: violet-black `#0B0614`, electric cyan `#3EEFFF`
+- C Midnight Sapphire: navy `#050814`, icy aqua `#5CE8FF`
+- D Ember Obsidian: warm obsidian `#0C0704`, copper ember `#FF7A2E`

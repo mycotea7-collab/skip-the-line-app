@@ -1,0 +1,7 @@
+Stock food photos (Unsplash License: https://unsplash.com/license). Used as fallbacks when a restaurant or item has no photo of its own.
+burger.jpg    https://unsplash.com/photos/1568901346375-23c9450c58cd
+tacos.jpg     https://unsplash.com/photos/1565299585323-38d6b0865b47
+fries.jpg     https://unsplash.com/photos/1576107232684-1279f390859f
+sandwich.jpg  https://unsplash.com/photos/1606755962773-d324e0a13086
+lemonade.jpg  https://unsplash.com/photos/1621263764928-df1444c5e859
+hero.jpg      https://unsplash.com/photos/1550547660-d9450f859349
