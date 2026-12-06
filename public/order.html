@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Track your order | Skip the Line</title>
   <meta name="description" content="Track your Skip the Line festival food order." />
-  <link rel="stylesheet" href="/css/style.css?v=t167" />
+  <link rel="stylesheet" href="/css/style.css?v=t168" />
 </head>
 <body class="track">
   <header class="brand" data-back="/" data-back-label="Restaurants"></header>
@@ -40,7 +40,7 @@
     <details class="track-items" id="summary-wrap"><summary>Items</summary><div id="summary"></div></details>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t167"></script>
+  <script src="/js/common.js?v=t168"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const STAGES = [
@@ -55,7 +55,7 @@
     let map, layers = {}, dragging = false, last;
 
     async function drawMap(o) {
-      const show = o.stage === 'on_the_way' || o.stage === 'delivered';
+      const show = (o.stage === 'on_the_way' || o.stage === 'delivered') && o.lat != null; // GPS is blanked a while after delivery
       $('map').hidden = !show;
       if (!show) return;
       try {

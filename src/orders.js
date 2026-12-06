@@ -194,8 +194,8 @@ function publicView(order) {
     payment_label: order.payment_label,
     campsite: order.campsite,
     location_note: order.location_note,
-    lat: order.lat,
-    lng: order.lng,
+    lat: order.location_purged_at ? null : order.lat, // blanked after gps_retention_hours
+    lng: order.location_purged_at ? null : order.lng,
     location_accuracy_m: order.location_accuracy_m,
     location_source: order.location_source,
     location_updated_at: order.location_updated_at,

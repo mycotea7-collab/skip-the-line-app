@@ -153,7 +153,13 @@ function listEvents() {
     .map((f) => {
       try {
         const ev = JSON.parse(fs.readFileSync(path.join(EVENTS_DIR, f), 'utf8'));
-        return { id: ev.id, name: ev.name || '', dates: ev.dates || '', restaurants: (ev.restaurants || []).length, file: f };
+        const loc = ev.location || {};
+        return {
+          id: ev.id, name: ev.name || '', dates: ev.dates || '', restaurants: (ev.restaurants || []).length,
+          named_restaurants: (ev.restaurants || []).filter((r) => r && r.name).length,
+          area: Number.isFinite(loc.lat) ? { lat: loc.lat, lng: loc.lng, radius_km: loc.radius_km || null } : null,
+          file: f,
+        };
       } catch (e) {
         return { id: f.replace(/\.json$/, ''), name: '(unreadable JSON)', file: f, error: e.message };
       }

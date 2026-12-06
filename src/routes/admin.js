@@ -51,7 +51,20 @@ router.get('/template', (req, res) => {
   res.type('json').send(fs.readFileSync(fs.existsSync(own) ? own : repo, 'utf8'));
 });
 
-router.get('/events', (req, res) => res.json({ active_event_id: events.getActiveEventId(), events: events.listEvents() }));
+router.get('/events', (req, res) => {
+  // Each event with its drivers (drivers.event_id; NULL = any event).
+  const drivers = db.prepare('SELECT id, name, event_id FROM drivers WHERE IFNULL(is_active, 1) = 1').all();
+  const active = events.getActiveEventId();
+  res.json({
+    active_event_id: active,
+    events: events.listEvents().map((e) => ({
+      ...e,
+      active: e.id === active,
+      drivers: drivers.filter((d) => d.event_id === e.id).map((d) => ({ id: d.id, name: d.name })),
+    })),
+    any_event_drivers: drivers.filter((d) => !d.event_id).length,
+  });
+});
 
 router.get('/events/:id', (req, res) => {
   const ev = events.loadEvent(req.params.id);
@@ -295,7 +308,7 @@ router.get('/map', (req, res) => {
       .prepare(
         `SELECT o.id, o.lat, o.lng, o.status, o.campsite, o.route_seq, o.restaurant_name, o.customer_name, d.name AS driver_name
          FROM orders o LEFT JOIN drivers d ON d.id = o.driver_id
-         WHERE o.event_id = ? AND o.status IN ('placed','accepted','preparing','out_for_delivery')`
+         WHERE o.event_id = ? AND o.status IN ('placed','accepted','preparing','out_for_delivery') AND o.location_purged_at IS NULL`
       )
       .all(ev ? ev.id : ''),
   });
@@ -303,7 +316,7 @@ router.get('/map', (req, res) => {
 
 /** Drivers with their login code + QR link (admin only). */
 router.get('/drivers', (req, res) => {
-  const list = db.prepare('SELECT id, name, phone, is_available, is_active, lat, lng, location_at, run_restaurant_id FROM drivers ORDER BY name').all();
+  const list = db.prepare('SELECT id, name, phone, is_available, is_active, lat, lng, location_at, run_restaurant_id, event_id FROM drivers ORDER BY name').all();
   res.json(list.map((d) => {
     const c = tokens.driverCredentials(d.id);
     const active = db.prepare("SELECT COUNT(*) AS n FROM orders WHERE driver_id = ? AND status IN ('accepted','preparing','out_for_delivery')").get(d.id).n;
@@ -391,6 +404,7 @@ function driverPublic(row) {
     is_active: row.is_active !== 0,
     run_restaurant_id: row.run_restaurant_id || null,
     team_restaurant_id: row.run_restaurant_id || null,
+    event_id: row.event_id || null, // NULL = works any event
     active_orders: active,
     code: c.code,
     login_url: driverLoginUrl(c.token),
@@ -425,6 +439,12 @@ router.put('/drivers/:id', wrap(async (req, res) => {
   if (sets.length) {
     args.push(id);
     db.prepare(`UPDATE drivers SET ${sets.join(', ')} WHERE id = ?`).run(...args);
+  }
+  if (b.event_id !== undefined) {
+    // Assign the driver to one event (or '' / 'any' / null = any event).
+    const eid = b.event_id && b.event_id !== 'any' ? String(b.event_id) : null;
+    if (eid && !events.loadEvent(eid)) return res.status(400).json({ error: 'Pick one of your events.' });
+    db.prepare('UPDATE drivers SET event_id = ? WHERE id = ?').run(eid, id);
   }
   if (b.code !== undefined && String(b.code).trim()) {
     try { tokens.setDriverCode(id, b.code); }
@@ -657,6 +677,26 @@ router.get('/owed', (req, res) => {
   });
 });
 
+/**
+ * RESTAURANT PAYOUTS (Money view): per-restaurant settlement for one event
+ * (?event_id=, default the active one). Mark paid records a payout; CSV export.
+ */
+const payouts = require('../payouts');
+router.get('/payouts', (req, res) => res.json(payouts.settlement(req.query.event_id ? String(req.query.event_id) : null)));
+router.get('/payouts.csv', (req, res) => {
+  const out = payouts.csv(req.query.event_id ? String(req.query.event_id) : null);
+  res.type('text/csv').attachment(out.filename).send(out.body);
+});
+router.post('/payouts/mark-paid', (req, res, next) => {
+  try {
+    const b = req.body || {};
+    res.status(201).json(payouts.markPaid({ event_id: b.event_id || null, restaurant_id: String(b.restaurant_id || ''), amount_cents: b.amount_cents, method: b.method, note: b.note }));
+  } catch (e) { next(e); }
+});
+router.delete('/payouts/:id', (req, res, next) => {
+  try { res.json(payouts.undo(req.params.id)); } catch (e) { next(e); }
+});
+
 router.get('/tips', (req, res) => {
   const eventId = req.query.event_id ? String(req.query.event_id) : null;
   const drivers = db
@@ -695,6 +735,12 @@ router.get('/tips', (req, res) => {
     drivers,
     restaurants,
   });
+});
+
+/** Every automatic customer text with a sample, for the admin Texts preview. */
+router.get('/text-templates', (req, res) => {
+  const n = require('../notifications');
+  res.json({ mode: n.isLive && n.isLive() ? 'live' : 'dry_run', templates: require('../deliveryAlerts').templates() });
 });
 
 /** Recent text messages across all orders (newest first) for the admin text log. */

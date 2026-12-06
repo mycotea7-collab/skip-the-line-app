@@ -27,7 +27,7 @@
   <title>Admin hub | Skip the Line</title>
   <meta name="description" content="Organizer staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t167" />
+  <link rel="stylesheet" href="/css/style.css?v=t168" />
   <style>
     .pills .s { display: none; }
     .hub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 20px; }
@@ -67,6 +67,7 @@
         <a href="#restaurants">Restaurants<span class="s" id="s-rest"></span></a>
         <a href="#events">Weekend setup<span class="s" id="s-events"></span></a>
         <a href="#storefront">Customer QR<span class="s" id="s-store"></span></a>
+        <a href="#payouts">Payouts<span class="s" id="s-payouts"></span></a>
         <a href="#tips">Tips<span class="s" id="s-tips"></span></a>
         <a href="#texts">Texts<span class="s" id="s-texts"></span></a>
         <a href="#settings">Settings<span class="s" id="s-settings"></span></a>
@@ -81,6 +82,9 @@
       <h2>Weekend setup <a class="top" href="#hub">↑ hub</a></h2>
       <p class="muted">Restaurants are NOT built in. Each weekend is its own event with empty restaurant slots that the restaurants fill in themselves (QR code below).</p>
       <div class="flex"><label style="flex:1">Active event (what customers see)<select id="active"></select></label></div>
+      <h3>Your events</h3>
+      <div id="ev-list" class="ev-list"></div>
+      <p class="muted">Customers see the active event. Restaurants belong to an event (its slots). Drivers can be set to one event under Drivers; "Any event" drivers work whichever event is active.</p>
       <h3>Create / update an event</h3>
       <form id="ev-form" class="row" style="flex-wrap:wrap">
         <label>Event id<input name="id" placeholder="2026-12-05-winter-fest" required /></label>
@@ -189,6 +193,14 @@
       <div id="store-list"></div>
     </section>
 
+    <!-- RESTAURANT PAYOUTS -->
+    <section class="card" id="payouts">
+      <h2>Restaurant payouts <a class="top" href="#hub">↑ hub</a></h2>
+      <div class="flex"><label style="flex:1">Event<select id="po-event"></select></label><a class="btn small secondary" id="po-csv" href="/api/admin/payouts.csv">Export CSV</a></div>
+      <div id="po-table" class="ev-list"></div>
+      <p class="muted" id="po-note"></p>
+    </section>
+
     <!-- TIPS -->
     <section class="card" id="tips">
       <h2>Tips report <a class="top" href="#hub">↑ hub</a></h2>
@@ -199,6 +211,7 @@
     <section class="card" id="texts">
       <h2>Text message log <a class="top" href="#hub">↑ hub</a></h2>
       <p class="muted" id="texts-mode"></p>
+      <details id="texts-preview"><summary>Automatic texts (preview)</summary><div id="texts-tpl"></div></details>
       <div class="scroll"><table class="list" id="texts-table"></table></div>
     </section>
 
@@ -262,6 +275,11 @@
             <label>Max stops per driver<input id="set-max-stops" type="number" inputmode="numeric" min="1" max="50" step="1" /></label>
             <label>Max orders per restaurant window<input id="set-window-cap" type="number" inputmode="numeric" min="1" max="200" step="1" /></label>
           </div>
+        </fieldset>
+        <fieldset id="set-gps">
+          <legend>Customer GPS privacy</legend>
+          <label>Delete customer GPS after (hours)<input id="set-gps-hours" type="number" inputmode="numeric" min="1" max="720" step="1" /></label>
+          <p class="muted">Only the assigned driver and you see a customer's pin. This long after an order is delivered (or its event ends), the pin is erased. Default 24.</p>
         </fieldset>
         <fieldset>
           <legend>Checkout tip buttons</legend>
@@ -337,7 +355,7 @@
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <div id="print-area" hidden></div>
 
-  <script src="/js/common.js?v=t167"></script>
+  <script src="/js/common.js?v=t168"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     let state = { events: null, slots: [], map: null };
@@ -355,8 +373,22 @@
         d.events.map((e) => `<option value="${esc(e.id)}" ${e.id === d.active_event_id ? 'selected' : ''}>${esc(e.name || e.id)} (${esc(e.id)})</option>`).join('');
       const ev = d.events.find((e) => e.id === d.active_event_id);
       $('s-events').textContent = ev ? `Active: ${ev.name || ev.id}` : `${d.events.length} event(s), none active`;
+      $('ev-list').innerHTML = d.events.map((e) => `<div class="ev-row">
+          <div><b>${esc(e.name || e.id)}</b>${e.active ? ' <span class="yes">· active</span>' : ''}
+            <div class="muted">${esc(e.dates || 'no dates')} · ${e.area ? `${e.area.radius_km || 5} km area` : 'no map pin'} · ${e.named_restaurants} restaurant${e.named_restaurants === 1 ? '' : 's'} · ${e.drivers.length ? 'drivers: ' + esc(e.drivers.map((x) => x.name).join(', ')) : 'any-event drivers'}</div></div>
+          <div class="ev-btns">${e.active ? '' : `<button type="button" class="small" data-ev-active="${esc(e.id)}">Make active</button>`}<button type="button" class="small secondary" data-ev-edit="${esc(e.id)}">Edit</button></div></div>`).join('') || '<p class="muted">No events yet.</p>';
       $('hub-sub').textContent = ev ? `Active weekend: ${ev.name || ev.id}${ev.dates ? ' · ' + ev.dates : ''}` : 'No active weekend yet - create one below, then add restaurant slots.';
     }
+    $('ev-list').onclick = async (e) => {
+      const a = e.target.closest('[data-ev-active]');
+      if (a) return act(() => api('/api/admin/active-event', { method: 'PUT', body: { event_id: a.dataset.evActive } }));
+      const ed = e.target.closest('[data-ev-edit]');
+      if (ed) {
+        $('ev-json').value = JSON.stringify(await api(`/api/admin/events/${encodeURIComponent(ed.dataset.evEdit)}`), null, 2);
+        $('ev-json').closest('details').open = true;
+        $('ev-json').scrollIntoView({ block: 'center' });
+      }
+    };
     $('active').onchange = (e) => act(() => api('/api/admin/active-event', { method: 'PUT', body: { event_id: e.target.value || null } }));
     $('ev-form').onsubmit = (e) => {
       e.preventDefault();
@@ -1113,6 +1145,7 @@
       const [list, teams] = await Promise.all([api('/api/admin/drivers'), api('/api/admin/teams')]);
       state.drivers = list;
       const rests = teams.restaurants;
+      const evs = (state.events && state.events.events) || [];
       const teamOpts = (sel) => `<option value="any" ${!sel ? 'selected' : ''}>Any restaurant</option>` + rests.map((r) => `<option value="${esc(r.id)}" ${r.id === sel ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
       if (document.activeElement !== $('drv-team-new')) $('drv-team-new').innerHTML = '<option value="">Auto (balance the teams)</option>' + teamOpts(null).replace(' selected', '');
       renderTeams(teams);
@@ -1130,6 +1163,7 @@
           <label>Phone<input name="phone" type="tel" inputmode="tel" value="${esc(d.phone || '')}" /></label>
           <label>Login code or PIN<input name="code" value="${esc(d.code)}" autocomplete="off" /></label>
           <label>Team / restaurant<select name="restaurant_id" data-team="${d.id}">${teamOpts(d.team_restaurant_id)}</select></label>
+          ${evs.length > 1 || d.event_id ? `<label>Event<select name="event_id"><option value="any">Any event</option>${evs.map((e) => `<option value="${esc(e.id)}" ${e.id === d.event_id ? 'selected' : ''}>${esc(e.name || e.id)}</option>`).join('')}</select></label>` : ''}
           <label class="toggle-row"><span>On shift</span><input type="checkbox" name="is_available" ${d.is_available && d.is_active ? 'checked' : ''} ${d.is_active ? '' : 'disabled'} /></label>
           <button type="submit" class="big-btn">Save driver</button>
           <p class="drv-toast" hidden>Saved.</p>
@@ -1168,6 +1202,7 @@
           phone: fd.get('phone'),
           code: fd.get('code'),
           restaurant_id: fd.get('restaurant_id') === 'any' ? null : fd.get('restaurant_id'),
+          ...(fd.has('event_id') ? { event_id: fd.get('event_id') === 'any' ? null : fd.get('event_id') } : {}),
           is_available: f.querySelector('[name="is_available"]').checked,
         } });
         const toast = f.querySelector('.drv-toast');
@@ -1266,6 +1301,34 @@
     $('owed-days').onclick = (e) => { const b = e.target.closest('[data-day]'); if (b) { owedDay = b.dataset.day; loadOwed().catch((x) => alert(x.message)); } };
     $('signout').onclick = () => api('/api/admin-logout', { method: 'POST' }).then(() => { location.href = '/admin/login'; });
 
+    // ---------- Restaurant payouts (per event) ----------
+    let poEvent = '';
+    async function loadPayouts() {
+      const evs = (state.events && state.events.events) || [];
+      const p = await api(`/api/admin/payouts${poEvent ? '?event_id=' + encodeURIComponent(poEvent) : ''}`);
+      if (document.activeElement !== $('po-event')) $('po-event').innerHTML = evs.map((e) => `<option value="${esc(e.id)}" ${e.id === p.event_id ? 'selected' : ''}>${esc(e.name || e.id)}</option>`).join('') || '<option value="">No events</option>';
+      $('po-csv').href = `/api/admin/payouts.csv${p.event_id ? '?event_id=' + encodeURIComponent(p.event_id) : ''}`;
+      const st = { paid: '<span class="yes">Paid</span>', part_paid: 'Part paid', unpaid: '<span class="no">Unpaid</span>', nothing_owed: '<span class="muted">Nothing owed</span>' };
+      $('po-table').innerHTML = (p.restaurants.map((r) => `<div class="ev-row">
+          <div><b>${esc(r.name)}</b>${r.fulfillment === 'in_person' ? ' <span class="muted">· in person</span>' : ''} · owed ${money(r.owed_cents)} · <b>${money(r.balance_cents)}</b> left · ${st[r.status] || ''}
+            <div class="muted">${r.orders} orders · food ${money(r.food_sales_cents)}${r.refunds_cents ? ` · refunds −${money(r.refunds_cents)}` : ''}${r.paid_at_counter_cents ? ` · counter ${money(r.paid_at_counter_cents)}` : ''}${r.owner_cut_cents ? ` · cut −${money(r.owner_cut_cents)}` : ''} · tips ${money(r.tip_share_cents)} · Square ${money(r.square_food_cents)} · cash ${money(r.cash_food_cents)}${r.paid_cents ? ` · paid ${money(r.paid_cents)}` : ''}</div></div>
+          <div class="ev-btns">${r.balance_cents > 0 ? `<button type="button" class="small" data-po-pay="${esc(r.id)}">Mark paid</button>` : (r.payouts.length ? `<button type="button" class="small secondary" data-po-undo="${r.payouts[r.payouts.length - 1].id}">Undo</button>` : '')}</div></div>`).join('') || '<p class="muted">No restaurants in this event.</p>')
+        + (p.totals ? `<div class="ev-row"><div><b>Total owed ${money(p.totals.owed_cents)} · ${money(p.totals.balance_cents)} left</b><div class="muted">Food ${money(p.totals.food_sales_cents)} · Square ${money(p.totals.square_food_cents)} · cash ${money(p.totals.cash_food_cents)}${p.totals.refunds_cents ? ` · refunds −${money(p.totals.refunds_cents)}` : ''} · tips ${money(p.totals.tip_share_cents)}</div></div></div>` : '');
+      $('po-note').textContent = p.note || '';
+      $('s-payouts').textContent = p.totals ? `${money(p.totals.balance_cents)} to pay` : '';
+    }
+    $('po-event').onchange = (e) => { poEvent = e.target.value; loadPayouts().catch((x) => alert(x.message)); };
+    $('po-table').onclick = (e) => {
+      const pay = e.target.closest('[data-po-pay]');
+      if (pay) {
+        const r = pay.dataset.poPay;
+        if (!confirm('Record that you paid this restaurant its full balance?')) return;
+        act(() => api('/api/admin/payouts/mark-paid', { method: 'POST', body: { event_id: poEvent || (state.events && state.events.active_event_id), restaurant_id: r } }));
+      }
+      const undo = e.target.closest('[data-po-undo]');
+      if (undo && confirm('Undo the last payout for this restaurant?')) act(() => api(`/api/admin/payouts/${undo.dataset.poUndo}`, { method: 'DELETE' }));
+    };
+
     async function loadTips() {
       const id = state.events && state.events.active_event_id;
       const t = await api('/api/admin/tips' + (id ? `?event_id=${encodeURIComponent(id)}` : ''));
@@ -1281,7 +1344,9 @@
     async function loadTexts() {
       const list = await api('/api/admin/notifications');
       const shown = textFilter ? list.filter((n) => n.order_id === textFilter) : list;
-      const kinds = { pickup: 'On the way', eta_update: 'ETA update', close: 'Driver is close', code: 'Order code' };
+      const kinds = { pickup: 'Picked up', eta_update: 'ETA update', close: 'Arriving now', code: 'Order received (code)' };
+      const tpl = await api('/api/admin/text-templates').catch(() => null);
+      if (tpl) $('texts-tpl').innerHTML = tpl.templates.map((t) => `<div class="tpl"><div class="muted"><b>${esc(t.label)}</b> · ${esc(t.when)} · ${t.respects_opt_in ? 'only if "Text me updates" is on' : 'always (order confirmation)'}</div><div class="sms">${esc(t.sample)}</div></div>`).join('');
       // Phone-friendly: one row per text, the message itself shown in full as a text bubble.
       $('texts-table').innerHTML = (textFilter ? `<caption>Order #${textFilter} only · <a href="#texts" id="all-texts">show all</a></caption>` : '') +
         '<tr><th>When / order</th><th>Text</th></tr>' + (shown.map((n) => `
@@ -1339,6 +1404,7 @@
       $('set-stop-mins').value = s.stop_minutes;
       $('set-close-m').value = s.close_alert_meters;
       $('set-close-mins').value = s.close_alert_minutes;
+      $('set-gps-hours').value = s.gps_retention_hours || 24;
       $('set-eta-change').value = s.eta_change_minutes;
       document.querySelectorAll('#set-sched-presets button').forEach((b) => {
         const on = (b.dataset.sched === 'rolling30' && s.order_window_minutes === 30 && s.prep_minutes === 0)
@@ -1493,6 +1559,7 @@
         close_alert_meters: Math.round(Number($('set-close-m').value)),
         close_alert_minutes: Math.round(Number($('set-close-mins').value)),
         eta_change_minutes: Math.round(Number($('set-eta-change').value)),
+        gps_retention_hours: Math.round(Number($('set-gps-hours').value)) || 24,
       };
       try {
         const saved = await api('/api/admin/settings', { method: 'PUT', body });
@@ -1508,7 +1575,7 @@
 
     async function refresh() {
       await loadEvents();
-      await Promise.all([loadSlots(), loadBatches(), loadMap(), loadDrivers(), loadTips(), loadOwed(), loadTexts(), loadSettings()].map((p) => p.catch((e) => console.error(e))));
+      await Promise.all([loadSlots(), loadBatches(), loadMap(), loadDrivers(), loadTips(), loadOwed(), loadPayouts(), loadTexts(), loadSettings()].map((p) => p.catch((e) => console.error(e))));
     }
     refresh();
     setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 15000);

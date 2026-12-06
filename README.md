@@ -462,3 +462,12 @@ With four drivers you can run two teams of two: two drivers handle one restauran
 - Going on/off shift or changing a driver's team re-deals orders the driver has not accepted yet. A restaurant with no team driver on shift falls back to drivers with no team.
 - Pay default: $4 of each $10 delivery fee to the driver, $6 to the business.
 - Test: `node scripts/team-split-test.js` (also part of `npm run smoke`).
+
+## t168 improvements (branch `improvements`)
+
+- **Offline driver mode**: the driver page saves the last stops list on the phone (24 h, cleared on sign out) and shows "Offline, showing saved stops". "Delivered" taps made offline are queued and sent when the signal returns; the server checks each 4-digit code then (codes are never stored on the phone). The service worker keeps a fallback copy of pages (still network-first).
+- **Staff sign-in lockout** (`src/lockout.js`): 5 wrong tries for one IP + code (or the admin password, sign-in page or HTTP Basic) lock it for 5 minutes; 20 wrong codes from one IP lock that IP. Env: `LOCKOUT_MAX_TRIES`, `LOCKOUT_MINUTES`, `LOCKOUT_IP_MAX`.
+- **GPS privacy** (`src/gpsRetention.js`): only the assigned driver and the admin see a customer's pin. Admin setting "Delete customer GPS after (hours)" (default 24) blanks coordinates that long after delivery / cancellation, or after the order's event is no longer active.
+- **Multiple events**: admin "Your events" list (dates, area, restaurants, drivers, Make active, Edit). Drivers can be set to one event (`drivers.event_id`, empty = any event). One event is active at a time.
+- **Texts**: "order received" (code), "picked up, ETA (about X min)", ETA changes and "arriving now". Admin Texts shows a preview of each. Dry-run until `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` are set.
+- **Restaurant payouts** (`src/payouts.js`): per restaurant, per event: food sales, refunds, paid at counter, tip share, Square vs cash, amount owed, Mark paid / Undo, CSV export (`/api/admin/payouts.csv?event_id=`).

@@ -55,7 +55,7 @@ check "logo upload on restaurant and admin pages; home cards use the image" "$(g
 check "one location button in checkout, GPS reused; tracking page has no manual GPS button after pay" "$(grep -c 'id="gps"' public/checkout.html),$(grep -c DeliveryLoc public/js/common.js | tr -d ' '),$(grep -c askGps public/checkout.html | tr -d ' '),$(grep -cE 'Update with GPS|Drag my pin|id="loc-gps"|id="loc-pin"' public/order.html | tr -d ' ')" "1,1,3,0"
 check "menu: tap an item -> bottom sheet with Special requests and Add to cart; notes stay editable in the cart" "$(grep -c 'id="s-note"' public/menu.html),$(grep -c 'id="s-add"' public/menu.html),$(grep -c 'role="dialog"' public/menu.html),$(grep -c 'data-edit-note' public/checkout.html | tr -d ' '),$(grep -c setNote public/js/common.js | tr -d ' ')" "1,1,1,2,1"
 check "portal rows have a description box (setup + menu tab); customers see it under the item, clamped to 2 lines" "$(grep -c 'data-sd=' public/restaurant.html),$(grep -c 'data-desc=' public/restaurant.html),$(grep -c 'sample\|Sample' public/restaurant.html),$(grep -c 'webkit-line-clamp: 2' public/css/shop.css),$(grep -c 'class="desc"' public/menu.html)" "1,1,0,1,1"
-check "css and js are versioned so phones load the new files" "$(grep -l 'style.css?v=t167' public/*.html | wc -l | tr -d ' '),$(grep -l 'shop.css?v=t167' public/*.html | wc -l | tr -d ' '),$(grep -l 'common.js?v=t167' public/*.html | wc -l | tr -d ' ')" "10,3,13"
+check "css and js are versioned so phones load the new files" "$(grep -l 'style.css?v=t168' public/*.html | wc -l | tr -d ' '),$(grep -l 'shop.css?v=t168' public/*.html | wc -l | tr -d ' '),$(grep -l 'common.js?v=t168' public/*.html | wc -l | tr -d ' ')" "10,3,13"
 
 # --- t122 phone / tips / PWA ---
 check "phone-first css: 17px base type and 48px tap targets" "$(grep -c 'font-size: 17px' public/css/style.css),$(grep -c 'min-height: 48px' public/css/style.css)" "2,23"
@@ -528,7 +528,7 @@ FULFILL_TEST=$(node scripts/fulfillment-test.js 2>/dev/null | tail -1)
 check "partner vs in-person fulfillment, tip snapshots, and counter pay" "$FULFILL_TEST" "fulfillment-test: ok"
 check "item photos are resized client-side to about 800 px JPEG" "$(grep -c 'const max = 800' public/js/common.js),$(grep -c "toDataURL('image/jpeg'" public/js/common.js)" "1,1"
 kill $PID3 2>/dev/null; rm -rf "$RPD"
-check "service worker is t167, network-first for html/js, skipWaiting + clients.claim, and pages show a Build label" "$(grep -c stl-t167 public/sw.js),$(grep -c skipWaiting public/sw.js),$(grep -c clients.claim public/sw.js),$(grep -c no-store public/sw.js),$(grep -c APP_BUILD public/js/common.js)" "1,2,2,1,2"
+check "service worker is t168, network-first for html/js, skipWaiting + clients.claim, and pages show a Build label" "$(grep -c stl-t168 public/sw.js),$(grep -c skipWaiting public/sw.js),$(grep -c clients.claim public/sw.js),$(grep -c no-store public/sw.js),$(grep -c APP_BUILD public/js/common.js)" "1,2,2,1,2"
 echo "== Default password + BASE_URL fallback (second server, nothing set)"
 P2=$((PORT+1)); T2D=$(mktemp -d); mkdir -p "$T2D/events"
 ( unset ADMIN_PASSWORD BASE_URL RENDER_EXTERNAL_URL SEED_DEMO; GOOGLE_SITE_VERIFICATION='<meta name="google-site-verification" content="smokeVerify_123" />' MAX_STOPS_PER_DRIVER=10 HOURLY_ORDER_CAP=20 PORT=$P2 DB_PATH="$T2D/t.db" EVENTS_DIR="$T2D/events" exec node server.js > "$T2D/log" 2>&1 ) & PID2=$!
@@ -734,6 +734,13 @@ echo "$SQ_OUT" | grep -E '^(PASS|FAIL|      )' || echo "$SQ_OUT" | tail -20
 SQ_P=$(echo "$SQ_OUT" | grep -c '^PASS' || true); SQ_F=$(echo "$SQ_OUT" | grep -c '^FAIL' || true)
 pass=$((pass+SQ_P)); fail=$((fail+SQ_F))
 [[ $((SQ_P+SQ_F)) -gt 0 ]] || { echo "FAIL  square-test.js did not run"; fail=$((fail+1)); }
+
+echo "== t168: offline driver mode, staff lockout, GPS privacy, multiple events, arrival texts, restaurant payouts"
+IMP_OUT=$(node scripts/improvements-test.js 2>&1 || true)
+echo "$IMP_OUT" | grep -E '^(PASS|FAIL|      )' || echo "$IMP_OUT" | tail -20
+IMP_P=$(echo "$IMP_OUT" | grep -c '^PASS' || true); IMP_F=$(echo "$IMP_OUT" | grep -c '^FAIL' || true)
+pass=$((pass+IMP_P)); fail=$((fail+IMP_F))
+[[ $((IMP_P+IMP_F)) -gt 0 ]] || { echo "FAIL  improvements-test.js did not run"; fail=$((fail+1)); }
 
 echo "----"; echo "$pass passed, $fail failed"
 [[ $fail -eq 0 ]]

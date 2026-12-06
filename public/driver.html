@@ -26,12 +26,13 @@
   <title>Driver | Skip the Line</title>
   <meta name="description" content="Driver staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t167" />
+  <link rel="stylesheet" href="/css/style.css?v=t168" />
 </head>
 <body>
   <main>
     <!-- LIST -->
     <div id="list-view">
+      <p class="offline-bar" id="offline-bar" role="status" hidden></p>
       <div class="card pickup-banner" id="pickup-banner" hidden>
         <span class="pickup-line" id="pickup-line"></span>
         <span class="countdown" id="pickup-count"></span>
@@ -62,7 +63,7 @@
     <a class="link" href="/">‹ Home</a>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t167"></script>
+  <script src="/js/common.js?v=t168"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token'); // the driver's own login (QR code or typed code)
@@ -70,6 +71,84 @@
     // Every API call carries the driver's token (admins use the password instead).
     const dapi = (url, opt = {}) => api(url, { ...opt, headers: token ? { 'X-Driver-Token': token } : {} });
     let data, map, layer, watch = null, lastSent = 0;
+
+    // ---------- Offline mode ----------
+    // The last stops list is saved on this phone, so a dropped signal still
+    // shows names, items, campsite / pin link, payment and the code box.
+    // "Delivered" taps made offline are queued and sent when the signal is
+    // back; the server still checks each 4-digit code then (codes are never
+    // stored on the phone). Saved stops are dropped after 24 h and on sign out.
+    const KEEP_MS = 24 * 3600e3;
+    const cacheKey = () => `stl-driver-stops-${driverId}`;
+    const queueKey = () => `stl-driver-queue-${driverId}`;
+    let offline = false;
+    const isNetErr = (e) => !navigator.onLine || (e && (e.name === 'TypeError' || /Failed to fetch|NetworkError|Load failed/i.test(e.message || '')));
+    const readJSON = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+    const queue = () => readJSON(queueKey(), []);
+    function saveStops(d) {
+      try { localStorage.setItem(cacheKey(), JSON.stringify({ at: Date.now(), data: d })); } catch { /* storage full: skip */ }
+    }
+    function savedStops() {
+      const c = readJSON(cacheKey(), null);
+      if (!c || !c.data || Date.now() - c.at > KEEP_MS) { localStorage.removeItem(cacheKey()); return null; }
+      return c;
+    }
+    function applyQueue(d) {
+      const q = queue();
+      (d.deliveries || []).forEach((o) => { if (q.some((x) => x.id === o.id)) { o.status = 'delivered'; o.pending_sync = true; } });
+      return d;
+    }
+    function offlineBar(text) {
+      const bar = $('offline-bar');
+      bar.hidden = !text;
+      bar.textContent = text || '';
+    }
+    function showOfflineState(savedAt) {
+      const n = queue().length;
+      offlineBar(`Offline, showing saved stops${savedAt ? ' from ' + clock(new Date(savedAt).toISOString()) : ''}.${n ? ` ${n} delivered tap${n === 1 ? '' : 's'} will send when you're back online.` : ''}`);
+    }
+    async function fetchDeliveries() {
+      try {
+        const d = await dapi(`/api/drivers/${driverId}/deliveries`);
+        offline = false;
+        saveStops(d);
+        return d;
+      } catch (e) {
+        const c = isNetErr(e) && savedStops();
+        if (!c) throw e;
+        offline = true;
+        showOfflineState(c.at);
+        return applyQueue(c.data);
+      }
+    }
+    // Send queued "Delivered" taps. Wrong codes are reported, not retried.
+    let flushing = false;
+    async function flushQueue() {
+      if (flushing || !queue().length || !navigator.onLine) return;
+      flushing = true;
+      const problems = [];
+      try {
+        for (const item of queue()) {
+          try {
+            await dapi(`/api/drivers/${driverId}/orders/${item.id}/status`, { method: 'POST', body: { status: 'delivered', code: item.code } });
+          } catch (e) {
+            if (isNetErr(e)) break; // still offline: keep the rest
+            problems.push(`#${item.id}: ${e.message}`);
+          }
+          localStorage.setItem(queueKey(), JSON.stringify(queue().filter((x) => x.id !== item.id)));
+        }
+      } finally { flushing = false; }
+      if (problems.length) alert(`Some offline deliveries were not accepted:\n${problems.join('\n')}`);
+    }
+    function queueDelivered(id, code) {
+      const q = queue().filter((x) => x.id !== id);
+      q.push({ id, code, at: new Date().toISOString() });
+      localStorage.setItem(queueKey(), JSON.stringify(q));
+      const c = savedStops();
+      if (c) { applyQueue(c.data); data = c.data; }
+    }
+    window.addEventListener('online', async () => { await flushQueue(); load(); });
+    window.addEventListener('offline', () => { offline = true; showOfflineState((savedStops() || {}).at); });
     const act = async (fn) => { try { const r = await fn(); await load(); return r; } catch (e) { alert(e.message); } };
 
     async function people() {
@@ -92,7 +171,7 @@
     let fitted = false;
     async function drawMap() {
       try {
-        const stops = data.deliveries.filter((o) => !['delivered', 'cancelled'].includes(o.status))
+        const stops = data.deliveries.filter((o) => !['delivered', 'cancelled'].includes(o.status) && Number.isFinite(o.lat) && Number.isFinite(o.lng))
           .sort((a, b) => (a.route_seq || 99) - (b.route_seq || 99));
         const me = data.driver.lat != null ? { lat: data.driver.lat, lng: data.driver.lng } : null;
         const center = me || stops[0] || data.event_center || { lat: 39.5, lng: -98.35 };
@@ -222,7 +301,7 @@
           <div><span>Your payout</span><b>${money(o.payout_cents)}</b></div>
         </div>
         ${boothCardBox(o)}
-        <a class="btn secondary block" target="_blank" rel="noopener" href="${esc(o.nav_url)}">🗺️ Get directions</a>
+        ${o.nav_url ? `<a class="btn secondary block" target="_blank" rel="noopener" href="${esc(o.nav_url)}">🗺️ Get directions</a>` : '<p class="muted">Map pin shows once this stop is yours.</p>'}
         <div style="margin-top:12px">${actionFor(o)}</div>`;
     }
     const openId = () => Number((location.hash.match(/o=(\d+)/) || [])[1]) || 0;
@@ -238,7 +317,8 @@
     async function load() {
       if (!driverId) return;
       try {
-        data = await dapi(`/api/drivers/${driverId}/deliveries`);
+        data = await fetchDeliveries();
+        if (!offline) { offlineBar(''); if (queue().length) flushQueue().then(load); }
         $('me').hidden = false;
         $('shift').textContent = data.driver.is_available ? '✓ On shift (tap to go off)' : 'Off shift (tap to go on)';
         $('shift').className = data.driver.is_available ? '' : 'secondary';
@@ -300,7 +380,7 @@
             return `<section class="run-block" data-restaurant="${esc(run.restaurant_id || '')}">${banner}${pickupBar(list)}${manifest}${list.map(stopCard).join('')}</section>`;
           }).join('');
           $('jobs').innerHTML = (active.length || (data.runs && data.runs.length) ? sections : '') || '<div class="card center muted">No deliveries yet. Stay on shift — orders show up here when a window closes or the kitchen marks them ready.</div>';
-          if (done.length) $('jobs').insertAdjacentHTML('beforeend', `<details class="card"><summary>Delivered today (${done.length})</summary>${done.map((o) => `<div class="muted">#${o.id} ${esc(o.campsite || '')} · ${esc(o.restaurant_name)} · ${money(o.payout_cents)}</div>`).join('')}</details>`);
+          if (done.length) $('jobs').insertAdjacentHTML('beforeend', `<details class="card"><summary>Delivered today (${done.length})</summary>${done.map((o) => `<div class="muted">#${o.id}${o.pending_sync ? ' <b>· waiting to send</b>' : ''} ${esc(o.campsite || '')} · ${esc(o.restaurant_name)} · ${money(o.payout_cents)}</div>`).join('')}</details>`);
           show();
         }
         drawMap();
@@ -322,7 +402,7 @@
       }, (e) => { $('gps-msg').textContent = 'GPS error: ' + e.message; }, { enableHighAccuracy: true, maximumAge: 5000 });
     };
     $('run').onchange = (e) => act(() => dapi(`/api/drivers/${driverId}/run`, { method: 'POST', body: { restaurant_id: e.target.value || null } }));
-    $('signout').onclick = () => { localStorage.removeItem('driverLogin'); location.href = token ? '/d' : '/admin'; };
+    $('signout').onclick = () => { localStorage.removeItem('driverLogin'); localStorage.removeItem(cacheKey()); location.href = token ? '/d' : '/admin'; };
     // Buttons work the same on the list and on the order detail.
 
     const ordersForBatch = (bid) => (data.deliveries || []).filter((o) => String(o.batch_id) === String(bid) && o.status !== 'cancelled');
@@ -363,7 +443,18 @@
       }
       if (b.dataset.done) {
         const code = $(`code-${b.dataset.done}`).value;
-        act(async () => { await dapi(`/api/drivers/${driverId}/orders/${b.dataset.done}/status`, { method: 'POST', body: { status: 'delivered', code } }); location.hash = ''; });
+        const id = Number(b.dataset.done);
+        act(async () => {
+          try {
+            await dapi(`/api/drivers/${driverId}/orders/${id}/status`, { method: 'POST', body: { status: 'delivered', code } });
+          } catch (e) {
+            if (!isNetErr(e)) throw e;
+            // No signal: save the tap; the server checks the code when it is sent.
+            if (!/^\d{4}$/.test(String(code).trim())) throw new Error("Type the customer's 4-digit code first.");
+            queueDelivered(id, String(code).trim());
+          }
+          location.hash = '';
+        });
       }
     };
     $('detail-view').onclick = onAction;
@@ -376,7 +467,14 @@
       el.textContent = t <= Date.now() ? 'now' : '· ' + minsLeft(el.dataset.until);
     }, 1000);
     (async () => {
-      await people(); await load(); setInterval(load, 10000);
+      try {
+        await people();
+        if (driverId) localStorage.setItem('driverId', driverId);
+      } catch (e) {
+        if (!isNetErr(e)) throw e; // offline at start: use the driver saved on this phone
+        $('who-wrap').hidden = Boolean(token);
+      }
+      await load(); setInterval(load, 10000);
       if (token && navigator.geolocation) $('gps').click(); // drivers share GPS automatically after login (phone asks once)
     })();
   </script>

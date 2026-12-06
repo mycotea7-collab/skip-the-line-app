@@ -49,7 +49,16 @@ function availableDrivers(restaurantId = null) {
     )
     .all()
     .filter((d) => d.active_count < settings.live().max_stops_per_driver)
-    .filter((d) => !restaurantId || !d.run_restaurant_id || d.run_restaurant_id === restaurantId);
+    .filter((d) => !restaurantId || !d.run_restaurant_id || d.run_restaurant_id === restaurantId)
+    .filter((d) => worksEvent(d, activeEventId()));
+}
+
+// Per-event drivers: drivers.event_id NULL = works any event; otherwise only that event.
+function activeEventId() {
+  try { return events.getActiveEventId(); } catch { return null; }
+}
+function worksEvent(driver, eventId) {
+  return !driver || !driver.event_id || !eventId || driver.event_id === eventId;
 }
 
 /** On-shift drivers teamed to this restaurant (no stop cap), least busy first. */
@@ -61,7 +70,8 @@ function teamDrivers(restaurantId) {
        FROM drivers d WHERE d.is_available = 1 AND IFNULL(d.is_active, 1) = 1 AND d.run_restaurant_id = ?
        ORDER BY active_count ASC, CASE WHEN d.last_assigned_at IS NULL THEN 0 ELSE 1 END, d.last_assigned_at ASC, d.id ASC`
     )
-    .all(restaurantId);
+    .all(restaurantId)
+    .filter((d) => worksEvent(d, activeEventId()));
 }
 
 /** Pickup point for a batch: restaurant pin if set, else the driver's GPS (when
@@ -303,6 +313,7 @@ function unassignedWaiting(eventId) {
 function canClaim(driver, order, batchStatus) {
   if (!driver || !order || order.driver_id) return false;
   if (['delivered', 'cancelled', 'out_for_delivery'].includes(order.status)) return false;
+  if (!worksEvent(driver, order.event_id)) return false; // driver is assigned to another event
   if (batchStatus === 'ready') return true;
   if (!driver.run_restaurant_id || driver.run_restaurant_id === order.restaurant_id) return true;
   return teamDrivers(order.restaurant_id).length === 0;

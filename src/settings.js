@@ -42,6 +42,7 @@ function defaultsFromEnv() {
     card_enabled: true, // Square card payments: on whenever the Square env vars are set; admin can switch off
     delivery_zips: Array.isArray(config.deliveryZips) ? config.deliveryZips.slice() : [],
     tz: config.tz || 'America/New_York',
+    gps_retention_hours: 24, // customer GPS is blanked this long after delivery / event end
   };
 }
 
@@ -136,6 +137,7 @@ function live() {
     zone_check: readBool('zone_check', d.zone_check),
     card_enabled: readBool('card_enabled', d.card_enabled),
     delivery_zips: readZips('delivery_zips', d.delivery_zips),
+    gps_retention_hours: readInt('gps_retention_hours', d.gps_retention_hours, 1, 720),
     tz: (() => {
       const raw = String(readRaw('tz', d.tz) || d.tz || 'America/New_York').trim();
       try {
@@ -402,6 +404,10 @@ function normalize(body) {
     zips = raw.map((z) => String(z).trim()).filter(Boolean);
     if (zips.some((z) => !/^\d{5}$/.test(z))) throw fail('Delivery ZIPs must be 5-digit codes, separated by commas.');
   }
+  let gpsHours = cur.gps_retention_hours;
+  if (b.gps_retention_hours != null && String(b.gps_retention_hours).trim() !== '') {
+    gpsHours = intIn(b.gps_retention_hours, 1, 720, 'Keep customer GPS for 1 to 720 hours.');
+  }
   let tz = cur.tz;
   if (b.tz != null && String(b.tz).trim()) {
     const raw = String(b.tz).trim();
@@ -438,6 +444,7 @@ function normalize(body) {
     zone_check: zoneCheck,
     card_enabled: cardEnabled,
     delivery_zips: zips,
+    gps_retention_hours: gpsHours,
     tz,
   };
 }
@@ -467,6 +474,7 @@ function save(body) {
     setSetting(PREFIX + 'card_enabled', encode(next.card_enabled));
     setSetting(PREFIX + 'delivery_zips', JSON.stringify(next.delivery_zips));
     setSetting(PREFIX + 'tz', next.tz);
+    setSetting(PREFIX + 'gps_retention_hours', String(next.gps_retention_hours));
   });
   tx();
   invalidate();

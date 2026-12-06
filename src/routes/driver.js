@@ -50,11 +50,16 @@ router.param('id', (req, res, next, id) => {
   next();
 });
 
-function publicDelivery(o) {
+// GPS privacy: only the driver assigned to an order gets the customer's
+// coordinates (and directions link). Unclaimed orders show the campsite text
+// only; blanked (past retention) orders show no coordinates at all.
+function publicDelivery(o, driverId) {
   const { delivery_code, public_token, square_fee_cents, square_refund_id, refunded_cents, ...safe } = orders.hydrate(o); // never show the driver the code or Michael's processing fees
+  const mine = o.driver_id != null && Number(o.driver_id) === Number(driverId) && !o.location_purged_at;
+  if (!mine) { safe.lat = null; safe.lng = null; safe.location_accuracy_m = null; }
   return {
     ...safe, eta: computeEta(o), stage: orders.stage(o), payout_cents: orders.driverPayoutCents(o),
-    nav_url: `https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}&travelmode=driving`,
+    nav_url: mine ? `https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}&travelmode=driving` : null,
     unassigned: !o.driver_id,
     claimable: !o.driver_id,
   };
@@ -77,7 +82,7 @@ router.get('/:id/deliveries', (req, res) => {
        ORDER BY CASE WHEN o.status IN ('delivered','cancelled') THEN 1 ELSE 0 END, o.batch_id, o.route_seq, o.id`
     )
     .all(driver.id)
-    .map((o) => publicDelivery(o));
+    .map((o) => publicDelivery(o, driver.id));
   // Unassigned orders this driver can see (and take), including ones still in
   // an open window — the pickup button must not wait on a kitchen tap.
   const waiting = db
@@ -90,7 +95,7 @@ router.get('/:id/deliveries', (req, res) => {
     )
     .all()
     .filter((o) => dispatch.canClaim(driver, o, o.batch_status))
-    .map((o) => ({ ...publicDelivery(o), unassigned: true, claimable: true }));
+    .map((o) => ({ ...publicDelivery(o, driver.id), unassigned: true, claimable: true }));
   const seenIds = new Set(rows.map((o) => o.id));
   waiting.forEach((o) => { if (!seenIds.has(o.id)) rows.push(o); });
   // "Earned today" = driver's fee share + tip share of every order delivered since local midnight.
@@ -389,7 +394,7 @@ router.post('/:id/orders/:orderId/paid-by-card', (req, res, next) => {
     const order = orders.getOrder(Number(req.params.orderId));
     if (!order || order.driver_id !== driverId) return res.status(404).json({ error: 'Delivery not assigned to this driver.' });
     const updated = require('../cardPayments').markBoothCard(order.id, { reference: req.body && req.body.reference, by: `driver #${driverId}` });
-    res.json(publicDelivery(updated));
+    res.json(publicDelivery(updated, Number(req.params.id)));
   } catch (e) { next(e); }
 });
 

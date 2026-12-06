@@ -11,6 +11,7 @@
  */
 const crypto = require('crypto');
 const config = require('./config');
+const lockout = require('./lockout');
 
 const COOKIE = 'stl_admin';
 const MAX_AGE_S = 30 * 24 * 3600;
@@ -55,27 +56,34 @@ function isAdmin(req) {
  * (No WWW-Authenticate header, so phones never show the confusing pop-up.)
  */
 function requireAdmin(req, res, next) {
+  // Scripts using HTTP Basic: wrong passwords count toward the same 5-try lockout as the sign-in page.
+  const basic = /^Basic\s+\S/.test(req.headers.authorization || '');
+  if (basic) {
+    const lock = lockout.check('admin', req.ip, '');
+    if (lock.locked) return res.status(429).json({ error: lock.message, locked: true, minutes: lock.minutes });
+  }
   if (isAdmin(req)) {
     learnBaseUrl(req);
     return next();
   }
   const wantsPage = req.method === 'GET' && !req.originalUrl.startsWith('/api/') && (req.headers.accept || '').includes('text/html');
   if (wantsPage) return res.redirect(`/admin/login?next=${encodeURIComponent(req.originalUrl)}`);
+  if (basic && !readCookie(req, COOKIE)) lockout.fail('admin', req.ip, '');
   return res.status(401).json({ error: 'Admin sign-in required. Go to /admin/login.' });
 }
 
-/** POST /api/admin-login { password } -> sets the session cookie. */
-const fails = new Map(); // ip -> { n, since } (10 wrong tries per 10 min)
+/** POST /api/admin-login { password } -> sets the session cookie.
+ *  5 wrong passwords from one IP lock admin sign-in there for 5 minutes (lockout.js). */
 function login(req, res) {
-  const f = fails.get(req.ip);
-  if (f && Date.now() - f.since < 10 * 60e3 && f.n >= 10) return res.status(429).json({ error: 'Too many wrong tries. Wait 10 minutes.' });
+  const lock = lockout.check('admin', req.ip, '');
+  if (lock.locked) return res.status(429).json({ error: lock.message, locked: true, minutes: lock.minutes });
   const password = String((req.body && req.body.password) || '').trim();
   if (!safeEqual(password, config.adminPassword)) {
-    const cur = f && Date.now() - f.since < 10 * 60e3 ? f : { n: 0, since: Date.now() };
-    cur.n += 1; fails.set(req.ip, cur);
+    const left = lockout.fail('admin', req.ip, '');
+    if (!left) return res.status(429).json({ error: lockout.check('admin', req.ip, '').message, locked: true, minutes: lockout.MINUTES });
     return res.status(401).json({ error: 'Wrong password. It is the ADMIN_PASSWORD set in Render (Environment).' });
   }
-  fails.delete(req.ip);
+  lockout.success('admin', req.ip, '');
   learnBaseUrl(req);
   const secure = req.secure ? '; Secure' : '';
   res.set('Set-Cookie', `${COOKIE}=${sessionValue()}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${MAX_AGE_S}${secure}`);

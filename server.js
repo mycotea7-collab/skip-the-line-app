@@ -117,6 +117,7 @@ app.use((err, req, res, next) => {
 setInterval(() => {
   try {
     batches.tick();
+    require('./src/gpsRetention').purge(); // blank customer GPS past the retention time
     dispatch.dispatchPending().catch((e) => console.error('[dispatch]', e));
   } catch (e) {
     console.error('[tick]', e);

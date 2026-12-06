@@ -170,6 +170,9 @@ addColumn('orders', 'square_fee_cents', 'INTEGER');    // ESTIMATE, admin only
 addColumn('orders', 'paid_at', 'TEXT');
 addColumn('orders', 'refunded_cents', 'INTEGER DEFAULT 0');
 addColumn('orders', 'square_refund_id', 'TEXT');
+// t168: GPS privacy (coordinates blanked after gps_retention_hours) and per-event drivers.
+addColumn('orders', 'location_purged_at', 'TEXT');
+addColumn('drivers', 'event_id', 'TEXT');               // event this driver works (NULL = any event)
 db.exec('CREATE INDEX IF NOT EXISTS idx_orders_code ON orders(delivery_code)');
 
 /** Read a setting (returns null if missing). */

@@ -1959,3 +1959,13 @@ body.portal #desk, body.wide main, body.kds #desk { padding-bottom: 72px; }
 .settings-form input[type="number"] { min-height: 40px; font-size: 1.1rem; }
 .hub { gap: 8px; margin: 8px 0 12px; }
 .tile { padding: 10px 8px; }
+
+/* t168: driver offline notice (saved stops shown while the signal is down) */
+.offline-bar { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: #fde68a; color: #3b2f00; font-size: 14px; font-weight: 600; }
+.offline-bar[hidden] { display: none; }
+#texts-preview { margin: 6px 0 10px; }
+#texts-preview .tpl { margin: 6px 0; }
+.ev-list .ev-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+.ev-list .ev-row .muted { font-size: 13px; }
+.ev-list .ev-btns { display: flex; gap: 6px; flex-shrink: 0; }
+#ev-form label { flex: 1 1 44%; min-width: 0; }
