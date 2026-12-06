@@ -1,34 +1,44 @@
 <!doctype html>
 <!--
   index.html - FRONT PAGE = THE STOREFRONT. The customer QR code points here.
-  A compact list of restaurant rows (logo, name, open/closed or next-wave line, $10 fee),
-  a search box on top, then "Track your order" and the staff links at the bottom.
-  Tap a row -> its menu (menu.html) -> bottom sheet -> cart bar -> checkout.
+  A short headline + "Share my location" card (saved for checkout), then compact restaurant
+  rows (emoji tile, name, cuisine, open/closed + pickup time). Tap a row and its menu opens
+  in place with round +/- buttons; the pink cart bar at the bottom goes to checkout.
+  "Full menu" on a row still opens menu.html (photos, special requests).
   Restaurants, drivers and the owner have their own addresses (/r, /d, /admin)
   that are never linked prominently from here.
 -->
 <html lang="en">
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#ffffff" />
+  <meta name="theme-color" content="#f1f4ec" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/img/icon-180.png" />
-  <title>Skip the Line | Festival Food Delivered to Your Campsite</title>
-  <meta name="description" content="Skip the Line: order food from festival restaurants and get it delivered to your campsite. Flat $10 delivery." />
-  <link rel="stylesheet" href="/css/shop.css?v=t168" />
+  <title>Skip the Line | Festival food, brought to you</title>
+  <meta name="description" content="Skip the Line: order from the festival's restaurants and have it brought to you. Flat $10 delivery, no account needed." />
+  <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+  <link rel="stylesheet" href="/css/shop.css?v=t169" />
+  <link rel="stylesheet" href="/css/campside.css?v=t169" />
 </head>
 <body class="shop">
-  <header class="bar"><div class="wrap"><a class="brand-name" href="/">Skip the Line</a><span class="fee" id="fee-pill">$10 delivery</span></div></header>
+  <header class="bar"><div class="wrap"><a class="brand-name" href="/">Skip the <b>Line</b></a><span class="fee" id="fee-pill">$10 delivery</span></div></header>
+  <nav class="tabs" aria-label="Sections"><a href="/" aria-current="page">Order</a><a href="/order-lookup.html">Track your order</a><a href="/about.html">About</a></nav>
   <main class="wrap">
-    <h1 class="sr-only" id="title">Pick a restaurant</h1>
-    <div class="search"><input id="q" type="search" placeholder="Search restaurants" aria-label="Search restaurants" autocomplete="off" enterkeyhint="search" /></div>
+    <section class="hero">
+      <h1 id="title">Festival food, <em>delivered.</em></h1>
+      <div class="stub" id="stub">
+        <button class="btn" id="loc-btn" type="button">📍 Share my location</button>
+        <p id="loc-msg" role="status">Used only for your order. No account needed.</p>
+      </div>
+    </section>
+    <div class="search" id="search" hidden><input id="q" type="search" placeholder="Search restaurants" aria-label="Search restaurants" autocomplete="off" enterkeyhint="search" /></div>
     <div class="eventline" id="subtitle" hidden></div>
+    <h2 class="sr-only">Pick a restaurant</h2>
     <div class="stores" id="list"></div>
-    <div class="links"><a class="track" href="/order-lookup.html">📦 Track your order</a></div>
     <section class="staff" aria-label="Staff sign-in">
       <a href="/r">Restaurant owners</a>
       <a href="/d">Drivers</a>
@@ -36,46 +46,153 @@
     </section>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t168"></script>
+  <div class="cart-bar" id="cart-bar" hidden>
+    <a class="btn go" id="checkout" href="#"><span id="cart-name">View cart</span><span class="count" id="cart-count">0</span><span id="cart-total">$0.00</span></a>
+  </div>
+  <script src="/js/common.js?v=t169"></script>
   <script>
-    let all = [], feeText = '$10';
-    const initials = (r) => (r.logo_text || r.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2)).toUpperCase();
-    function status(r) {
-      if (!r.listed) return `<div class="status wait store-pill">Menu coming soon</div>`;
-      if (r.paused) return `<div class="status wait store-pill">Not taking orders right now</div>`;
-      if (r.closed_hours) return `<div class="status wait store-pill">Closed · opens ${esc(r.hours.label.split('-')[0])}</div>`;
-      if (!r.open) return `<div class="status wait store-pill">${r.next_window ? `Closed · opens ${clock(r.next_window)}` : 'Closed'}</div>`;
+    let all = [], eventId = null, feeText = '$10', openId = null, lastCartRid = null, lastSig = '';
+    const menus = {};            // restaurant id -> full menu (loaded the first time its row opens)
+    const $ = (id) => document.getElementById(id);
+    const carts = {};            // restaurant id -> Cart
+    const cartOf = (rid) => (carts[rid] = carts[rid] || Cart.load(rid, eventId));
+    const cuisineOf = (r) => r.cuisine || r.tagline || '';
+
+    function statusLine(r) {
+      if (!r.listed) return '<span>Menu coming soon</span>';
+      if (r.paused) return '<span>Not taking orders right now</span>';
+      if (r.closed_hours) return `<span>Closed · opens ${esc(r.hours.label.split('-')[0])}</span>`;
+      if (!r.open) return `<span>${r.next_window ? `Closed · opens ${clock(r.next_window)}` : 'Closed'}</span>`;
       const w = r.window || {};
-      const pre = w.status === 'upcoming' ? 'Pre-order' : 'Open';
-      return `<div class="status ok store-pill">${pre}${w.pickup_at ? ` · pickup ${clock(w.pickup_at)}` : ''}</div>`;
+      return `<span class="ok">${w.status === 'upcoming' ? 'Pre-order' : 'Open'}</span>${w.pickup_at ? ` · ready ~${clock(w.pickup_at)}` : ''}`;
     }
+    const canOrder = (r) => Boolean(r.listed && r.open && !r.paused);
+
+    function itemRows(r) {
+      const m = menus[r.id];
+      if (!m) return '<p class="note">Loading menu...</p>';
+      if (!m.menu.length) return '<p class="note">No items yet.</p>';
+      const cart = cartOf(r.id), ok = canOrder(r);
+      const note = !r.listed ? '' : r.paused ? '<p class="note">Browse the menu and check back soon.</p>'
+        : !ok ? '<p class="note">Not taking orders yet. Browse the menu in the meantime.</p>' : '';
+      return note + m.menu.map((it) => {
+        const sold = it.available === false;
+        const q = cart.lines.filter((l) => l.id === it.id).reduce((n, l) => n + l.qty, 0);
+        const ctl = sold ? '<span class="sold-pill">Sold out</span>' : !ok ? '' : q
+          ? `<div class="qty"><button type="button" data-d="-1" data-i="${esc(it.id)}" aria-label="One less ${esc(it.name)}">−</button><output>${q}</output><button type="button" class="add" data-d="1" data-i="${esc(it.id)}" aria-label="One more ${esc(it.name)}">+</button></div>`
+          : `<div class="qty"><button type="button" class="add" data-d="1" data-i="${esc(it.id)}" aria-label="Add ${esc(it.name)}">+</button></div>`;
+        return `<div class="vitem ${sold ? 'sold' : ''}"><div class="t"><div class="nm">${esc(it.name)}</div>${it.description ? `<div class="d">${esc(it.description)}</div>` : ''}<div class="p">${money(Math.round(it.price * 100))}</div></div>${ctl}</div>`;
+      }).join('');
+    }
+    function qtyBadge(r) { const n = Cart.count(cartOf(r.id)); return n && canOrder(r) ? `<span class="qbadge" aria-label="${n} in cart">${n}</span>` : ''; }
+
     function draw() {
-      const q = document.getElementById('q').value.trim().toLowerCase();
-      const rows = all.filter((r) => !q || `${r.name} ${r.tagline || ''}`.toLowerCase().includes(q));
-      document.getElementById('list').innerHTML = rows.map((r) => {
-        const logo = r.image ? `<div class="logo"><img src="${esc(r.image)}" alt="" loading="lazy" /></div>` : `<div class="logo">${esc(initials(r))}</div>`;
-        // Every row is a link, even before the restaurant adds its menu (that page says "Menu coming soon").
-        return `<a class="store ${r.listed ? '' : 'soon'}" href="/menu.html?r=${encodeURIComponent(r.id)}">${logo}
-          <div class="info"><div class="name">${esc(r.name)}</div>${r.tagline ? `<div class="sub">${esc(r.tagline)}</div>` : ''}${status(r)}</div><span class="chev" aria-hidden="true">›</span></a>`;
+      const q = $('q').value.trim().toLowerCase();
+      const rows = all.filter((r) => !q || `${r.name} ${r.tagline || ''} ${r.cuisine || ''}`.toLowerCase().includes(q));
+      $('search').hidden = all.length < 6;
+      $('list').innerHTML = rows.map((r) => {
+        const isOpen = openId === r.id;
+        const tile = logoInner(r);   // photo, emoji or initials (common.js)
+        const logo = `<div class="logo ${!r.image && /^[A-Z0-9]{1,3}$/.test(tile) ? 'txt' : ''}">${tile}</div>`;
+        const cu = cuisineOf(r);
+        return `<div class="vend ${isOpen ? 'open' : ''} ${canOrder(r) ? '' : 'closed'}" data-r="${esc(r.id)}">
+          <button class="store" type="button" aria-expanded="${isOpen}" aria-controls="m-${esc(r.id)}">${logo}
+            <span class="info"><span class="name" style="display:block">${esc(r.name)}</span><span class="meta" style="display:block">${cu ? `<b>${esc(cu)}</b> · ` : ''}${statusLine(r)}</span></span>${qtyBadge(r)}<span class="chev" aria-hidden="true">›</span></button>
+          ${isOpen ? `<div class="vmenu" id="m-${esc(r.id)}">${itemRows(r)}<a class="vfull" href="/menu.html?r=${encodeURIComponent(r.id)}"><span>Full menu, photos &amp; special requests</span><span aria-hidden="true">›</span></a></div>` : ''}
+        </div>`;
       }).join('') || (all.length ? '<div class="none">No restaurants match that search.</div>'
         : '<div class="none"><b>Coming soon</b><br>Restaurants haven\'t been added yet. Check back soon!</div>');
+      drawCartBar();
     }
+
+    function drawCartBar() {
+      // The restaurant you touched last, else the first one with something in its cart.
+      const withCart = all.filter((r) => canOrder(r) && Cart.count(cartOf(r.id)));
+      const r = withCart.find((x) => x.id === lastCartRid) || withCart[0];
+      document.body.classList.toggle('has-cart', Boolean(r));
+      $('cart-bar').hidden = !r;
+      if (!r) return;
+      const cart = cartOf(r.id), m = menus[r.id];
+      const n = Cart.count(cart);
+      const byId = new Map(((m && m.menu) || []).map((it) => [it.id, it]));
+      const sub = cart.lines.reduce((t, l) => t + Math.round(((byId.get(l.id) || {}).price || 0) * 100) * l.qty, 0);
+      $('cart-name').textContent = withCart.length > 1 ? `View cart · ${r.name}` : 'View cart';
+      $('cart-count').textContent = n;
+      $('cart-total').textContent = m ? money(sub) : '';
+      $('checkout').href = `/checkout.html?r=${encodeURIComponent(r.id)}`;
+      $('checkout').setAttribute('aria-label', `View cart at ${r.name}, ${n} items${m ? ', ' + money(sub) : ''}`);
+    }
+
+    async function ensureMenu(r) {
+      if (menus[r.id] || !r.listed) return;
+      try {
+        const m = await api(`/api/restaurants/${encodeURIComponent(r.id)}`);
+        menus[r.id] = m;
+        // An item that sold out since it was added can't stay in the cart (same rule as the menu page).
+        const sold = new Set(m.menu.filter((it) => it.available === false).map((it) => it.id));
+        const cart = cartOf(r.id);
+        if (cart.lines.some((l) => sold.has(l.id))) { cart.lines = cart.lines.filter((l) => !sold.has(l.id)); Cart.save(cart); }
+      } catch (e) { menus[r.id] = { menu: [] }; }
+    }
+
+    $('list').addEventListener('click', async (e) => {
+      const vend = e.target.closest('.vend');
+      if (!vend) return;
+      const r = all.find((x) => x.id === vend.dataset.r);
+      if (!r) return;
+      const btn = e.target.closest('button[data-i]');
+      if (btn) {                                   // round +/- on an item
+        const cart = cartOf(r.id), id = btn.dataset.i, d = +btn.dataset.d;
+        if (d > 0) Cart.add(cart, id, '', 1);
+        else { const i = cart.lines.map((l) => l.id).lastIndexOf(id); if (i >= 0) Cart.adjust(cart, i, -1); }
+        Cart.save(cart); lastCartRid = r.id; draw();
+        const again = document.querySelector(`.vend[data-r="${CSS.escape(r.id)}"] button[data-i="${CSS.escape(id)}"]${d > 0 ? '.add' : ''}`); // keep focus for keyboards
+        if (again) again.focus();
+        return;
+      }
+      if (e.target.closest('.store')) {            // open / close the row
+        openId = openId === r.id ? null : r.id;
+        draw();
+        if (openId) { await ensureMenu(r); if (openId === r.id) draw(); }
+      }
+    });
+
+    // ---- "Share my location": saved for this visit, checkout uses it ----
+    function paintLoc(msg, err) {
+      const l = DeliveryLoc.load(), stub = $('stub');
+      stub.classList.toggle('set', Boolean(l));
+      stub.innerHTML = l
+        ? `<p role="status">✓ Location saved${l.accuracy_m != null ? ` (±${l.accuracy_m} m)` : ''}. Checkout will use it.</p><button class="btn line" id="loc-btn" type="button">Update</button>`
+        : `<button class="btn" id="loc-btn" type="button">📍 Share my location</button><p id="loc-msg" role="status" ${err ? 'class="error"' : ''}>${esc(msg || 'Used only for your order. No account needed.')}</p>`;
+    }
+    $('stub').addEventListener('click', async (e) => {
+      if (!e.target.closest('#loc-btn')) return;
+      const b = e.target.closest('#loc-btn'); b.disabled = true; b.textContent = 'Finding you...';
+      try { const p = await getGps(); DeliveryLoc.save({ lat: p.lat, lng: p.lng, accuracy_m: p.accuracy_m, source: 'gps' }); paintLoc(); }
+      catch (err) { paintLoc(err.message, true); }
+    });
+    paintLoc();
+
     function loadList() {
-      return Promise.all([api('/api/restaurants'), api('/api/config').catch(() => null)]).then(([data, cfg]) => {
+      return Promise.all([api('/api/restaurants'), api('/api/config').catch(() => null)]).then(async ([data, cfg]) => {
         if (cfg) {
           feeText = cfg.delivery_fee_cents % 100 ? money(cfg.delivery_fee_cents) : '$' + cfg.delivery_fee_cents / 100;
-          document.getElementById('fee-pill').textContent = `${feeText} delivery`;
+          $('fee-pill').textContent = `${feeText} delivery`;
         }
-        const sub = document.getElementById('subtitle');
+        const sub = $('subtitle');
         if (data.event && data.event.name) {
           sub.hidden = false;
           sub.textContent = `${data.event.name}${data.event.dates ? ' · ' + data.event.dates : ''}`;
         } else { sub.hidden = true; }
+        if (data.event && data.event.id !== eventId) { eventId = data.event.id; Object.keys(carts).forEach((k) => delete carts[k]); }
         all = data.restaurants;
-        draw();
-      }).catch((e) => { document.getElementById('list').innerHTML = `<p class="error" style="padding:16px">${esc(e.message)}</p>`; });
+        // Menus for restaurants that already have items in a cart (so the bar can show the total) + the open row.
+        await Promise.all(all.filter((r) => r.id === openId || Cart.count(cartOf(r.id))).map(ensureMenu));
+        const sig = JSON.stringify([data.restaurants, eventId]);   // skip the redraw when nothing changed (keeps focus + scroll steady)
+        if (sig !== lastSig) { lastSig = sig; draw(); }
+      }).catch((e) => { $('list').innerHTML = `<p class="error" style="padding:16px">${esc(e.message)}</p>`; });
     }
-    document.getElementById('q').addEventListener('input', draw);
+    $('q').addEventListener('input', draw);
     loadList();
     setInterval(() => { if (document.visibilityState === 'visible') loadList(); }, 15000);
   </script>

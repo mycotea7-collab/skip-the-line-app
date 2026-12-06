@@ -1,4 +1,4 @@
-const APP_BUILD = 't168';
+const APP_BUILD = 't169';
 /* common.js - helpers shared by all pages: brand header, money formatting,
  * API calls, cart storage. */
 
@@ -417,8 +417,8 @@ async function renderBrand() {
   const h = document.querySelector('header.brand');
   if (!h) return;
   const back = h.dataset.back ? `<a class="back" href="${esc(h.dataset.back)}">‹ ${esc(h.dataset.backLabel || 'Back')}</a>` : '';
-  const tag = h.dataset.tagline ? '<div class="tagline">Festival food delivered to your campsite</div>' : '';
-  h.innerHTML = `${back}<a class="logo" href="/">Skip the Line</a>${tag}
+  const tag = h.dataset.tagline ? '<div class="tagline">Festival food, brought to you</div>' : '';
+  h.innerHTML = `${back}<a class="logo" href="/">Skip the <b>Line</b></a>${tag}
     <span class="pill" id="fee-pill">$10 delivery</span>`;
   // (The old wood-plank divider was dropped for a cleaner look.)
   try {
@@ -715,3 +715,44 @@ function paintBuild() {
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', paintBuild);
 else paintBuild();
 
+
+/* ---------- t169: light / dark switch, restaurant emoji tiles ---------- */
+/** Light or dark follows the phone; the round button in the header overrides it (remembered in this browser). */
+function themeIsDark() {
+  const t = document.documentElement.dataset.theme;
+  return t ? t === 'dark' : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+function initThemeButton() {
+  if (document.querySelector('.theme-btn')) return;
+  const host = document.querySelector('.bar .wrap') || document.querySelector('header.brand') || document.querySelector('header') || document.body;
+  const b = document.createElement('button');
+  if (host === document.body) b.className = 'theme-btn float';
+  b.type = 'button'; b.classList.add('theme-btn');
+  const paint = () => { const d = themeIsDark(); b.textContent = d ? '☀' : '☾'; b.setAttribute('aria-label', d ? 'Switch to light mode' : 'Switch to dark mode'); b.title = b.getAttribute('aria-label'); };
+  b.onclick = () => {
+    const next = themeIsDark() ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('stl-theme', next); } catch {}
+    paint();
+  };
+  paint();
+  host.appendChild(b);
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initThemeButton);
+else initThemeButton();
+
+const FOOD_EMOJI = [[/burger/i, '🍔'], [/taco|mexic|burrito|quesad/i, '🌮'], [/pizza/i, '🍕'], [/bbq|barbecue|smok|ribs?\b/i, '🍖'],
+  [/chicken|wings?\b/i, '🍗'], [/hot ?dog|corn ?dog/i, '🌭'], [/noodle|ramen|thai|chinese|pho\b|asian/i, '🍜'], [/sushi|japan/i, '🍣'],
+  [/vegan|vegetarian|salad|health|bowl/i, '🥗'], [/coffee|cafe|espresso/i, '☕'], [/ice ?cream|dessert|sweet|treat|crepe|donut|bak(e|ery)/i, '🍦'],
+  [/breakfast|pancake|waffle|brunch/i, '🥞'], [/sandwich|\bsubs?\b|deli|grilled cheese/i, '🥪'], [/fries|fry\b/i, '🍟'], [/curry|indian/i, '🍛'],
+  [/gyro|greek|mediterr|falafel/i, '🥙'], [/seafood|fish|lobster|shrimp/i, '🦐'], [/drink|juice|lemonade|tea\b|boba|smoothie|bar\b/i, '🥤'],
+  [/pasta|italian/i, '🍝'], [/pretzel/i, '🥨'], [/kettle|popcorn/i, '🍿']];
+/** Tile content for a restaurant: its photo, else an emoji (one it chose, or one guessed from cuisine/name), else initials. */
+function logoInner(r) {
+  if (r.image) return `<img src="${esc(r.image)}" alt="" loading="lazy" />`;
+  const own = /\p{Extended_Pictographic}/u.test(r.logo_text || '') ? r.logo_text : '';
+  if (own) return esc(own);
+  const hit = FOOD_EMOJI.find(([re]) => re.test(`${r.cuisine || ''} ${r.name || ''}`));
+  if (hit) return hit[1];
+  return esc((r.logo_text || String(r.name || '').split(/\s+/).map((w) => w[0]).join('').slice(0, 2)).toUpperCase());
+}

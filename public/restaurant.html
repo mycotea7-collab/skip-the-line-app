@@ -6,7 +6,7 @@
     large ticket cards in a grid, big order # + first name, bold item qty/names,
     special requests highlighted, elapsed timers that go yellow then red, window close
     countdown + pickup time at the top, one big Ready bump (and Undo). Tickets are plain
-    and high-contrast (no tie-dye behind the text). Menu editing is a secondary tab.
+    and high-contrast. Menu editing is a secondary tab.
     Prep / Pickup stay available. Batch "Start cooking all" / "Batch ready" still work.
   Pickup stays at the scheduled time after an early close (close + 30 min); the (i) says so.
   The restaurant cannot change window timing (the owner does that on Admin).
@@ -14,7 +14,7 @@
 <html lang="en">
 <head>
     <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b0b0b" />
+  <meta name="theme-color" content="#f1f4ec" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -24,7 +24,9 @@
   <title>Vendor portal | Skip the Line</title>
   <meta name="description" content="Restaurant staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="/css/style.css?v=t168" />
+  <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+  <link rel="stylesheet" href="/css/style.css?v=t169" />
+  <link rel="stylesheet" href="/css/campside.css?v=t169" />
 </head>
 <body class="portal">
   <main>
@@ -103,7 +105,7 @@
     </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t168"></script>
+  <script src="/js/common.js?v=t169"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token');

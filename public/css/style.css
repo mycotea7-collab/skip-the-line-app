@@ -609,24 +609,10 @@ a.link { margin: 10px 0; }
 #pay-note, #team-note { margin: 4px 0 8px; font-size: .9rem; }
 
 /* =====================================================================
-   v9 - reverse tie-dye background + frosted dark panels for contrast
-   (do not darken .paper or .kitchen — those stay white receipts)
+   v9 (t169: the tie-dye background and frosted black panels are gone; panels use the
+   Campside tokens from campside.css). Do not darken .paper or .kitchen: receipts stay light.
    ===================================================================== */
-html {
-  background-color: #0b0b0b;
-}
-body {
-  background-color: #0b0b0b;
-  background-image: url(/img/tiedye-bg.webp);
-  background-repeat: no-repeat;
-  background-position: center center;
-  background-size: cover;
-  background-attachment: scroll;
-  min-height: 100%;
-}
-@media (min-width: 800px) {
-  body { background-attachment: fixed; }
-}
+html, body { min-height: 100%; }
 
 header.brand,
 .card,
@@ -639,9 +625,7 @@ header.brand,
 .ts-box,
 .ticket,
 .chat {
-  background: rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: var(--surface);
 }
 header.brand {
   border-radius: 16px;
@@ -649,11 +633,7 @@ header.brand {
   padding-left: 14px;
   padding-right: 14px;
 }
-a.store {
-  background: linear-gradient(180deg, rgba(42, 32, 12, 0.88) 0%, rgba(10, 10, 10, 0.86) 72%);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
+a.store { background: var(--surface); }
 .pickup-banner {
   background: rgba(20, 16, 4, 0.86);
   backdrop-filter: blur(10px);
@@ -977,7 +957,7 @@ body.wide .card { padding: 8px 10px; }
 
 /* t120u: kitchen display (Orders). Modeled on Square KDS + Clover KDS:
    ticket grid, large type, yellow/red age timers, highlighted modifiers,
-   one-tap bump/recall. Tickets are plain high-contrast — no tie-dye behind text. */
+   one-tap bump/recall. Tickets are plain high-contrast - plain and high-contrast. */
 body.kds {
   background: #111 !important;
   background-image: none !important;
@@ -1079,7 +1059,7 @@ body.kds .tabbar button.on i, body.kds .tabbar button.on span { color: #111; }
 /* =====================================================================
    t122u - PHONE-FIRST READABILITY (last block wins)
    Base 17px, headings larger, 48px tap targets, sticky thumb actions,
-   solid panels (no text sitting on the tie-dye), no horizontal scroll,
+   solid panels (no text sitting on a busy background), no horizontal scroll,
    KDS single column on a phone, admin tables as stacked cards,
    bottom tab bars, big 10/20/30% tip buttons.
    ===================================================================== */
@@ -1969,3 +1949,170 @@ body.portal #desk, body.wide main, body.kds #desk { padding-bottom: 72px; }
 .ev-list .ev-row .muted { font-size: 13px; }
 .ev-list .ev-btns { display: flex; gap: 6px; flex-shrink: 0; }
 #ev-form label { flex: 1 1 44%; min-width: 0; }
+
+/* =====================================================================
+   t169: Campside look for the staff + tracking screens. Everything above is the
+   older black-and-gold theme; this block re-skins it with the tokens in campside.css
+   (sage background, white panels, pink actions, teal accents, dark mode).
+   ===================================================================== */
+html, body { background-color: var(--bg); }
+body { font-family: var(--font-text); color: var(--ink); }
+h1, h2, h3, .display { font-family: var(--font-head); color: var(--ink); font-weight: 800; letter-spacing: -.02em; }
+h1 { font-size: 1.7rem; margin: 14px 0 4px; }
+h2 { font-size: 1.3rem; margin: 14px 0 8px; }
+h3 { font-size: 1.1rem; }
+a, a.link, .paper a, header.brand .back, a.backlink { color: var(--teal); }
+.sub, .state, .muted, .foot, .paper .muted, .paper .foot, .staff-note, .smallcaps { color: var(--muted); }
+.vname { color: var(--ink); font-family: var(--font-head); font-size: 1.2rem; margin: 14px 0 8px; }
+
+header.brand, .card, .code-card, .site-foot, .staff, .cart-bar, .sms, .earn div, .ts-box, .ticket, .chat {
+  background: var(--surface); border: 1px solid var(--line); color: var(--ink);
+}
+.site-foot, .staff { background: transparent; border: 0; color: var(--muted); }
+.site-foot a { color: var(--muted); }
+header.brand { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 8px 12px; margin: 8px 0 4px; border-radius: 14px; text-align: left; }
+header.brand .logo { font: 800 1.3rem/1 var(--font-head); color: var(--ink); text-decoration: none; letter-spacing: -.02em; }
+header.brand .back { margin: 0; font-size: .95rem; flex-basis: 100%; }
+header.brand .tagline { flex-basis: 100%; color: var(--muted); margin: 0; font-size: .85rem; }
+header.brand .pill, .pill { background: var(--sun); color: #1b2a2f; margin-left: auto; padding: 5px 12px; font-size: .82rem; font-weight: 700; }
+header.brand .theme-btn { margin-left: 4px; }
+
+button, .btn { font-family: var(--font-text); font-weight: 700; border-radius: 12px; background: var(--pink); color: var(--pink-ink); border: 0; }
+button.secondary, .btn.secondary { background: transparent; color: var(--ink); border: 2px solid var(--ink); }
+button.black, .btn.black { background: var(--ink); color: var(--bg); }
+button.small, .btn.small { border-radius: 10px; }
+input, textarea, select { background: var(--bg); color: var(--ink); border: 2px solid var(--line); border-radius: 10px; font-family: var(--font-text); }
+input:focus, textarea:focus, select:focus { outline: 3px solid var(--pink); outline-offset: 1px; border-color: var(--pink); }
+label { color: var(--ink); }
+
+.pills button, .pills a, .chip { background: transparent; border: 2px solid var(--line); color: var(--ink); font-weight: 500; }
+.pills .on, .chip.on { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 700; }
+
+.paper { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+.paper h2, .paper h3, .paper .ptitle { font-family: var(--font-head); color: var(--ink); }
+table.plain, .paper .totals td, .paper .item .pr, .paper .countdown, .paper .big { color: var(--ink); }
+table.plain th { border-bottom-color: var(--ink); color: var(--muted); }
+table.plain td { border-bottom-color: var(--line); }
+table.plain tr.total td { border-top-color: var(--ink); }
+table.plain td.t { color: var(--muted); }
+.paper .totals .grand td { border-top-color: var(--ink); }
+.paper .item { border-bottom-color: var(--line); }
+.seg button { background: transparent; color: var(--ink); border: 2px solid var(--ink); }
+.seg button.on { background: var(--ink); color: var(--bg); }
+.big-totals div { border-bottom-color: var(--line); }
+.timenow { color: var(--ink); }
+.kvlist div { border-bottom-color: var(--line); }
+.kvlist b, .kvlist em, .stopcard .pay { color: var(--ink); }
+.stopcard .rn, .earn b, .code-big { color: var(--pink); font-family: var(--font-head); font-weight: 800; }
+.earn div { border-color: var(--line); }
+.code-entry { background: var(--bg); color: var(--ink); }
+.stepnum button { background: transparent; color: var(--ink); border: 2px solid var(--ink); }
+.mrow button.hid { color: var(--muted); border-color: var(--line); }
+.tips button { background: transparent; color: var(--ink); border: 2px solid var(--line); }
+.tips button.on { background: var(--teal); color: #fff; border-color: var(--teal); }
+.ts-box.now, .code-card { border-color: var(--teal); }
+.paper .steps li { background: var(--bg); border: 1px solid var(--line); color: var(--muted); }
+.paper .steps li.done { color: var(--ink); border-color: var(--teal); background: var(--surface); }
+.paper .steps li.now { background: var(--pink); color: var(--pink-ink); border-color: var(--pink); }
+
+/* ---- t169: panels that were hard-coded dark now follow the tokens ---- */
+a.store, .pickup-banner, .chat, .cart-bar, #window, #menu .cart-line, p.state, .steps li, #pay-tip > p, .tabbar .n, .sms, .earn div, .ts-box, .ticket,
+.sticky-action, .track-when, .track-step, .track-items, .settings-form fieldset, .phone-card, .rest-card, .rest-sticky, .kitchen-box, .counter-box,
+.in-person-box, .wipe-note, .set-note.wipe-note, .stock-sheet, .stock-cell, table.list tr, table.owed-split tr {
+  background: var(--surface); color: var(--ink); border-color: var(--line); box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.tabbar, .admin-tabbar { background: var(--bg); border-top: 1px solid var(--line); border-radius: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); }
+.tabbar button, .tabbar a, .admin-tabbar a { color: var(--ink); font-weight: 600; font-size: .78rem; background: transparent; border-radius: 12px; min-height: 50px; }
+.tabbar button.on, .tabbar a.on, .admin-tabbar a:hover, .admin-tabbar a.on { background: var(--ink); color: var(--bg); }
+.tabbar .n { background: var(--pink); color: var(--pink-ink); }
+.tabbar button.on .n { background: var(--bg); color: var(--ink); }
+.sticky-action, .cart-bar { background: var(--bg); border-top: 1px solid var(--line); }
+a.store { border: 1px solid var(--line); }
+.store .name, .stopcard .rn { font-family: var(--font-head); color: var(--ink); }
+.store-pill.ok { background: var(--sun); color: #1b2a2f; }
+.store-pill.wait { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+button.secondary, .btn.secondary { background: transparent; color: var(--ink); border: 2px solid var(--ink); }
+.tips .tip-btn, .tips button.tip-btn, .set-presets button, .sched-presets button, .type-toggle button, .rest-logo-btn, .stock-cell {
+  background: transparent; color: var(--ink); border: 2px solid var(--line); }
+.tips .tip-btn span, .tips button.tip-btn span { color: var(--muted); }
+.tips .tip-btn.on, .tips button.tip-btn.on, .set-presets button.on, .sched-presets button.on, .type-toggle button.on { background: var(--teal); color: #fff; border-color: var(--teal); }
+.tips .tip-btn.on span, .tips button.tip-btn.on span { color: rgba(255, 255, 255, .85); }
+.pickup-banner { border: 2px solid var(--teal); }
+.pickup-banner.is-ready { border-color: var(--ok); }
+.pickup-banner.is-ready .pickup-line, .pickup-banner.is-ready .countdown { color: var(--ok); }
+.stock-sheet { border: 2px solid var(--line); }
+.stock-x { background: var(--bg); color: var(--ink); }
+.stock-scrim, .item-scrim { background: rgba(0, 0, 0, .5); }
+.mrow .photo-preview, .mrow .photo-empty, .menu-row img, .menu-row .ph, .item-photo-preview, .admin-menu-photos .amp-row img, .admin-menu-photos .amp-empty { background: var(--bg); }
+.settings-form input[type="number"], #lines input[data-edit-note], .tog::before { background-color: var(--bg); color: var(--ink); }
+.tog::before { background: var(--line); }
+#lines input[data-edit-note]::placeholder { color: var(--muted); }
+.muted, .sub, .foot, .staff-note, .lead, #pay-note, #team-note, .pay-note, .ts-label, .set-note, #set-persist, .track-when .muted, #when-label,
+.settings-form label, .phone-card label, .phone-form label, .stock-msg, .rest-status-pill, header.brand .tagline, .store .sub { color: var(--muted); text-shadow: none; }
+.track-detail, .sticky-sum, .track-items, .track-step.done { color: var(--ink); }
+.track-rest { color: var(--teal); font-family: var(--font-head); }
+.track-eta { color: var(--pink); font-family: var(--font-head); font-weight: 800; }
+.rest-status-pill.live, .rest-save-msg.ok, .slot-toast, .drv-toast, .set-toast { color: var(--ok); }
+.rest-save-msg.err, .menu-row .sold, .pause-row.is-paused b { color: var(--danger); }
+.rest-save-msg.busy { color: var(--warn); }
+.pause-row { background: var(--surface); border-color: var(--line); }
+.pause-row.is-paused { background: var(--surface); border-color: var(--danger); }
+.offline-bar { background: var(--sun); color: #1b2a2f; }
+.ev-list .ev-row { border-bottom-color: var(--line); }
+.mitem { border-bottom-color: var(--line); }
+#menu .item.sel { background: var(--bg); }
+.paper .req, .kitchen .req { color: var(--warn); }
+
+/* tracking: four compact steps, big pink code */
+body.track h1 { font-size: 1.25rem; }
+.track-when { border: 2px solid var(--ink); padding: 10px 12px; margin: 0 0 10px; }
+.track-eta { font-size: 1.9rem; }
+.track-detail { font-size: 1rem; font-weight: 600; }
+ol.track-stepper { gap: 6px; margin: 0 0 10px; }
+.track-step { border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; font-size: 1rem; font-weight: 600; min-height: 40px; color: var(--muted); }
+.track-step.done { border-color: var(--teal); color: var(--ink); }
+.track-step.done::before { color: var(--teal); }
+.track-step.now { background: var(--pink); border-color: var(--pink); color: var(--pink-ink); font-size: 1.15rem; font-weight: 700; }
+.track-step.now small, .track-step.now .muted { color: var(--pink-ink); }
+.code-card { border: 2px solid var(--ink); }
+.code-card .code-big, .code-big { color: var(--pink); font-size: 2.4rem; letter-spacing: .14em; }
+
+/* kitchen display: same tokens, tickets stay white/cream so they read at a glance */
+body.kds { background: var(--bg) !important; color: var(--ink); }
+body.kds main, body.kds #desk, body.kds #pane-orders, body.kds .kds-wrap, body.kds #top { background: var(--bg); }
+body.kds .tabbar { background: var(--bg); border-color: var(--line); }
+body.kds .vrow, body.kds .vname, body.kds .state, body.kds .site-foot, body.kds .link { color: var(--muted); }
+body.kds .tabbar button, body.kds .tabbar button i, body.kds .tabbar button span { color: var(--ink); }
+body.kds .tabbar button.on, body.kds .tabbar button.on i, body.kds .tabbar button.on span { background: var(--ink); color: var(--bg); }
+.kds-bar { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+.kds-count b, .kds-pickup b { color: var(--pink); }
+.kds-ticket { background: #fff; color: #1b2a2f; border: 1px solid var(--line); box-shadow: none; }
+:root[data-theme="dark"] .kds-ticket { background: #f4f7ee; }
+.kds-head { border-bottom-color: #1b2a2f; }
+.kds-bump { background: var(--pink); color: var(--pink-ink); }
+.kds-bump.undo { background: var(--bg); color: var(--ink); border: 2px solid var(--ink); }
+.kds-done { background: var(--ok); color: var(--bg); }
+
+header.brand .logo { text-shadow: none !important; white-space: nowrap; }
+header.brand .back { flex: none; }
+body.kds .vname { color: var(--ink); }
+@media (max-width: 700px) {
+  /* admin tables on a phone: one compact card per row, label left / value right */
+  table.list, table.owed-split { color: var(--ink); }
+  table.list tr, table.owed-split tr { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 6px 12px; margin: 0 0 8px; }
+  table.list td, table.owed-split td, table.list th, table.owed-split th { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; text-align: right;
+    padding: 3px 0; font-size: .95rem; font-weight: 500; color: var(--ink); }
+  table.list td:not([data-label]), table.owed-split td:not([data-label]) { display: block; text-align: left; }
+  table.list td[data-label]::before, table.owed-split td[data-label]::before { min-width: 0; margin: 0; flex: none; text-align: left; color: var(--muted); font-weight: 500; font-size: .85rem; }
+  table.owed-split tr.total, table.list tr.total { border: 2px solid var(--ink); }
+  table.owed-split tr.total td { font-weight: 800; border-top: 0; }
+  table.plain.owed-split td { border-bottom: 0; }
+}
+
+body *, body *::before, body *::after { text-shadow: none; }
+.staff-note { background: transparent; border: 0; color: var(--muted); padding: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+header.brand .logo { flex: none; overflow: visible; text-overflow: clip; }
+.wipe-note, .set-note.wipe-note { background: var(--sun); color: #1b2a2f; border: 0; border-radius: 10px; font-size: .88rem; font-weight: 600; padding: 8px 12px; margin: 0 0 10px; }
+header.brand .logo b, .bar .brand-name b { color: var(--pink); font-weight: 800; }
+header.brand:has(.back) .pill { display: none; }

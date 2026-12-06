@@ -1,0 +1,57 @@
+/* =====================================================================
+   campside.css (t169) - the SKIP THE LINE look: soft sage background, ink
+   text, pink actions, sun-yellow fee badge, teal accents, Bricolage Grotesque
+   headings + DM Sans body (both bundled in /fonts, SIL OFL: no Google request),
+   pill tabs, round +/- buttons, dark mode (follows the phone, or the toggle).
+   Loaded LAST on every page: it sets the colour tokens used by shop.css (customer
+   screens) and style.css (kitchen / driver / admin / tracking). Edit the tokens
+   below to re-colour the whole site.
+   ===================================================================== */
+@font-face { font-family: 'Bricolage Grotesque'; font-style: normal; font-weight: 600 800; font-display: swap;
+  src: url('/fonts/bricolage-600-800-latin.woff2') format('woff2'); }
+@font-face { font-family: 'DM Sans'; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url('/fonts/dmsans-400-500-700-latin.woff2') format('woff2'); }
+
+:root {
+  --bg: #f1f4ec; --surface: #fff; --ink: #1b2a2f; --muted: #5b6b6e; --line: #d5dccf;
+  --pink: #d6246e; --pink-ink: #fff; --sun: #f5b82e; --teal: #0f6b6b;
+  --ok: #1b7f3b; --warn: #a86400; --danger: #b3261e;
+  --font-head: 'Bricolage Grotesque', 'DM Sans', system-ui, sans-serif;
+  --font-text: 'DM Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  /* names the older stylesheets use, mapped onto the tokens */
+  --soft: var(--bg); --accent: var(--pink); --accent-ink: var(--pink-ink);
+  --card: var(--surface); --card-2: var(--bg);
+  --gold: var(--pink); --gold-light: var(--pink); --gold-dark: var(--pink); --olive: var(--line);
+  --font-body: var(--font-text); --font-display: var(--font-head);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14201f; --surface: #1d2d2c; --ink: #eef3ea; --muted: #9db0ab; --line: #2f4442;
+    --pink: #ff5c9a; --pink-ink: #14201f; --teal: #5fd0c4;
+    --ok: #6fd08c; --warn: #f0b24a; --danger: #ff8a80;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14201f; --surface: #1d2d2c; --ink: #eef3ea; --muted: #9db0ab; --line: #2f4442;
+  --pink: #ff5c9a; --pink-ink: #14201f; --teal: #5fd0c4;
+  --ok: #6fd08c; --warn: #f0b24a; --danger: #ff8a80;
+  color-scheme: dark;
+}
+
+html { background: var(--bg); scroll-padding-top: env(safe-area-inset-top, 0px); }
+body { background: var(--bg) !important; background-image: none !important; color: var(--ink); font-family: var(--font-text); }
+h1, h2, h3, .display { font-family: var(--font-head); color: var(--ink); letter-spacing: -.02em; line-height: 1.1; text-shadow: none; }
+:focus-visible { outline: 3px solid var(--pink); outline-offset: 2px; }
+a { color: var(--teal); }
+
+/* light / dark switch, put in the header by common.js */
+.theme-btn { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--line); background: transparent; color: var(--ink);
+  font-size: 1rem; line-height: 1; padding: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.theme-btn:hover { border-color: var(--ink); }
+.app-build { background: var(--surface); color: var(--muted); border: 1px solid var(--line); }
+/* the build tag sits at the very bottom of the page, never on top of a button */
+.app-build { position: static !important; display: block; width: fit-content; margin: 0 auto 10px; padding: 1px 8px; font-size: 11px; border-radius: 8px; }
+body.has-cart .app-build, body.has-sticky .app-build { margin-bottom: 84px; }
+.theme-btn.float { position: absolute; top: 8px; right: 8px; z-index: 5; width: 32px; height: 32px; background: var(--surface); }

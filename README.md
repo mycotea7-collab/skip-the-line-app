@@ -1,5 +1,5 @@
 # SKIP THE LINE.
-**Festival Food Delivered to Your Campsite · FLAT $10 DELIVERY**
+**Festival food, brought to you · FLAT $10 DELIVERY**
 
 The customer QR code opens a **simple storefront**: pick one of two restaurants, tap
 items to add them to the cart, then checkout (tip → share location → pay) and a
@@ -241,11 +241,13 @@ confirm). The admin orders list also shows each order's delivery code
 
 Never commit `.env`. Keys only go in `.env` or your host's dashboard.
 
-**Theme:** every colour is a CSS variable at the top of `public/css/style.css`
-(`--bg #0b0b0b`, `--card #1a1a1a`, `--gold #d4af37`…). The look copies the Claude demo: near-black
-background, gold blackletter headings (Pirata One, bundled in `public/fonts`, SIL Open Font
-License), clean sans body text, rounded pill tabs, gold gradient buttons, white data cards
-with plain tables (orders, totals, sales, owner, cart, receipt, order status).
+**Theme (t169, the "Campside" look):** every colour is a CSS variable at the top of
+`public/css/campside.css`, loaded last on every page: sage background `--bg #f1f4ec`, ink `#1b2a2f`,
+pink actions `--pink #d6246e`, sun-yellow fee badge, teal accents. Headings are Bricolage Grotesque and
+body text is DM Sans (both bundled in `public/fonts` with their SIL Open Font License files, no Google
+request). Dark mode follows the phone and the round ☾/☀ button in the header overrides it (saved in this
+browser as `stl-theme`). `shop.css` is the layout for the customer screens; `style.css` carries the
+kitchen, driver, admin and tracking screens, with its last block mapping them onto the same tokens.
 
 ## Card payments with Square
 Customers choose **Cash on delivery** or **Card** at checkout. Cash always stays. The card
@@ -471,3 +473,14 @@ With four drivers you can run two teams of two: two drivers handle one restauran
 - **Multiple events**: admin "Your events" list (dates, area, restaurants, drivers, Make active, Edit). Drivers can be set to one event (`drivers.event_id`, empty = any event). One event is active at a time.
 - **Texts**: "order received" (code), "picked up, ETA (about X min)", ETA changes and "arriving now". Admin Texts shows a preview of each. Dry-run until `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` are set.
 - **Restaurant payouts** (`src/payouts.js`): per restaurant, per event: food sales, refunds, paid at counter, tip share, Square vs cash, amount owed, Mark paid / Undo, CSV export (`/api/admin/payouts.csv?event_id=`).
+
+## t169: Campside look (branch `campside-style`)
+Whole-site restyle after the "Campside" demo page, keeping the name SKIP THE LINE and the compact rows.
+- **Home:** short headline, a "Share my location" card (saved for this visit and reused by checkout; it
+  says no account is needed), then compact rows with an emoji tile (the restaurant's photo, an emoji it
+  chose, or one guessed from cuisine/name), cuisine, Open/Pre-order and "ready ~time".
+- **Menus open in place** on the home page with round +/- buttons (sold-out items stay greyed, paused or
+  closed restaurants cannot be added to). "Full menu, photos & special requests" still opens `menu.html`.
+- **Sticky pink cart bar** on the home and menu pages; checkout, tip splits, fees and caps are unchanged.
+- Pill tabs, yellow fee badge, focus outlines, safe-area padding, light/dark on every page (kitchen
+  tickets stay light so they read at a glance). The old tie-dye background was removed.
