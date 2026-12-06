@@ -85,6 +85,114 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     check('default tip is applied to the quote (20% of food)', tip.tipRow, '$' + (Math.round(subC * 0.2) / 100).toFixed(2));
     await p.click('.tip-btn[data-tip="0"]'); await sleep(500);
     check('No tip still works', await p.evaluate(() => document.getElementById('t-tip').textContent), 'No tip');
+
+    // =====================================================================
+    // t172: logo tiles, readability, location explainer + fallback, order confirmation, tracking map
+    // =====================================================================
+    const evFile = path.join(tmp, 'events/this-weekend.json');
+    const ev = JSON.parse(fs.readFileSync(evFile, 'utf8'));
+    const PNG1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    ev.location = { lat: 40.0011, lng: -74.9972, radius_km: 3 };
+    ev.restaurants[0].image = PNG1; ev.restaurants[0].lat = 40.003; ev.restaurants[0].lng = -74.999;
+    fs.writeFileSync(evFile, JSON.stringify(ev, null, 1));
+    const lum = (r, g, b) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+
+    const denied = await br.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const d = await denied.newPage();
+    await d.goto(B + '/'); await d.waitForSelector('.vend .badge');
+    const tiles = await d.evaluate(() => [...document.querySelectorAll('.vend')].map((v) => ({
+      id: v.dataset.r, badge: v.querySelector('.badge').className, hasImg: !!v.querySelector('.badge img'), mono: v.querySelector('.badge.mono') ? v.querySelector('.badge').textContent : '',
+      stockPhoto: [...v.querySelectorAll('.store img')].some((i) => /\/img\/stock\//.test(i.src)),
+      meta: (() => { const m = v.querySelector('.meta .st'); const c = getComputedStyle(m); return { ellipsis: c.textOverflow === 'ellipsis' || getComputedStyle(v.querySelector('.meta')).textOverflow === 'ellipsis', cut: m.scrollWidth > m.clientWidth + 1, text: m.textContent }; })() })));
+    check('tile 1 shows the restaurant logo (image badge)', [tiles[0].badge.includes('img'), tiles[0].hasImg], [true, true]);
+    check('tile 2 (no logo) shows an initials badge, not a stock food photo', [tiles[1].mono, tiles[0].stockPhoto || tiles[1].stockPhoto], ['DT', false]);
+    check('tile ready time is whole: "ready ~" present, no ellipsis, not clipped', tiles.map((t) => [/ready ~/.test(t.meta.text), t.meta.ellipsis, t.meta.cut]), [[true, false, false], [true, false, false]]);
+
+    // a logo link that can't load falls back to initials (no broken image)
+    ev.restaurants[1].image = 'https://localhost:1/nope.png'; fs.writeFileSync(evFile, JSON.stringify(ev, null, 1));
+    await d.reload(); await d.waitForSelector('.vend .badge'); await sleep(800);
+    check('a dead logo link falls back to the initials badge', await d.evaluate(() => { const b = document.querySelector('.vend[data-r="restaurant-2"] .badge'); return [b.classList.contains('mono'), b.textContent, !!b.querySelector('img')]; }), [true, 'DT', false]);
+    delete ev.restaurants[1].image; fs.writeFileSync(evFile, JSON.stringify(ev, null, 1));
+
+    // readability: text vs. its background (AA 4.5:1), hero text vs. the photo + scrim
+    await d.reload(); await d.waitForSelector('.vend .badge');
+    const contrast = await d.evaluate(() => {
+      const parse = (c) => c.match(/[\d.]+/g).map(Number);
+      const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+      const L = ([r, g, b]) => 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+      const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c.length < 4 || c[3] >= 0.99) return c.slice(0, 3); } return [18, 18, 18]; };
+      const sel = ['.where-eyebrow', '.where h2', '.where-lead', '.where-why', '.info-strip b', '#eta-text', 'h2.sec', '.store .name', '.store .meta .cu', '.store .meta .st', '.vend .badge.mono'];
+      return sel.map((q) => { const el = document.querySelector(q); if (!el) return [q, 0]; const fg = parse(getComputedStyle(el).color), bg = bgOf(el); const a = L(fg), b = L(bg); return [q, +((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toFixed(2)]; });
+    });
+    check('home text meets WCAG AA (4.5:1) on its own background', contrast.filter(([, r]) => r < 4.5), []);
+    await d.evaluate(() => { document.querySelector('.hero-mark').style.visibility = 'hidden'; });
+    const hb = await d.evaluate(() => { const r = document.querySelector('.hero-mark').getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y + scrollY), width: Math.round(r.width), height: Math.round(r.height) }; });
+    const shot = (await d.screenshot({ clip: hb, fullPage: true })).toString('base64');
+    const heroMax = await d.evaluate(async (b64) => { const img = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob()); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0); const px = x.getImageData(0, 0, c.width, c.height).data; let m = 0; for (let i = 0; i < px.length; i += 4) { const v = [px[i], px[i + 1], px[i + 2]].map((q) => { q /= 255; return q <= 0.03928 ? q / 12.92 : Math.pow((q + 0.055) / 1.055, 2.4); }); m = Math.max(m, 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]); } return m; }, shot);
+    check('hero: white text on the darkest-scrimmed photo, even against its brightest pixel, is at least 4.5:1', ratio(1, heroMax) >= 4.5, true);
+
+    // location explainer on the home page (denied: say why + how to order anyway)
+    const where = await d.evaluate(() => document.getElementById('where').innerText);
+    check('home explains: we deliver to wherever you are + why + only while active', [/wherever you are/i.test(where), /Share my location/.test(where), /driver can find you/i.test(where), /stops updating once your order is delivered/i.test(where)], [true, true, true, true]);
+    await d.click('#loc-btn'); await sleep(700);
+    const wd = await d.evaluate(() => document.getElementById('where').innerText);
+    check('home: location denied shows why and the fallback (drop a pin + landmark), button becomes Try again', [/turned off/i.test(wd), /You can still order/.test(wd), /landmark/i.test(wd), /Try again/.test(wd)], [true, true, true, true]);
+
+    // checkout location step, denied: explainer, fallback box, and a friendly stop if no pin
+    await d.evaluate(() => localStorage.setItem('cart-restaurant-1', JSON.stringify({ eventId: 'this-weekend', lines: [{ id: 'smash-burger', qty: 1, note: '' }] })));
+    await d.goto(B + '/checkout.html?r=restaurant-1'); await d.waitForSelector('#gps'); await sleep(900);
+    const co = await d.evaluate(() => document.getElementById('loc-sec').innerText);
+    check('checkout location step explains it in plain words', [/wherever you are/i.test(co), /driver can find you/i.test(co), /stops updating once your order is delivered/i.test(co)], [true, true, true]);
+    await d.click('#gps'); await sleep(700);
+    check('checkout: denied location shows the fallback (tap the map + landmark)', await d.evaluate(() => [!document.getElementById('loc-fallback').hidden, /turned off/i.test(document.getElementById('gps-status').innerText), /landmark/i.test(document.getElementById('loc-fallback').innerText)]), [true, true, true]);
+    await d.fill('#name', 'Sam Camper'); await d.fill('#phone', '5551234567'); await d.click('#place'); await sleep(400);
+    check('checkout: placing with no pin asks to tap the map (not a crash)', await d.evaluate(() => /tap the map/i.test(document.getElementById('loc-err').textContent)), true);
+    await denied.close();
+
+    // granted: home saves the location with a friendly line; checkout order -> confirmation with Track button -> tracking page
+    const ok = await br.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, geolocation: { latitude: 40.0011, longitude: -74.9972 }, permissions: ['geolocation'] });
+    const g = await ok.newPage();
+    await g.goto(B + '/'); await g.waitForSelector('#loc-btn'); await g.click('#loc-btn'); await g.waitForSelector('.where-status.ok');
+    check('home: sharing shows a saved confirmation and keeps the location for checkout', await g.evaluate(() => [/Location saved/.test(document.getElementById('where').innerText), !!sessionStorage.getItem('stl-delivery-loc')]), [true, true]);
+    await g.evaluate(() => localStorage.setItem('cart-restaurant-1', JSON.stringify({ eventId: 'this-weekend', lines: [{ id: 'smash-burger', qty: 1, note: '' }] })));
+    await g.goto(B + '/checkout.html?r=restaurant-1'); await g.waitForSelector('#gps-status .ok-text'); await sleep(500);
+    await g.fill('#name', 'Sam Camper'); await g.fill('#phone', '5551234567'); await g.fill('#campsite', 'B-42'); await g.fill('#location_note', 'Blue tent');
+    await g.click('#place'); await g.waitForSelector('#done:not([hidden])');
+    const done = await g.evaluate(() => ({ href: document.getElementById('track-btn').getAttribute('href'), text: document.getElementById('track-btn').innerText.trim(), link: document.getElementById('track-link').value, code: document.getElementById('done-code-n').textContent, formHidden: [...document.querySelectorAll('main > section.blk')].every((e) => e.offsetParent === null) }));
+    check('after placing: a clear "Track your order" button linking to /t/<32-hex token>', [done.text, /^\/t\/[a-f0-9]{32}$/.test(done.href)], ['Track your order', true]);
+    check('confirmation shows the full copyable link, the delivery code, and hides the checkout form', [done.link === B + done.href, /^\d{4}$/.test(done.code), done.formHidden], [true, true, true]);
+    await g.click('#track-btn'); await g.waitForSelector('.track-step'); await sleep(2500);
+    const tr = await g.evaluate(() => ({ url: location.pathname, steps: [...document.querySelectorAll('.track-step')].map((e) => e.textContent.trim()), now: document.querySelector('.track-step.now') && document.querySelector('.track-step.now').textContent.trim(), map: !document.getElementById('map-wrap').hidden, pins: document.querySelectorAll('.leaflet-marker-icon').length, legend: [...document.querySelectorAll('#legend li')].map((e) => e.textContent), notes: document.getElementById('map-notes').innerText, title: document.getElementById('restaurant').textContent }));
+    check('tracking page lives at /t/<token> and shows the 6 steps with Order placed current', [/^\/t\/[a-f0-9]{32}$/.test(tr.url), tr.steps, tr.now], [true, ['Order placed', 'Accepted', 'Preparing', 'Picked up', 'On the way', 'Delivered'], 'Order placed']);
+    check('tracking map is visible before pickup with your pin + the restaurant pin, and says the driver dot comes later', [tr.map, tr.pins, tr.legend, /live dot appears once they pick up/.test(tr.notes)], [true, 2, ['You', 'Restaurant'], true]);
+    await g.reload(); await g.waitForSelector('.track-step');
+    check('reopening the link needs no login (reload works)', await g.evaluate(() => /Order #\d+/.test(document.getElementById('title').textContent)), true);
+    // move it out for delivery with a driver who is sharing GPS; the page picks it up on its own (auto-refresh)
+    const Database = require('better-sqlite3');
+    const db = new Database(path.join(tmp, 't.db'));
+    const tok = tr.url.split('/t/')[1];
+    const oid = db.prepare('SELECT id FROM orders WHERE public_token = ?').get(tok).id;
+    const now = new Date().toISOString();
+    const drv = db.prepare("INSERT INTO drivers (name, phone, is_available, lat, lng, location_at, token, code) VALUES ('Jordan','5550001111',1,40.002,-74.998,?,'tok-flow','FLOW01')").run(now).lastInsertRowid;
+    db.prepare("UPDATE orders SET status='out_for_delivery', driver_id=?, picked_up_at=?, on_the_way_at=? WHERE id=?").run(drv, now, now, oid);
+    await g.waitForFunction(() => document.querySelector('.track-step.now') && /On the way/.test(document.querySelector('.track-step.now').textContent), null, { timeout: 12000 });
+    await sleep(800);
+    const live = await g.evaluate(() => ({ done: document.querySelectorAll('.track-step.done').length, pins: document.querySelectorAll('.leaflet-marker-icon').length, legend: [...document.querySelectorAll('#legend li')].map((e) => e.textContent) }));
+    check('auto-refresh: status moves to On the way and the driver dot appears on the map', [live.done, live.pins, live.legend], [4, 3, ['You', 'Restaurant', 'Driver']]);
+    // the driver's phone stops reporting: dot goes away and the page says so
+    db.prepare("UPDATE drivers SET location_at = ? WHERE id = ?").run(new Date(Date.now() - 20 * 60000).toISOString(), drv);
+    await sleep(5000);
+    check('stale driver location: dot removed and the page explains', await g.evaluate(() => [document.querySelectorAll('.leaflet-marker-icon').length, /paused/.test(document.getElementById('map-notes').innerText)]), [2, true]);
+    db.close();
+
+    // last menu row is not hidden under the raised cart button
+    await g.evaluate(() => localStorage.setItem('cart-restaurant-1', JSON.stringify({ eventId: 'this-weekend', lines: [{ id: 'smash-burger', qty: 1, note: '' }] })));
+    await g.goto(B + '/menu.html?r=restaurant-1'); await g.waitForSelector('.item[data-item]'); await sleep(500);
+    await g.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await sleep(300);
+    const clear = await g.evaluate(() => { const items = [...document.querySelectorAll('.item')]; const last = items[items.length - 1].getBoundingClientRect(); const bar = document.querySelector('.cart-bar:not([hidden])') || document.getElementById('cart-fab-idle'); const barTop = bar.getBoundingClientRect().top; return { lastBottom: Math.round(last.bottom), barTop: Math.round(barTop), ok: last.bottom <= barTop }; });
+    check('menu: scrolled to the end, the last item sits above the cart button', clear.ok, true);
+    await ok.close();
   } catch (e) { fail++; console.log('FAIL  flow error: ' + (e.stack || e)); }
   await br.close(); srv.kill(); fs.rmSync(tmp, { recursive: true, force: true });
   console.log(`----\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

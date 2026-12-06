@@ -1,8 +1,9 @@
 <!doctype html>
 <!--
-  order.html?id=N&token=T - customer tracking (lands here after paying).
-  One phone screen, four big steps: Ordered -> Being made -> Picked up, on the way -> Delivered.
-  Polls every 3 seconds. Live location shares silently until delivery.
+  /t/<token>  (or order.html?id=N&token=T) - customer tracking, reopenable from a link with no login.
+  Six steps (placed, accepted, preparing, picked up, on the way, delivered) + a live map (Leaflet + OpenStreetMap):
+  restaurant pin, your drop-off pin, and the driver's dot when their phone is sharing GPS.
+  Polls every 4 seconds. The customer's own location keeps updating until delivery.
 -->
 <html lang="en">
 <head>
@@ -17,64 +18,82 @@
   <title>Track your order | Skip the Line</title>
   <meta name="description" content="Track your Skip the Line festival food order." />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t;var l=new URLSearchParams(location.search).get("look")||localStorage.getItem("stl-look");if(l&&/^[abcd]$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t170" />
+  <link rel="stylesheet" href="/css/style.css?v=t172" />
   <link rel="stylesheet" href="/css/campside.css?v=t170" />
-  <link rel="stylesheet" href="/css/premium.css?v=t171" />
+  <link rel="stylesheet" href="/css/premium.css?v=t172" />
 </head>
 <body class="track cust">
   <header class="brand" data-back="/" data-back-label="Restaurants"></header>
   <main>
-    <p class="track-rest" id="restaurant"></p>
-    <h1 id="title">Your order</h1>
+    <div class="track-top">
+      <span class="tbadge" id="tbadge" aria-hidden="true"></span>
+      <div><p class="track-rest" id="restaurant"></p><h1 id="title">Your order</h1></div>
+    </div>
     <div class="track-when" id="when-box">
       <div class="muted" id="when-label">Pickup</div>
       <div class="track-eta" id="when">--</div>
       <div class="track-detail" id="detail"></div>
     </div>
-    <ol class="track-stepper" id="steps"></ol>
+    <section class="track-map" id="map-wrap" aria-label="Live map" hidden>
+      <h2>Live map</h2>
+      <div class="map" id="map"></div>
+      <ul class="map-legend" id="legend"></ul>
+      <ul class="map-notes" id="map-notes"></ul>
+    </section>
+    <ol class="track-stepper" id="steps" aria-label="Order progress"></ol>
     <div class="card code-card" id="code-card" hidden>
       <div><div class="muted">Give this code to your driver</div><div class="code-big" id="code"></div></div>
     </div>
-    <div class="map" id="map" hidden></div>
-    <p class="live-line" id="live-note" hidden>
+    <div class="share-card" id="share-card">
+      <b>Where we&rsquo;re bringing it.</b> <span id="where-line">We use the location you shared so your driver can find you.</span> It only updates while your order is active, then it stops.
       <span id="live-status"></span>
       <button type="button" class="small secondary" id="live-retry" hidden>Try sharing again</button>
-    </p>
+      <div class="copy-row"><input id="share-url" readonly aria-label="Tracking link" /><button type="button" id="copy-url">Copy link</button></div>
+    </div>
     <details class="track-items" id="summary-wrap"><summary>Items</summary><div id="summary"></div></details>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t170"></script>
+  <script src="/js/common.js?v=t172"></script>
   <script>
     const $ = (id) => document.getElementById(id);
-    const STAGES = [
-      ['ordered', 'Ordered'],
-      ['being_made', 'Being made'],
-      ['on_the_way', 'Picked up, on the way'],
-      ['delivered', 'Delivered'],
-    ];
+    // Token comes from /t/<token> or from ?token= (old links); the page keeps working either way.
+    const pathToken = (location.pathname.match(/^\/t\/([A-Za-z0-9]+)/) || [])[1] || '';
+    const token = pathToken || param('token') || '';
     const id = param('id');
-    const qs = new URLSearchParams({ token: param('token') || '' });
+    const qs = new URLSearchParams();
+    if (!pathToken) qs.set('token', token);
     if (param('session_id')) qs.set('session_id', param('session_id'));
-    let map, layers = {}, dragging = false, last;
+    const orderUrl = () => pathToken ? `/api/track/${encodeURIComponent(pathToken)}?${qs}` : `/api/orders/${encodeURIComponent(id)}?${qs}`;
+    let orderId = id;
+    let map, layers = {}, dragging = false, last, fitted = false;
 
     async function drawMap(o) {
-      const show = (o.stage === 'on_the_way' || o.stage === 'delivered') && o.lat != null; // GPS is blanked a while after delivery
-      $('map').hidden = !show;
-      if (!show) return;
+      const done = o.stage === 'delivered' || o.stage === 'cancelled';
+      const me = o.lat != null ? { lat: o.lat, lng: o.lng } : null;
+      const pts = [me, o.restaurant_pin, o.driver_position].filter(Boolean);
+      $('map-wrap').hidden = !pts.length || o.stage === 'cancelled';
+      const notes = [];
+      if (!o.restaurant_pin) notes.push("The restaurant's pin isn't on the map yet.");
+      if (!me) notes.push('Your drop-off pin is removed after delivery.');
+      if (o.driver_location === 'not_yet') notes.push(o.stage === 'on_the_way' || o.stage === 'delivered' ? "Your driver's live dot appears once their phone shares GPS." : "Your driver's live dot appears once they pick up your order and their phone shares GPS.");
+      if (o.driver_location === 'stale') notes.push("Your driver's location paused. It comes back when their phone reconnects.");
+      $('map-notes').innerHTML = notes.map((n) => `<li>${esc(n)}</li>`).join('');
+      $('legend').innerHTML = (me ? '<li class="me">You</li>' : '') + (o.restaurant_pin ? '<li class="rest">Restaurant</li>' : '') + (o.driver_position ? '<li class="driver">Driver</li>' : '');
+      if ($('map-wrap').hidden) return;
       try {
-        if (!map) map = await makeMap('map', { lat: o.lat, lng: o.lng }, 16);
+        if (!map) map = await makeMap('map', pts[0], 16);
         const L = window.L;
         const put = (key, pos, label, kind, tip) => {
           if (!pos) { if (layers[key]) { layers[key].remove(); delete layers[key]; } return; }
           if (!layers[key]) layers[key] = L.marker([pos.lat, pos.lng], { icon: pinIcon(label, kind) }).bindTooltip(tip).addTo(map);
           else if (!(key === 'me' && dragging)) layers[key].setLatLng([pos.lat, pos.lng]);
         };
-        put('me', { lat: o.lat, lng: o.lng }, '📍', 'me', 'You' + (o.campsite ? ' · ' + o.campsite : ''));
+        put('me', me, '📍', 'me', 'You' + (o.campsite ? ' · ' + o.campsite : ''));
         put('rest', o.restaurant_pin, '▣', 'rest', o.restaurant_name);
         put('driver', o.driver_position, '🚚', 'driver', o.driver && o.driver.first_name ? o.driver.first_name : 'Your driver');
-        const pts = [{ lat: o.lat, lng: o.lng }, o.restaurant_pin, o.driver_position].filter(Boolean);
-        if (!last && pts.length > 1) map.fitBounds(pts.map((p) => [p.lat, p.lng]), { padding: [40, 40], maxZoom: 17 });
-      } catch (e) { $('map').hidden = true; }
+        const key = pts.length;
+        if (fitted !== key) { fitted = key; if (pts.length > 1) map.fitBounds(pts.map((p) => [p.lat, p.lng]), { padding: [40, 40], maxZoom: 17 }); else map.setView([pts[0].lat, pts[0].lng], 16); }
+      } catch (e) { $('map-wrap').hidden = true; }
     }
 
     function whenCopy(o) {
@@ -95,19 +114,25 @@
 
     async function load() {
       try {
-        const o = await api(`/api/orders/${encodeURIComponent(id)}?${qs}`);
+        const o = await api(orderUrl());
+        orderId = o.id;
         $('restaurant').textContent = o.restaurant_name || '';
         $('title').textContent = `Order #${o.id}`;
-        const idx = STAGES.findIndex(([k]) => k === o.stage);
+        const tb = $('tbadge');
+        if (o.restaurant_logo) { tb.className = 'tbadge img'; tb.innerHTML = `<img src="${esc(o.restaurant_logo)}" alt="" data-mono="${esc(monoOf(o))}" />`; }
+        else { tb.className = 'tbadge'; tb.textContent = monoOf(o); }
+        const url = location.origin + (o.track_url || `/t/${token}`);
+        if ($('share-url').value !== url) $('share-url').value = url;
+        const steps = o.steps || [];
         $('steps').innerHTML = o.stage === 'cancelled'
           ? '<li class="track-step cancelled">Cancelled</li>'
-          : STAGES.map(([key, label], i) => {
-              const cls = i < idx ? 'done' : i === idx ? 'now' : '';
+          : steps.map(({ key, label }, i) => {
+              const cls = i < o.progress ? 'done' : i === o.progress ? 'now' : '';
               let extra = '';
-              if (key === 'on_the_way' && i === idx && o.driver && o.driver.first_name) {
-                extra = `<span class="track-sub">${esc(o.driver.first_name)} has your order</span>`;
-              }
-              return `<li class="track-step ${cls}">${esc(label)}${extra}</li>`;
+              const at = { placed: o.created_at, picked_up: o.picked_up_at, on_the_way: o.on_the_way_at, delivered: o.delivered_at }[key];
+              if (cls && at && key !== 'placed') extra = `<span class="track-sub">${esc(clock(at))}</span>`;
+              if (key === 'on_the_way' && i === o.progress && o.driver && o.driver.first_name) extra = `<span class="track-sub">${esc(o.driver.first_name)} has your order</span>`;
+              return `<li class="track-step ${cls}"${i === o.progress ? ' aria-current="step"' : ''}>${esc(label)}${extra}</li>`;
             }).join('');
         $('code-card').hidden = !o.delivery_code || o.stage === 'cancelled' || o.stage === 'delivered';
         $('code').textContent = o.delivery_code || '';
@@ -130,17 +155,17 @@
     }
 
     let stopLive = null;
+    const monoOf = (o) => (o.restaurant_logo_text || String(o.restaurant_name || '').split(/\s+/).map((w) => w[0]).join('')).replace(/\p{Extended_Pictographic}/gu, '').slice(0, 2).toUpperCase() || '?';
     function setLiveStatus(msg, kind) {
       const fail = kind && kind !== 'ok';
-      $('live-note').hidden = !fail;
-      $('live-status').innerHTML = fail ? `<span class="error">${esc(msg)}</span>` : '';
+      $('live-status').innerHTML = fail ? ` <span class="error">${esc(msg)}</span>` : '';
       $('live-retry').hidden = !fail;
     }
     function startWatch() {
       if (stopLive) { stopLive(); stopLive = null; }
       stopLive = startLiveTracking({
-        url: `/api/orders/${encodeURIComponent(id)}/location`,
-        token: param('token'),
+        url: `/api/orders/${encodeURIComponent(orderId)}/location`,
+        token,
         enabled: true,
         onStatus: setLiveStatus,
       });
@@ -148,12 +173,16 @@
     function syncLive(o) {
       const on = !!o.can_update_location;
       if (on && !stopLive) startWatch();
-      if (!on && stopLive) { stopLive(); stopLive = null; $('live-note').hidden = true; $('live-retry').hidden = true; }
+      if (!on && stopLive) { stopLive(); stopLive = null; $('live-status').innerHTML = ''; $('live-retry').hidden = true; $('where-line').textContent = 'Location sharing for this order has stopped.'; }
     }
     $('live-retry').onclick = () => startWatch();
+    $('copy-url').onclick = async () => {
+      try { await navigator.clipboard.writeText($('share-url').value); } catch { $('share-url').select(); document.execCommand && document.execCommand('copy'); }
+      $('copy-url').textContent = 'Copied'; setTimeout(() => { $('copy-url').textContent = 'Copy link'; }, 2000);
+    };
 
     load();
-    setInterval(() => { if (!document.hidden) load(); }, 3000);
+    setInterval(() => { if (!document.hidden) load(); }, 4000);
   </script>
 </body>
 </html>

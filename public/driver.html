@@ -27,7 +27,7 @@
   <meta name="description" content="Driver staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t170" />
+  <link rel="stylesheet" href="/css/style.css?v=t172" />
   <link rel="stylesheet" href="/css/campside.css?v=t170" />
 </head>
 <body>
@@ -58,6 +58,7 @@
         <button id="shift"></button><button class="secondary" id="gps">📍 Share GPS</button>
       </div>
       <p class="muted center" id="gps-msg"></p>
+      <p class="muted center" id="gps-note" style="font-size:.85rem">Your phone asks before sharing GPS. Customers see your dot on their tracking map only while an order is out for delivery with you. Tap Stop sharing any time.</p>
       <nav class="pills"><button type="button" id="signout">Sign out</button></nav>
     </div>
     <!-- DETAIL (one order) -->
@@ -65,7 +66,7 @@
     <a class="link" href="/">‹ Home</a>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t170"></script>
+  <script src="/js/common.js?v=t172"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token'); // the driver's own login (QR code or typed code)

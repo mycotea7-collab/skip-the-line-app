@@ -2116,3 +2116,8 @@ header.brand .logo { flex: none; overflow: visible; text-overflow: clip; }
 .wipe-note, .set-note.wipe-note { background: var(--sun); color: #1b2a2f; border: 0; border-radius: 10px; font-size: .88rem; font-weight: 600; padding: 8px 12px; margin: 0 0 10px; }
 header.brand .logo b, .bar .brand-name b { color: var(--pink); font-weight: 800; }
 header.brand:has(.back) .pill { display: none; }
+
+/* t172: optional logo link field (restaurant portal + admin) */
+.logo-url-row { display: flex; gap: 8px; margin: 8px 0 0; align-items: center; }
+.logo-url-row input, input.logo-url-input { flex: 1 1 auto; min-width: 0; font-size: 14px; }
+.logo-url-row button { flex: 0 0 auto; }

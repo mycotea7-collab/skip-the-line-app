@@ -31,7 +31,7 @@ const { distanceM } = require('./geo');
  *     Sent even if "text me updates" was unticked - it's the order confirmation.
  *     Dry-run (logged, not sent) until Twilio keys are set.
  */
-const trackUrl = (o) => `${config.baseUrl}/order.html?id=${o.id}&token=${o.public_token}`;
+const trackUrl = (o) => `${config.baseUrl}/t/${o.public_token}`;
 const minsUntil = (ms) => Math.max(1, Math.round((ms - Date.now()) / 60000));
 
 /** Every customer text, in one place (also used for the admin preview). */

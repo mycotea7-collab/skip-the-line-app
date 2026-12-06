@@ -76,6 +76,7 @@ app.get(['/d', '/driver'], (req, res) => {
   if (req.query.token && tokens.lookupDriver(String(req.query.token))) return res.redirect(`/driver.html?token=${encodeURIComponent(String(req.query.token))}`);
   sendPage(res, 'd.html');
 });
+app.get('/t/:token', (req, res) => sendPage(res, 'order.html')); // customer tracking link (token only)
 app.get('/admin/login', (req, res) => sendPage(res, 'admin-login.html'));
 app.get('/admin', requireAdmin, (req, res) => sendPage(res, 'admin.html'));
 

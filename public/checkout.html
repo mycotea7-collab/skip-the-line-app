@@ -18,9 +18,9 @@
   <title>Checkout | Skip the Line</title>
   <meta name="description" content="Checkout for your Skip the Line festival food order." />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t;var l=new URLSearchParams(location.search).get("look")||localStorage.getItem("stl-look");if(l&&/^[abcd]$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
-  <link rel="stylesheet" href="/css/shop.css?v=t170" />
+  <link rel="stylesheet" href="/css/shop.css?v=t172" />
   <link rel="stylesheet" href="/css/campside.css?v=t170" />
-  <link rel="stylesheet" href="/css/premium.css?v=t171" />
+  <link rel="stylesheet" href="/css/premium.css?v=t172" />
 </head>
 <body class="shop has-sticky cust">
   <header class="bar"><div class="wrap"><a class="back" id="back" href="/" aria-label="Back to menu">‹</a><span class="grow">Your order</span></div></header>
@@ -39,12 +39,16 @@
       <div id="custom-wrap" hidden><label>Custom amount ($)<input id="custom-tip" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" /></label></div>
     </section>
 
-    <section class="blk">
-      <div class="sec-h">Delivery location</div>
+    <section class="blk loc" id="loc-sec">
+      <div class="sec-h">Where should we bring it?</div>
+      <p class="where-lead">We deliver to <b>wherever you are</b>: your campsite, a spot on the lawn or near a stage. No street address needed.</p>
       <button class="btn gps-btn" id="gps" type="button">Share my location</button>
-      <p id="gps-status" class="muted center"></p>
+      <p id="gps-status" class="muted center" role="status"></p>
+      <p class="where-why">Why we ask: so your driver can find you. We only use your location for this order, and it stops updating once your order is delivered.</p>
+      <div class="where-fallback" id="loc-fallback" hidden><b>Can&rsquo;t share your location? No problem.</b> Tap the map below to drop a pin where you are, then describe a landmark so your driver can spot you.</div>
       <div class="map" id="map"></div>
-      <div class="row2"><label>Campsite / site #<input id="campsite" placeholder="B-42" autocomplete="off" /></label><label>Note<input id="location_note" placeholder="Blue tent" /></label></div>
+      <p class="loc-help" id="map-help">Tap the map to move the pin. Drag it to adjust.</p>
+      <div class="row2"><label>Campsite / spot #<input id="campsite" placeholder="B-42" autocomplete="off" /></label><label>Landmark or note<input id="location_note" placeholder="Blue tent" /></label></div>
       <details><summary>Street address (optional)</summary>
         <label>Street address<input id="address_line1" autocomplete="address-line1" /></label>
         <div class="row2"><label>City<input id="city" autocomplete="address-level2" /></label><label>ZIP<input id="zip" inputmode="numeric" autocomplete="postal-code" /></label></div>
@@ -88,9 +92,19 @@
       <div class="sticky-sum"><span>Total</span><b id="sticky-total"></b></div>
       <button id="place" class="btn big-btn">Place order</button>
     </div>
+    <section class="placed" id="done" hidden aria-live="polite">
+      <div class="done-check" aria-hidden="true">✓</div>
+      <h1>Order placed</h1>
+      <p class="done-sub" id="done-sub"></p>
+      <p class="done-eta" id="done-eta" hidden></p>
+      <a class="track-btn" id="track-btn" href="#"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 21s7-6.1 7-11.2A7 7 0 0 0 5 9.8C5 14.9 12 21 12 21z"/><circle cx="12" cy="10" r="2.6"/></svg>Track your order</a>
+      <div class="done-link"><input id="track-link" readonly aria-label="Your tracking link" /><button type="button" id="copy-link">Copy link</button></div>
+      <p class="done-note">Follow your order on a live map. This link works without a login, so keep it handy. It is private to you, so only share it with people you trust.</p>
+      <div class="done-code" id="done-code" hidden>Your delivery code. Give it to your driver.<b id="done-code-n"></b></div>
+    </section>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t170"></script>
+  <script src="/js/common.js?v=t172"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const rid = param('r') || '';
@@ -188,17 +202,21 @@
 
     // ---- Location ----
     let gpsTried = false;
+    const PIN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 21s7-6.1 7-11.2A7 7 0 0 0 5 9.8C5 14.9 12 21 12 21z"/><circle cx="12" cy="10" r="2.6"/></svg>';
     function updateGpsButton() {
       const btn = $('gps');
-      if (loc && loc.source === 'gps') { btn.textContent = 'Use GPS again'; btn.className = 'btn line gps-btn'; }
-      else if (loc) { btn.textContent = 'Use GPS instead'; btn.className = 'btn line gps-btn'; }
-      else { btn.textContent = 'Share my location'; btn.className = 'btn gps-btn'; }
+      if (loc && loc.source === 'gps') { btn.innerHTML = PIN + 'Update my location'; btn.className = 'btn line gps-btn'; }
+      else if (loc) { btn.innerHTML = PIN + 'Share my location instead'; btn.className = 'btn line gps-btn'; }
+      else { btn.innerHTML = PIN + 'Share my location'; btn.className = 'btn gps-btn'; }
     }
     function setLoc(lat, lng, accuracy, source) {
       loc = { lat: +lat.toFixed(6), lng: +lng.toFixed(6), accuracy_m: accuracy ?? null, source };
       DeliveryLoc.save(loc);
       $('loc-err').textContent = '';
-      $('gps-status').innerHTML = `<span class="ok-text">✓ ${source === 'gps' ? `Location shared (±${accuracy} m)` : 'Pin set'}</span> · drag the pin to adjust`;
+      $('loc-fallback').hidden = true;
+      $('gps-status').innerHTML = source === 'gps'
+        ? `<span class="ok-text">✓ Location shared${accuracy > 0 ? ` (±${accuracy} m)` : ''}.</span> Your driver will come to this spot. Drag the pin if it's off.`
+        : `<span class="ok-text">✓ Pin set.</span> Add a landmark below so your driver can spot you.`;
       updateGpsButton();
       if (map) {
         if (!marker) {
@@ -212,9 +230,20 @@
       $('gps-status').textContent = 'Finding you...';
       try { const p = await getGps(); setLoc(p.lat, p.lng, p.accuracy_m, 'gps'); }
       catch (e) {
-        if (!loc) $('gps-status').innerHTML = `<span class="error">${esc(e.message)}</span>`;
+        // Denied / unavailable: say why, then point at the map + landmark fallback.
+        if (!loc) {
+          $('gps-status').innerHTML = `<span class="error">${esc(e.message)}</span>`;
+          $('loc-fallback').hidden = false;
+        } else $('gps-status').textContent = '';
         updateGpsButton();
       }
+    }
+    // Only pop the browser's location prompt on its own when permission was already granted; otherwise wait for the tap.
+    async function maybeAutoAsk() {
+      try {
+        const st = navigator.permissions && (await navigator.permissions.query({ name: 'geolocation' }));
+        return Boolean(st && st.state === 'granted');
+      } catch { return false; }
     }
     async function initMap() {
       const area = restaurant.event_location;
@@ -222,12 +251,12 @@
         map = await makeMap('map', area || { lat: 39.5, lng: -98.35 }, area ? 15 : 4);
         if (area && area.radius_km) L.circle([area.lat, area.lng], { radius: area.radius_km * 1000, color: '#d4af37', weight: 1, fillOpacity: 0.03 }).addTo(map);
         map.on('click', (e) => setLoc(e.latlng.lat, e.latlng.lng, null, 'pin'));
-      } catch (e) { $('map').innerHTML = `<p class="muted center">${esc(e.message)} Use the location button.</p>`; }
+      } catch (e) { $('map').innerHTML = `<p class="muted center">${esc(e.message)} Use the Share my location button.</p>`; $('map-help').hidden = true; }
       if (!loc) {
         const saved = DeliveryLoc.load();
         if (saved) setLoc(saved.lat, saved.lng, saved.accuracy_m, saved.source);
       } else setLoc(loc.lat, loc.lng, loc.accuracy_m, loc.source);
-      if (!loc && !gpsTried) { gpsTried = true; await askGps(); }
+      if (!loc && !gpsTried) { gpsTried = true; if (await maybeAutoAsk()) await askGps(); }
       updateGpsButton();
     }
     $('gps').onclick = () => askGps();
@@ -288,7 +317,7 @@
       const digits = $('phone').value.replace(/\D/g, '');
       if ($('name').value.trim().length < 2) { $('place-err').textContent = 'Please enter your name.'; return; }
       if (!(digits.length === 10 || (digits.length === 11 && digits[0] === '1'))) { $('place-err').textContent = 'Please enter a 10-digit phone number.'; return; }
-      if (!loc) { $('loc-err').textContent = 'Please share your location or drop a pin first.'; $('gps').scrollIntoView({ block: 'center' }); return; }
+      if (!loc) { $('loc-err').textContent = 'Please share your location, or tap the map to drop a pin where you are.'; $('loc-fallback').hidden = false; $('loc-sec').scrollIntoView({ block: 'center' }); return; }
       $('place-err').textContent = '';
       btn.disabled = true; btn.textContent = payMethod === 'card' ? 'Charging...' : 'Placing...';
       try {
@@ -312,12 +341,35 @@
           payment,
         } });
         Cart.clear(rid);
-        localStorage.setItem('lastOrder', res.status_url);
-        location.href = res.checkout_url || res.status_url; // -> Track your order
+        localStorage.setItem('lastOrder', res.track_url || res.status_url);
+        if (res.checkout_url) { location.href = res.checkout_url; return; } // card checkout page, then back to tracking
+        showDone(res);
       } catch (e) {
         $('place-err').textContent = e.message;
         btn.disabled = false; btn.textContent = placeLabel();
       }
+    }
+    // Order placed: a clear "Track your order" button + copyable link (no login, unguessable token).
+    function showDone(res) {
+      const o = res.order || {};
+      const url = new URL(res.track_url || res.status_url, location.origin).href;
+      document.querySelectorAll('main > section.blk, main > p.error, #place-bar').forEach((el) => { el.hidden = true; el.style.display = 'none'; });
+      $('done').hidden = false;
+      $('back').href = '/'; document.querySelector('.bar .grow').textContent = 'Order placed';
+      $('done-sub').textContent = `Order #${res.order_id}${restaurant && restaurant.name ? ' · ' + restaurant.name : ''}`;
+      const eta = res.window ? windowSentence(res.window) : '';
+      $('done-eta').textContent = eta; $('done-eta').hidden = !eta;
+      $('track-btn').href = res.track_url || res.status_url;
+      $('track-link').value = url;
+      if (o.delivery_code) { $('done-code-n').textContent = o.delivery_code; $('done-code').hidden = false; }
+      $('copy-link').onclick = async () => {
+        try { await navigator.clipboard.writeText(url); } catch { $('track-link').select(); document.execCommand && document.execCommand('copy'); }
+        $('copy-link').textContent = 'Copied';
+        setTimeout(() => { $('copy-link').textContent = 'Copy link'; }, 2000);
+      };
+      document.title = 'Order placed | Skip the Line';
+      window.scrollTo({ top: 0 });
+      $('track-btn').focus({ preventScroll: true });
     }
     $('place').onclick = () => submitOrder();
     $('gpay-button').onclick = (e) => { e.preventDefault(); submitOrder('gpay'); };

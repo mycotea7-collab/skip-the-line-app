@@ -565,3 +565,162 @@ body.cust main.menu-main { padding-bottom: 110px; }
 
 body.cust .cart-bar { flex-direction: column; align-items: center; }
 body.cust .cart-bar .clr { position: static; left: auto; bottom: auto; margin: 0 0 6px; background: #161616; color: #fff; border: 1px solid #444; border-radius: 14px; min-height: 28px; padding: 0 12px; }
+
+/* =====================================================================
+   t172 - readability pass, logo tiles, "we come to you" card, tracking
+   Goals: every line of text at WCAG AA (4.5:1 small, 3:1 large), a dark scrim under anything that sits on a photo,
+   no low-opacity grey text, nothing cut off with "...", the last menu row clear of the raised cart button.
+   Look A (default) uses a lighter red for red TEXT on charcoal (#FF6B70 = 6.4:1); the solid red #E3262F stays for
+   buttons and badges with white text (4.6:1).
+   ===================================================================== */
+body.cust { --muted: #C4C4C4; }
+html[data-look="a"] body.cust, body.cust { --text-accent: var(--gold-light); }
+html[data-look="b"] body.cust, html[data-look="c"] body.cust, html[data-look="d"] body.cust { --muted: #C2BAD4; }
+
+/* Hero: heavier scrim over the photo, bigger and bolder tagline, soft shadow behind the script */
+body.cust .hero { min-height: 232px; }
+body.cust .hero-photo { filter: blur(2px) saturate(.9) brightness(.92); }
+body.cust .hero-photo::after { background:
+  radial-gradient(ellipse at 50% 52%, rgba(0,0,0,.55) 0%, rgba(0,0,0,.2) 62%, rgba(0,0,0,0) 100%),
+  linear-gradient(180deg, rgba(0,0,0,.62) 0%, rgba(0,0,0,.74) 55%, rgba(18,18,18,.96) 100%); }
+body.cust .script-stack span { text-shadow: 0 2px 14px rgba(0,0,0,.65); }
+body.cust .hero-tag { font: 800 13px/1.2 var(--font-head); letter-spacing: .24em; color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+
+/* "We come to you" card: explains the location step in plain words */
+body.cust .where { margin: 14px 16px 0; padding: 18px 16px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; position: relative; overflow: hidden; }
+body.cust .where::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--gold); }
+body.cust .where[hidden] { display: none; }
+body.cust .where-eyebrow { margin: 0 0 6px; font: 700 12px/1 var(--font-head); letter-spacing: .18em; text-transform: uppercase; color: var(--text-accent); }
+body.cust .where h2 { margin: 0 0 8px; font: 700 21px/1.2 var(--font-head); letter-spacing: -.02em; color: #fff; }
+body.cust .where-lead { margin: 0 0 14px; font: 400 15px/1.5 var(--font-head); color: #E6E6E6; }
+body.cust .where .stub { display: block; background: transparent; border: 0; padding: 0; margin: 0; box-shadow: none; }
+body.cust .where .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 50px; padding: 0 16px; border-radius: 12px; font: 700 16px var(--font-head); margin: 0; }
+body.cust .where .btn.line { background: transparent; color: #fff; border: 1.5px solid var(--gold-line); box-shadow: none; }
+body.cust .where-status { margin: 10px 0 0; font: 600 14px/1.45 var(--font-head); color: #E6E6E6; }
+body.cust .where-status:empty { display: none; }
+body.cust .where-status.ok { color: var(--ok); }
+body.cust .where-status.error { color: var(--gold-light); }
+body.cust .where-fallback { margin: 10px 0 0; padding: 12px 14px; background: var(--surface-2); border-radius: 10px; font: 400 14px/1.5 var(--font-head); color: #EDEDED; }
+body.cust .where-fallback b { color: #fff; }
+body.cust .where-why { margin: 12px 0 0; font: 400 13.5px/1.5 var(--font-head); color: var(--muted); }
+
+/* Delivery time / fee strip: darker text on white, a touch bigger */
+body.cust .info-strip { margin-top: 14px; }
+body.cust .info-strip b { font-size: 12px; color: #111; }
+body.cust .info-strip span, body.cust .info-strip #eta-text { font: 600 14px/1.3 var(--font-head); color: #333; }
+body.cust .info-strip .ico { color: #B51B23; font-weight: 800; }
+body.cust .info-strip .fee-cell { border-left: 1px solid #DADADA; }
+body.cust .info-strip .eta { border-left: 0; }
+
+/* Promo banner: dark scrim so the price badge never sits on a bright photo */
+body.cust .promo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.55) 0%, rgba(0,0,0,.15) 55%, rgba(0,0,0,0) 100%); pointer-events: none; }
+body.cust .promo img { filter: brightness(.92); }
+body.cust .price-badge { z-index: 1; padding: 9px 13px; }
+body.cust .price-badge b { font-size: 24px; }
+body.cust .price-badge small { font-size: 11px; opacity: 1; font-weight: 700; }
+
+body.cust h2.sec { font-size: 13px; color: #fff; }
+body.cust .eventline { color: var(--muted); font-size: 14px; }
+
+/* Restaurant tiles: the restaurant's LOGO (or a clean initials badge), never a food photo */
+body.cust .store .cover { display: flex; align-items: center; justify-content: center; height: 118px;
+  background: radial-gradient(circle at 50% 42%, #2C2C2C 0%, #1D1D1D 70%); }
+body.cust .store .badge { width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; overflow: hidden;
+  box-shadow: 0 0 0 3px rgba(255,255,255,.08), 0 6px 18px rgba(0,0,0,.45); }
+body.cust .store .badge.img { background: #fff; padding: 0; }
+body.cust .store .badge.img img { width: 100%; height: 100%; object-fit: contain; padding: 10px; box-sizing: border-box; display: block; }
+body.cust .store .badge.mono { background: var(--gold); color: #fff; font: 800 30px/1 var(--font-head); letter-spacing: .02em; }
+body.cust .vend.closed .store .badge { opacity: .55; filter: grayscale(.35); }
+body.cust .vend.closed .store .cover { background: #1A1A1A; }
+body.cust .store .info { padding: 10px 12px 14px; }
+body.cust .store .name { font: 700 15px/1.25 var(--font-head); white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+body.cust .store .meta { display: block; margin-top: 4px; white-space: normal; overflow: visible; text-overflow: clip; font: 400 13px/1.4 var(--font-head); color: var(--muted); }
+body.cust .store .meta .cu { display: block; font-weight: 600; color: #E6E6E6; }
+body.cust .store .meta .st { display: block; margin-top: 1px; }
+body.cust .store .meta .ok { color: var(--ok); font-weight: 700; }
+body.cust .vend.open .store .cover { width: 72px; height: 72px; background: transparent; }
+body.cust .vend.open .store .badge { width: 64px; height: 64px; }
+body.cust .vend.open .store .badge.mono { font-size: 22px; }
+body.cust .vend.open .store .name { font-size: 22px; }
+
+/* Text accents on charcoal use the lighter red (AA); solid red only behind white text */
+body.cust .sec-h, body.cust .blk h2, body.cust .track-rest, body.cust .eyebrow { color: var(--text-accent); }
+body.cust .note, body.cust .muted, body.cust .state { color: var(--muted); }
+body.cust .tabbar a { color: #BDBDBD; font-size: 11px; }
+body.cust .tabbar a[aria-current="page"] { color: #fff; }
+
+/* The last menu row must clear the raised cart button, the Clear button above it and the tab bar */
+body.cust main.menu-main, body.cust.shop main.wrap { padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
+body.cust.shop .site-foot { padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px)); }
+body.cust.has-sticky main.wrap { padding-bottom: 24px; }
+body.cust #menu { padding-bottom: 36px; }
+body.cust .vmenu { padding-bottom: 24px; }
+
+/* ---- Checkout: location step + order confirmation ---- */
+body.cust .where-blk .where-lead { margin: 0 0 14px; }
+body.cust .blk.loc .gps-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 50px; font: 700 16px var(--font-head); border-radius: 12px; }
+body.cust .blk.loc .gps-btn.line { background: transparent; color: #fff; border: 1.5px solid var(--gold-line); box-shadow: none; }
+body.cust .blk.loc #gps-status { margin: 10px 0 0; text-align: left; font: 600 14px/1.45 var(--font-head); color: #E6E6E6; }
+body.cust .blk.loc #gps-status .ok-text { color: var(--ok); }
+body.cust .blk.loc #gps-status .error { color: var(--gold-light); }
+body.cust .blk.loc .where-fallback { margin: 12px 0 0; }
+body.cust .blk.loc .where-fallback[hidden] { display: none; }
+body.cust .blk.loc .where-why { margin: 12px 0 12px; }
+body.cust .blk.loc .loc-help { margin: 8px 0 0; font: 400 13.5px/1.45 var(--font-head); color: var(--muted); }
+body.cust .blk.loc label { color: #E6E6E6; font-weight: 600; font-size: 13px; }
+body.cust .blk.loc .error { color: var(--gold-light); font-weight: 600; }
+
+body.cust .placed { padding: 28px 16px 40px; text-align: center; }
+body.cust .placed[hidden] { display: none; }
+body.cust .done-check { width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 50%; display: grid; place-items: center; background: var(--gold); color: #fff; font: 700 32px/1 var(--font-head); }
+body.cust .placed h1 { margin: 0 0 4px; font: 700 28px/1.15 var(--font-head); letter-spacing: -.02em; color: #fff; }
+body.cust .done-sub { margin: 0 0 18px; font: 500 15px/1.4 var(--font-head); color: #E6E6E6; }
+body.cust .done-eta { margin: 0 0 18px; padding: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; font: 400 14.5px/1.5 var(--font-head); color: #E6E6E6; text-align: left; }
+body.cust .placed .track-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; border-radius: 14px; background: var(--btn); color: var(--btn-ink); font: 700 18px var(--font-head); text-decoration: none; box-shadow: inset 0 1px 0 rgba(255,255,255,.25); }
+body.cust .done-link { display: flex; gap: 8px; margin: 14px 0 0; }
+body.cust .done-link input { flex: 1; min-width: 0; font: 500 13px var(--font-head); color: #E6E6E6; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; min-height: 44px; }
+body.cust .done-link button { flex: none; min-height: 44px; padding: 0 16px; border-radius: 10px; background: transparent; color: #fff; border: 1.5px solid var(--gold-line); font: 700 14px var(--font-head); }
+body.cust .done-note { margin: 14px 0 0; font: 400 13.5px/1.5 var(--font-head); color: var(--muted); }
+body.cust .done-code { margin: 18px 0 0; padding: 14px; border: 1px dashed var(--gold-line); border-radius: 12px; color: #E6E6E6; font: 400 14px/1.4 var(--font-head); }
+body.cust .done-code b { display: block; margin-top: 4px; font: 800 34px/1 var(--font-head); letter-spacing: .24em; color: #fff; }
+
+/* ---- Tracking page ---- */
+body.track.cust .track-top { display: flex; align-items: center; gap: 12px; margin: 4px 0 14px; }
+body.track.cust .track-top .tbadge { flex: none; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; font: 800 19px var(--font-head); color: #fff; background: var(--gold); }
+body.track.cust .track-top .tbadge.img { background: #fff; }
+body.track.cust .track-top .tbadge img { width: 100%; height: 100%; object-fit: contain; padding: 6px; box-sizing: border-box; }
+body.track.cust .track-top .track-rest { margin: 0; font: 700 13px/1.2 var(--font-head); letter-spacing: .12em; text-transform: uppercase; }
+body.track.cust .track-top h1 { margin: 2px 0 0; text-align: left; font-size: 24px; }
+body.track.cust ol.track-stepper .track-step { font-size: 16px; }
+body.track.cust .track-step { color: #C4C4C4; }
+body.track.cust .track-sub { display: block; font: 400 13.5px/1.4 var(--font-head); color: #E6E6E6; margin-top: 2px; }
+body.track.cust .track-map { margin: 4px 0 6px; }
+body.track.cust .track-map h2 { margin: 0 0 8px; font: 700 12px/1 var(--font-head); letter-spacing: .16em; text-transform: uppercase; color: var(--text-accent); }
+body.track.cust .map { height: 260px; }
+body.track.cust .map-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0 0; padding: 0; list-style: none; font: 500 13px/1.3 var(--font-head); color: #E6E6E6; }
+body.track.cust .map-legend li::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; background: var(--gold); }
+body.track.cust .map-legend li.me::before { background: #fff; box-shadow: 0 0 0 2px #121212 inset; border: 2px solid #121212; outline: 1px solid #fff; }
+body.track.cust .map-legend li.rest::before { background: var(--gold); border-radius: 2px; }
+body.track.cust .map-legend li.driver::before { background: var(--ok); }
+body.track.cust .map-notes { margin: 8px 0 0; padding: 0; list-style: none; font: 400 13.5px/1.5 var(--font-head); color: var(--muted); }
+body.track.cust .map-notes li { padding-left: 16px; position: relative; }
+body.track.cust .map-notes li::before { content: 'i'; position: absolute; left: 0; top: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--surface-2); color: #fff; font: 700 8px/11px var(--font-head); text-align: center; }
+body.track.cust .share-card { margin: 14px 0 0; padding: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; font: 400 14px/1.5 var(--font-head); color: #E6E6E6; }
+body.track.cust .share-card b { color: #fff; }
+body.track.cust .share-card .error { color: var(--gold-light); font-weight: 600; }
+body.track.cust .copy-row { display: flex; gap: 8px; margin: 12px 0 0; }
+body.track.cust .copy-row input { flex: 1; min-width: 0; font: 500 13px var(--font-head); color: #E6E6E6; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; min-height: 42px; }
+body.track.cust .copy-row button { flex: none; min-height: 42px; padding: 0 14px; border-radius: 10px; background: transparent; color: #fff; border: 1.5px solid var(--gold-line); font: 700 14px var(--font-head); }
+
+body.cust ::placeholder { color: #A0A0A0; opacity: 1; }
+body.cust .blk.loc .map { height: 210px; }
+
+/* the old .stub rules are more specific than the new card: pin the card's own look */
+body.cust .where .stub, body.cust .where .stub.set { display: block; padding: 0; background: transparent; border: 0; }
+body.cust .where .stub .btn, body.cust .where .stub.set .btn { width: 100%; min-height: 50px; padding: 0 16px; font-size: 16px; }
+body.cust .where .stub p.where-status { flex: none; margin: 10px 0 0; font: 600 14px/1.45 var(--font-head); color: #E6E6E6; }
+body.cust .where .stub p.where-status.ok { color: var(--ok); }
+body.cust .where .stub p.where-status.error { color: var(--gold-light); }
+body.cust .where .stub p.where-fallback { margin: 10px 0 0; font: 400 14px/1.5 var(--font-head); color: #EDEDED; }
+body.cust .where .stub p.where-status:empty { display: none; }
+body.cust .where #stub { padding: 0; background: transparent; }

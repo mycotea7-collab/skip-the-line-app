@@ -1,4 +1,4 @@
-const APP_BUILD = 't170';
+const APP_BUILD = 't172';
 /* common.js - helpers shared by all pages: brand header, money formatting,
  * API calls, cart storage. */
 
@@ -482,10 +482,10 @@ function countdown(iso) {
 /** Ask the phone for GPS. Resolves {lat,lng,accuracy_m}. */
 function getGps() {
   return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) return reject(new Error('This phone/browser does not share location. Drop a pin on the map instead.'));
+    if (!navigator.geolocation) return reject(Object.assign(new Error('This phone or browser can\'t share its location.'), { code: 'unsupported' }));
     navigator.geolocation.getCurrentPosition(
       (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy_m: Math.round(p.coords.accuracy) }),
-      (e) => reject(new Error(e.code === 1 ? 'Location permission was denied. Drop a pin on the map instead.' : 'Could not get GPS. Drop a pin on the map instead.')),
+      (e) => reject(Object.assign(new Error(e.code === 1 ? 'Location is turned off for this site.' : 'We couldn\'t get a GPS fix just now.'), { code: e.code === 1 ? 'denied' : 'unavailable' })),
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
     );
   });
@@ -760,12 +760,23 @@ function logoInner(r) {
 }
 
 /* ---------- t170: customer pages: monogram tiles, one restaurant per order ---------- */
-/** Clean monogram (or the restaurant's photo) for customer tiles: no emoji. */
-function logoMono(r) {
-  if (r.image) return `<img src="${esc(r.image)}" alt="" loading="lazy" />`;
+/** The initials shown when a restaurant has no logo (or its logo link fails to load): "Demo Grill" -> "DG". */
+function monoText(r) {
   const t = String(r.logo_text || '').replace(/\p{Extended_Pictographic}/gu, '').trim();
-  return esc((t || String(r.name || '').split(/\s+/).map((w) => w[0]).join('')).slice(0, 2).toUpperCase());
+  return (t || String(r.name || '').split(/\s+/).map((w) => w[0]).join('')).slice(0, 2).toUpperCase() || '?';
 }
+/** Clean monogram (or the restaurant's own logo) for customer tiles: no emoji, never a food photo. */
+function logoMono(r) {
+  if (r.image) return `<img src="${esc(r.image)}" alt="" loading="lazy" data-mono="${esc(monoText(r))}" />`;
+  return esc(monoText(r));
+}
+/** A logo link that can't load (dead URL, blocked host) falls back to the initials badge instead of a broken image. */
+document.addEventListener('error', (e) => {
+  const img = e.target;
+  if (!img || img.tagName !== 'IMG' || !img.dataset || !img.dataset.mono) return;
+  const badge = img.parentElement;
+  if (badge) { badge.classList.add('mono'); badge.classList.remove('img'); badge.textContent = img.dataset.mono; }
+}, true);
 
 /** Small confirm dialog (replaces window.confirm). Resolves true / false. */
 function stlConfirm({ title, body, yes, no }) {

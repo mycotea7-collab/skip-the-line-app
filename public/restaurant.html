@@ -25,7 +25,7 @@
   <meta name="description" content="Restaurant staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t170" />
+  <link rel="stylesheet" href="/css/style.css?v=t172" />
   <link rel="stylesheet" href="/css/campside.css?v=t170" />
 </head>
 <body class="portal">
@@ -81,6 +81,7 @@
           </div>
           <p class="muted" id="hours-msg"></p>
           <p class="muted" id="cap-msg" hidden></p>
+          <div class="logo-url-row"><input id="logo-url" type="url" inputmode="url" placeholder="Or paste a logo link (https://…)" aria-label="Logo link" autocomplete="off" /><button type="button" class="small secondary" id="logo-url-save">Use link</button></div>
           <p id="logo-msg" class="muted" hidden></p>
           <p id="profile-msg" class="muted" hidden></p>
         </section>
@@ -105,7 +106,7 @@
     </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t170"></script>
+  <script src="/js/common.js?v=t172"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token');
@@ -467,6 +468,7 @@
       const html = image ? `<img src="${esc(image)}" alt="" />` : esc(lettersFor(name));
       $('logo-dot').innerHTML = html;
       $('logo-remove').hidden = !image;
+      $('logo-url').value = /^https:/i.test(image || '') ? image : '';
     }
     async function saveLogo(image, okText) {
       try {
@@ -480,6 +482,11 @@
       e.target.value = '';
       if (!file) return;
       try { await saveLogo(await resizeLogoFile(file), 'Logo saved'); } catch (x) { say('logo-msg', bad(x.message)); }
+    };
+    $('logo-url-save').onclick = () => {
+      const u = $('logo-url').value.trim();
+      if (!u) { say('logo-msg', bad('Paste an https:// link to your logo, or upload a file.')); return; }
+      saveLogo(u, 'Logo link saved');
     };
     $('logo-remove').onclick = () => { if (confirm('Remove your logo?')) saveLogo('', 'Logo removed'); };
     // Name + tagline save as soon as you leave the box (no Save button).

@@ -240,6 +240,7 @@ router.post('/orders', async (req, res, next) => {
     });
 
     const statusUrl = `/order.html?id=${order.id}&token=${order.public_token}`;
+    const trackUrl = `/t/${order.public_token}`; // unguessable link, no id, no login
     if (squareFlow) {
       // Charge food + $ delivery fee + tax + in-app tip (= total_cents) on the server. The order stays hidden
       // from kitchens and drivers (awaiting_payment) until Square says COMPLETED.
@@ -277,7 +278,7 @@ router.post('/orders', async (req, res, next) => {
         return res.status(409).json({ error: 'That order window closed before your payment finished. Your card was refunded. Please order again.', code: 'WINDOW_CLOSED' });
       }
       await require('../deliveryAlerts').sendOrderCode(paidOrder).catch((e) => console.error('[sms code]', e));
-      return res.status(201).json({ order_id: order.id, token: order.public_token, status_url: statusUrl, window: windowInfo(batch), order: orders.publicView(orders.getOrder(order.id)) });
+      return res.status(201).json({ order_id: order.id, token: order.public_token, status_url: statusUrl, track_url: trackUrl, window: windowInfo(batch), order: orders.publicView(orders.getOrder(order.id)) });
     }
     if (stripeFlow) {
       const session = await payments.createCheckoutSession(order);
@@ -286,7 +287,7 @@ router.post('/orders', async (req, res, next) => {
     }
     // Text the 4-digit handoff code to the phone they typed (dry-run without Twilio keys).
     await require('../deliveryAlerts').sendOrderCode(order).catch((e) => console.error('[sms code]', e));
-    res.status(201).json({ order_id: order.id, token: order.public_token, status_url: statusUrl, window: windowInfo(batch), order: orders.publicView(order) });
+    res.status(201).json({ order_id: order.id, token: order.public_token, status_url: statusUrl, track_url: trackUrl, window: windowInfo(batch), order: orders.publicView(order) });
   } catch (e) {
     next(e);
   }
@@ -311,18 +312,25 @@ router.post('/orders/find', (req, res) => {
     cur.n += 1; findFails.set(req.ip, cur);
     return res.status(404).json({ error: 'No order found with that code.' });
   }
-  res.json({ status_url: `/order.html?id=${hit.id}&token=${hit.public_token}` });
+  res.json({ status_url: `/order.html?id=${hit.id}&token=${hit.public_token}`, track_url: `/t/${hit.public_token}` });
 });
 
 /** Look up an order by id + secret token (from the status link). */
 function findOrder(req) {
-  const order = orders.getOrder(Number(req.params.id));
-  const token = req.query.token || (req.body && req.body.token);
-  return order && order.public_token === token ? order : null;
+  const token = String(req.query.token || (req.body && req.body.token) || '');
+  const byToken = req.params.token ? tokenToOrder(req.params.token) : null; // /t/<token> style: the token alone finds the order
+  const order = byToken || orders.getOrder(Number(req.params.id));
+  return order && token_ok(order, byToken ? req.params.token : token) ? order : null;
+}
+const token_ok = (order, token) => typeof token === 'string' && token.length >= 16 && order.public_token === token;
+function tokenToOrder(token) {
+  if (!/^[a-f0-9]{16,64}$/i.test(String(token))) return null;
+  const row = db.prepare('SELECT id FROM orders WHERE public_token = ?').get(String(token));
+  return row ? orders.getOrder(row.id) : null;
 }
 
 /** Live status page data: status, stop #, ETA, driver position (only while out for delivery). */
-router.get('/orders/:id', async (req, res, next) => {
+router.get(['/orders/:id', '/track/:token'], async (req, res, next) => {
   try {
     let order = findOrder(req);
     if (!order) return res.status(404).json({ error: 'Order not found.' });
@@ -338,9 +346,20 @@ router.get('/orders/:id', async (req, res, next) => {
     const batch = order.batch_id && batches.getBatch(order.batch_id);
     const r = batch && events.getRestaurant(batch.event_id, batch.restaurant_id);
     view.restaurant_pin = r && Number.isFinite(r.lat) ? { lat: r.lat, lng: r.lng } : null;
+    view.restaurant_logo = (r && r.image) || '';
+    view.restaurant_logo_text = (r && r.logo_text) || '';
+    view.track_url = `/t/${order.public_token}`;
+    // The driver's dot is only shown while the order is out for delivery, and only if their phone has reported lately.
+    view.driver_position = null;
+    view.driver_location = 'not_yet';            // not_yet | shared | stale | n/a (tells the page what to say)
+    if (['delivered', 'cancelled'].includes(order.status)) view.driver_location = 'n/a';
     if (order.status === 'out_for_delivery' && order.driver_id) {
       const d = db.prepare('SELECT lat, lng, location_at FROM drivers WHERE id = ?').get(order.driver_id);
-      view.driver_position = d && d.lat != null ? { lat: d.lat, lng: d.lng, at: d.location_at } : null;
+      if (d && d.lat != null) {
+        const age = d.location_at ? Date.now() - Date.parse(d.location_at) : Infinity;
+        view.driver_location = age < 10 * 60 * 1000 ? 'shared' : 'stale';
+        if (view.driver_location === 'shared') view.driver_position = { lat: d.lat, lng: d.lng, at: d.location_at };
+      }
     }
     res.json(view);
   } catch (e) {

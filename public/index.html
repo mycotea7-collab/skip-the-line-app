@@ -22,9 +22,9 @@
   <title>Skip the Line | Festival food, brought to you</title>
   <meta name="description" content="Skip the Line: order from the festival's restaurants and have it brought to you. Flat $10 delivery, no account needed." />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t;var l=new URLSearchParams(location.search).get("look")||localStorage.getItem("stl-look");if(l&&/^[abcd]$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
-  <link rel="stylesheet" href="/css/shop.css?v=t170" />
+  <link rel="stylesheet" href="/css/shop.css?v=t172" />
   <link rel="stylesheet" href="/css/campside.css?v=t170" />
-  <link rel="stylesheet" href="/css/premium.css?v=t171" />
+  <link rel="stylesheet" href="/css/premium.css?v=t172" />
 </head>
 <body class="shop cust">
   <header class="bar"><div class="wrap"><a class="brand-name" href="/">Skip the Line</a><span class="fee" id="fee-pill">$10 flat delivery</span></div></header>
@@ -39,15 +39,24 @@
       <h1 id="title" class="sr-only">Festival food, delivered.</h1>
       <p class="sr-only">No account needed.</p>
     </section>
-    <div class="info-strip" id="info-strip">
+    <section class="where" id="where" aria-labelledby="where-h">
+      <p class="where-eyebrow">We come to you</p>
+      <h2 id="where-h">We deliver to wherever you are.</h2>
+      <p class="where-lead">At a campsite, on the lawn or near a stage? Share your location and your driver brings your food right to you. No street address needed.</p>
       <div class="stub" id="stub">
-        <span class="ico" aria-hidden="true">📍</span>
-        <div><b>Selected location</b><span id="loc-msg">Tap Share to set it</span></div>
-        <button class="btn" id="loc-btn" type="button">Share</button>
+        <button class="btn" id="loc-btn" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 21s7-6.1 7-11.2A7 7 0 0 0 5 9.8C5 14.9 12 21 12 21z"/><circle cx="12" cy="10" r="2.6"/></svg>Share my location</button>
+        <p class="where-status" id="loc-msg" role="status"></p>
       </div>
+      <p class="where-why">So your driver can find you. We only use it for your order, and it stops updating once your order is delivered.</p>
+    </section>
+    <div class="info-strip" id="info-strip">
       <div class="eta" id="eta-strip">
         <span class="ico" aria-hidden="true">⏱</span>
         <div><b>Delivery time</b><span id="eta-text">About 30 minutes</span></div>
+      </div>
+      <div class="fee-cell">
+        <span class="ico" aria-hidden="true">$</span>
+        <div><b>Delivery fee</b><span id="fee-text">$10 flat</span></div>
       </div>
     </div>
     <div class="promo" id="promo">
@@ -83,7 +92,7 @@
       <span id="cart-name">View cart</span><span class="count" id="cart-count">0</span><span id="cart-total">$0.00</span>
     </a>
   </div>
-  <script src="/js/common.js?v=t170"></script>
+  <script src="/js/common.js?v=t172"></script>
   <script>
     let all = [], eventId = null, feeText = '$10', openId = null, lastCartRid = null, lastSig = '';
     const menus = {};            // restaurant id -> full menu (loaded the first time its row opens)
@@ -131,6 +140,7 @@
       $('hero').hidden = focus;
       if ($('promo')) $('promo').hidden = focus;
       if ($('info-strip')) $('info-strip').hidden = focus;
+      if ($('where')) $('where').hidden = focus;
       $('search').hidden = focus || all.length < 6;
       $('sec-title').hidden = focus;
       $('subtitle').hidden = focus || !$('subtitle').textContent;
@@ -141,8 +151,8 @@
         const isOpen = openId === r.id;
         const cu = cuisineOf(r);
         return `<div class="vend ${isOpen ? 'open' : ''} ${canOrder(r) ? '' : 'closed'}" data-r="${esc(r.id)}">
-          <button class="store" type="button" aria-expanded="${isOpen}" aria-controls="m-${esc(r.id)}"><span class="cover"><img src="${esc(r.image || photoOf(r))}" alt="" loading="lazy" /></span><span class="logo">${logoMono(r)}</span>
-            <span class="info"><span class="name">${esc(r.name)}</span><span class="meta">${cu ? `<b>${esc(cu)}</b> · ` : ''}${statusLine(r)}</span></span>${qtyBadge(r)}<span class="chev" aria-hidden="true"></span></button>
+          <button class="store" type="button" aria-expanded="${isOpen}" aria-controls="m-${esc(r.id)}"><span class="cover"><span class="badge ${r.image ? 'img' : 'mono'}">${logoMono(r)}</span></span>
+            <span class="info"><span class="name">${esc(r.name)}</span><span class="meta">${cu ? `<b class="cu">${esc(cu)}</b>` : ''}<span class="st">${statusLine(r)}</span></span></span>${qtyBadge(r)}<span class="chev" aria-hidden="true"></span></button>
           ${isOpen ? `<div class="vmenu" id="m-${esc(r.id)}">${itemRows(r)}<a class="vfull" href="/menu.html?r=${encodeURIComponent(r.id)}"><span>Full menu, photos &amp; special requests</span><span aria-hidden="true">›</span></a></div>` : ''}
         </div>`;
       }).join('') || (all.length ? '<div class="none">No restaurants match that search.</div>'
@@ -227,12 +237,23 @@
       const w = r && r.window;
       el.textContent = (w && w.pickup_at) ? `~${clock(w.pickup_at)}` : 'About 30 minutes';
     }
+    const PIN_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 21s7-6.1 7-11.2A7 7 0 0 0 5 9.8C5 14.9 12 21 12 21z"/><circle cx="12" cy="10" r="2.6"/></svg>';
     function paintLoc(msg, err) {
       const l = DeliveryLoc.load(), stub = $('stub');
-      stub.classList.toggle('set', Boolean(l));
-      stub.innerHTML = l
-        ? `<span class="ico" aria-hidden="true">📍</span><div><b>Selected location</b><span>Ready for checkout</span></div><button class="btn line" id="loc-btn" type="button">Update</button>`
-        : `<span class="ico" aria-hidden="true">📍</span><div><b>Selected location</b><span id="loc-msg" role="status" ${err ? 'class="error"' : ''}>${esc(msg || 'Tap Share to set it')}</span></div><button class="btn" id="loc-btn" type="button">${err ? 'Try again' : 'Share'}</button>`;
+      stub.classList.toggle('set', Boolean(l && !err));
+      stub.classList.toggle('bad', Boolean(err));
+      $('where').classList.toggle('set', Boolean(l && !err));
+      if (err) {
+        // Denied or unavailable: say why, and show the way to order anyway.
+        stub.innerHTML = `<button class="btn" id="loc-btn" type="button">${PIN_SVG}Try again</button>
+          <p class="where-status error" id="loc-msg" role="status">${esc(msg)}</p>
+          <p class="where-fallback"><b>You can still order.</b> At checkout, tap the map to drop a pin where you are and describe a landmark, like &ldquo;blue tent by the main stage&rdquo;.</p>`;
+      } else if (l) {
+        stub.innerHTML = `<button class="btn line" id="loc-btn" type="button">${PIN_SVG}Update my location</button>
+          <p class="where-status ok" id="loc-msg" role="status"><span aria-hidden="true">✓</span> Location saved. Your driver will come to this spot.</p>`;
+      } else {
+        stub.innerHTML = `<button class="btn" id="loc-btn" type="button">${PIN_SVG}Share my location</button><p class="where-status" id="loc-msg" role="status"></p>`;
+      }
     }
     $('stub').addEventListener('click', async (e) => {
       if (!e.target.closest('#loc-btn')) return;
@@ -247,6 +268,7 @@
         if (cfg) {
           feeText = cfg.delivery_fee_cents % 100 ? money(cfg.delivery_fee_cents) : '$' + cfg.delivery_fee_cents / 100;
           $('fee-pill').textContent = `${feeText} flat delivery`;
+          if ($('fee-text')) $('fee-text').textContent = `${feeText} flat`;
           if ($('promo-fee')) $('promo-fee').textContent = feeText;
         }
         const sub = $('subtitle');
