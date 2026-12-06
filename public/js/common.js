@@ -453,10 +453,14 @@ function loadLeaflet() {
 /** Create a map in element #id centred on {lat,lng}. */
 async function makeMap(id, center, zoom = 15) {
   const L = await loadLeaflet();
-  const map = L.map(id).setView([center.lat, center.lng], zoom);
+  const el = typeof id === 'string' ? document.getElementById(id) : id;
+  const map = L.map(el).setView([center.lat, center.lng], zoom);
+  // detectRetina loads sharper tiles on phones; the pale board hides any 1px gap between tiles.
+  el.style.background = '#d4dadd';
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors',
+    maxZoom: 19, detectRetina: true, attribution: '&copy; OpenStreetMap contributors',
   }).addTo(map);
+  requestAnimationFrame(() => map.invalidateSize());
   return map;
 }
 

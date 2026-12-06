@@ -164,7 +164,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     check('confirmation shows the full copyable link, the delivery code, and hides the checkout form', [done.link === B + done.href, /^\d{4}$/.test(done.code), done.formHidden], [true, true, true]);
     await g.click('#track-btn'); await g.waitForSelector('.track-step'); await sleep(2500);
     const tr = await g.evaluate(() => ({ url: location.pathname, steps: [...document.querySelectorAll('.track-step')].map((e) => e.textContent.trim()), now: document.querySelector('.track-step.now') && document.querySelector('.track-step.now').textContent.trim(), map: !document.getElementById('map-wrap').hidden, pins: document.querySelectorAll('.leaflet-marker-icon').length, legend: [...document.querySelectorAll('#legend li')].map((e) => e.textContent), notes: document.getElementById('map-notes').innerText, title: document.getElementById('restaurant').textContent }));
-    check('tracking page lives at /t/<token> and shows the 6 steps with Order placed current', [/^\/t\/[a-f0-9]{32}$/.test(tr.url), tr.steps, tr.now], [true, ['Order placed', 'Accepted', 'Preparing', 'Picked up', 'On the way', 'Delivered'], 'Order placed']);
+    check('tracking page lives at /t/<token> and shows the 4 steps with Ordered current', [/^\/t\/[a-f0-9]{32}$/.test(tr.url), tr.steps, tr.now], [true, ['Ordered', 'Being made', 'Picked up and on the way', 'Delivered'], 'Ordered']);
     check('tracking map is visible before pickup with your pin + the restaurant pin, and says the driver dot comes later', [tr.map, tr.pins, tr.legend, /live dot appears once they pick up/.test(tr.notes)], [true, 2, ['You', 'Restaurant'], true]);
     await g.reload(); await g.waitForSelector('.track-step');
     check('reopening the link needs no login (reload works)', await g.evaluate(() => /Order #\d+/.test(document.getElementById('title').textContent)), true);
@@ -176,10 +176,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const now = new Date().toISOString();
     const drv = db.prepare("INSERT INTO drivers (name, phone, is_available, lat, lng, location_at, token, code) VALUES ('Jordan','5550001111',1,40.002,-74.998,?,'tok-flow','FLOW01')").run(now).lastInsertRowid;
     db.prepare("UPDATE orders SET status='out_for_delivery', driver_id=?, picked_up_at=?, on_the_way_at=? WHERE id=?").run(drv, now, now, oid);
-    await g.waitForFunction(() => document.querySelector('.track-step.now') && /On the way/.test(document.querySelector('.track-step.now').textContent), null, { timeout: 12000 });
+    // Make sure the server can see the write (same SQLite file, WAL) before watching the page refresh itself.
+    for (let i = 0; i < 25; i++) {
+      const seen = await fetch(B + '/api/track/' + tok).then((r) => r.json());
+      if (seen.stage === 'on_the_way') break;
+      if (i === 24) throw new Error('server did not see out_for_delivery (stage=' + seen.stage + ')');
+      await sleep(200);
+    }
+    await g.waitForFunction(() => document.querySelector('.track-step.now') && /Picked up and on the way/.test(document.querySelector('.track-step.now').textContent), null, { timeout: 20000 });
     await sleep(800);
-    const live = await g.evaluate(() => ({ done: document.querySelectorAll('.track-step.done').length, pins: document.querySelectorAll('.leaflet-marker-icon').length, legend: [...document.querySelectorAll('#legend li')].map((e) => e.textContent) }));
-    check('auto-refresh: status moves to On the way and the driver dot appears on the map', [live.done, live.pins, live.legend], [4, 3, ['You', 'Restaurant', 'Driver']]);
+    const live = await g.evaluate(() => ({ done: document.querySelectorAll('.track-step.done').length, pins: document.querySelectorAll('.leaflet-marker-icon').length, legend: [...document.querySelectorAll('#legend li')].map((e) => e.textContent), now: ((document.querySelector('.track-step.now')||{}).childNodes[0]||{}).textContent && document.querySelector('.track-step.now').childNodes[0].textContent.trim() }));
+    check('auto-refresh: status moves to Picked up and on the way and the driver dot appears on the map', [live.done, live.pins, live.legend, live.now], [2, 3, ['You', 'Restaurant', 'Driver'], 'Picked up and on the way']);
     // the driver's phone stops reporting: dot goes away and the page says so
     db.prepare("UPDATE drivers SET location_at = ? WHERE id = ?").run(new Date(Date.now() - 20 * 60000).toISOString(), drv);
     await sleep(5000);

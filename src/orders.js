@@ -144,25 +144,21 @@ function stage(order) {
 }
 
 /**
- * The 6 steps shown on the tracking page (a finer view of the 4 stages above):
- *   0 placed  1 accepted  2 preparing  3 picked up  4 on the way  5 delivered
- * Derived from status + the driver's timestamps, so no new columns are needed.
+ * Labels for the 4 steps on the customer tracking page (same grouping as stage()):
+ *   Ordered                    placed / accepted
+ *   Being made                 preparing
+ *   Picked up and on the way   out_for_delivery (picked up and on the way are one step)
+ *   Delivered                  delivered
  */
 const TRACK_STEPS = [
-  ['placed', 'Order placed'],
-  ['accepted', 'Accepted'],
-  ['preparing', 'Preparing'],
-  ['picked_up', 'Picked up'],
-  ['on_the_way', 'On the way'],
+  ['ordered', 'Ordered'],
+  ['being_made', 'Being made'],
+  ['on_the_way', 'Picked up and on the way'],
   ['delivered', 'Delivered'],
 ];
 function trackProgress(order) {
-  if (order.status === 'cancelled') return -1;
-  if (order.status === 'delivered') return 5;
-  if (order.status === 'out_for_delivery') return order.on_the_way_at ? 4 : 3;
-  if (order.status === 'preparing') return 2;
-  if (order.status === 'accepted') return 1;
-  return 0;
+  const s = stage(order);
+  return s === 'cancelled' ? -1 : STAGES.indexOf(s);
 }
 
 /** The platform's share of this order's delivery fee (from the checkout snapshot when present). */

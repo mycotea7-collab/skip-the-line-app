@@ -724,3 +724,18 @@ body.cust .where .stub p.where-status.error { color: var(--gold-light); }
 body.cust .where .stub p.where-fallback { margin: 10px 0 0; font: 400 14px/1.5 var(--font-head); color: #EDEDED; }
 body.cust .where .stub p.where-status:empty { display: none; }
 body.cust .where #stub { padding: 0; background: transparent; }
+
+/* Leaflet: hide the 1px hairline that can appear across a rounded, overflow-hidden map
+   (Chrome compositor + tile subpixel gaps, especially on retina). */
+body.cust .map {
+  isolation: isolate;
+  transform: translateZ(0);
+  -webkit-mask-image: -webkit-radial-gradient(#fff, #fff);
+  mask-image: radial-gradient(#fff, #fff);
+}
+body.cust .leaflet-container { background: #d4dadd; }
+body.cust .leaflet-container img.leaflet-tile,
+body.cust .leaflet-tile-container img {
+  max-width: none !important;
+  max-height: none !important;
+}
