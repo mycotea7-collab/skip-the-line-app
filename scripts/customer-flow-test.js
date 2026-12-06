@@ -30,6 +30,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.goto(B + '/'); await p.waitForSelector('.vend');
     let s = await st();
     check('home lists both restaurants, no All-restaurants button, dark by default', [s.vends, s.back, await p.evaluate(() => getComputedStyle(document.body).backgroundColor)], [2, false, 'rgb(18, 18, 18)']);
+    const fold = await p.evaluate(() => {
+      const tiles = [...document.querySelectorAll('.vend')];
+      const bar = document.querySelector('.tabbar');
+      const top = bar ? bar.getBoundingClientRect().top : innerHeight;
+      return {
+        n: tiles.length,
+        names: tiles.map((t) => t.querySelector('.name') && t.querySelector('.name').textContent),
+        vis: tiles.map((t) => { const r = t.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), on: r.top >= 0 && r.bottom <= top + 1 }; }),
+        barTop: Math.round(top),
+      };
+    });
+    check('home first screen (390x844) shows both restaurants without scrolling', [fold.n, fold.vis.every((v) => v.on), fold.names], [2, true, ['Demo Grill', 'Demo Tacos']]);
+
     await p.click('.vend[data-r="restaurant-1"] .store'); await p.waitForSelector('.vitem');
     s = await st();
     check('opening one restaurant removes the others (1 row, back button, hero hidden)', [s.vends, s.open, s.back, s.hero], [1, 1, true, false]);
@@ -122,7 +135,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
       const L = ([r, g, b]) => 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
       const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c.length < 4 || c[3] >= 0.99) return c.slice(0, 3); } return [18, 18, 18]; };
-      const sel = ['.where-eyebrow', '.where h2', '.where-lead', '.where-why', '.info-strip b', '#eta-text', 'h2.sec', '.store .name', '.store .meta .cu', '.store .meta .st', '.vend .badge.mono'];
+      const sel = ['.where h2', '.where-lead', '.where-why', '.info-strip b', '#eta-text', 'h2.sec', '.store .name', '.store .meta .cu', '.store .meta .st', '.vend .badge.mono'];
       return sel.map((q) => { const el = document.querySelector(q); if (!el) return [q, 0]; const fg = parse(getComputedStyle(el).color), bg = bgOf(el); const a = L(fg), b = L(bg); return [q, +((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toFixed(2)]; });
     });
     check('home text meets WCAG AA (4.5:1) on its own background', contrast.filter(([, r]) => r < 4.5), []);
@@ -144,6 +157,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await d.goto(B + '/checkout.html?r=restaurant-1'); await d.waitForSelector('#gps'); await sleep(900);
     const co = await d.evaluate(() => document.getElementById('loc-sec').innerText);
     check('checkout location step explains it in plain words', [/wherever you are/i.test(co), /driver can find you/i.test(co), /stops updating once your order is delivered/i.test(co)], [true, true, true]);
+    const order = await d.evaluate(() => {
+      const name = document.getElementById('name').getBoundingClientRect();
+      const phone = document.getElementById('phone').getBoundingClientRect();
+      const map = document.getElementById('map').getBoundingClientRect();
+      return { nameBeforeMap: name.top < map.top, phoneBeforeMap: phone.top < map.top, nameBeforePhone: name.top <= phone.top };
+    });
+    check('checkout puts name and phone above the map', order, { nameBeforeMap: true, phoneBeforeMap: true, nameBeforePhone: true });
     await d.click('#gps'); await sleep(700);
     check('checkout: denied location shows the fallback (tap the map + landmark)', await d.evaluate(() => [!document.getElementById('loc-fallback').hidden, /turned off/i.test(document.getElementById('gps-status').innerText), /landmark/i.test(document.getElementById('loc-fallback').innerText)]), [true, true, true]);
     await d.fill('#name', 'Sam Camper'); await d.fill('#phone', '5551234567'); await d.click('#place'); await sleep(400);

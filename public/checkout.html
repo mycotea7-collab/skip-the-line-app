@@ -20,7 +20,7 @@
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t;var l=new URLSearchParams(location.search).get("look")||localStorage.getItem("stl-look");if(l&&/^[abcd]$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
   <link rel="stylesheet" href="/css/shop.css?v=t172" />
   <link rel="stylesheet" href="/css/campside.css?v=t170" />
-  <link rel="stylesheet" href="/css/premium.css?v=t173" />
+  <link rel="stylesheet" href="/css/premium.css?v=t174" />
 </head>
 <body class="shop has-sticky cust">
   <header class="bar"><div class="wrap"><a class="back" id="back" href="/" aria-label="Back to menu">‹</a><span class="grow">Your order</span></div></header>
@@ -39,6 +39,14 @@
       <div id="custom-wrap" hidden><label>Custom amount ($)<input id="custom-tip" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" /></label></div>
     </section>
 
+    <section class="blk">
+      <div class="sec-h">Your details</div>
+      <label>Name<input id="name" autocomplete="name" /></label>
+      <label>Phone<input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(555) 555-5555" required /></label>
+      <label class="check"><input type="checkbox" id="sms" checked /> Text me updates</label>
+      <label>Notes for kitchen / driver<textarea id="notes" rows="1" placeholder="optional"></textarea></label>
+    </section>
+
     <section class="blk loc" id="loc-sec">
       <div class="sec-h">Where should we bring it?</div>
       <p class="where-lead">We deliver to <b>wherever you are</b>: your campsite, a spot on the lawn or near a stage. No street address needed.</p>
@@ -54,14 +62,6 @@
         <div class="row2"><label>City<input id="city" autocomplete="address-level2" /></label><label>ZIP<input id="zip" inputmode="numeric" autocomplete="postal-code" /></label></div>
       </details>
       <p class="error" id="loc-err"></p>
-    </section>
-
-    <section class="blk">
-      <div class="sec-h">Your details</div>
-      <label>Name<input id="name" autocomplete="name" /></label>
-      <label>Phone<input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(555) 555-5555" required /></label>
-      <label class="check"><input type="checkbox" id="sms" checked /> Text me updates</label>
-      <label>Notes for kitchen / driver<textarea id="notes" rows="1" placeholder="optional"></textarea></label>
     </section>
 
     <section class="blk" id="pay-sec" hidden>

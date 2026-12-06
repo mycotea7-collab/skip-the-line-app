@@ -24,7 +24,7 @@
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t;var l=new URLSearchParams(location.search).get("look")||localStorage.getItem("stl-look");if(l&&/^[abcd]$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
   <link rel="stylesheet" href="/css/shop.css?v=t172" />
   <link rel="stylesheet" href="/css/campside.css?v=t170" />
-  <link rel="stylesheet" href="/css/premium.css?v=t173" />
+  <link rel="stylesheet" href="/css/premium.css?v=t174" />
 </head>
 <body class="shop cust">
   <header class="bar"><div class="wrap"><a class="brand-name" href="/">Skip the Line</a><span class="fee" id="fee-pill">$10 flat delivery</span></div></header>
@@ -40,14 +40,18 @@
       <p class="sr-only">No account needed.</p>
     </section>
     <section class="where" id="where" aria-labelledby="where-h">
-      <p class="where-eyebrow">We come to you</p>
-      <h2 id="where-h">We deliver to wherever you are.</h2>
-      <p class="where-lead">At a campsite, on the lawn or near a stage? Share your location and your driver brings your food right to you. No street address needed.</p>
-      <div class="stub" id="stub">
-        <button class="btn" id="loc-btn" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 21s7-6.1 7-11.2A7 7 0 0 0 5 9.8C5 14.9 12 21 12 21z"/><circle cx="12" cy="10" r="2.6"/></svg>Share my location</button>
-        <p class="where-status" id="loc-msg" role="status"></p>
+      <div class="where-row">
+        <div class="where-copy">
+          <h2 id="where-h">We come to you</h2>
+          <p class="where-lead">We deliver to wherever you are.</p>
+        </div>
+        <div class="stub" id="stub">
+          <button class="btn" id="loc-btn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 21s7-6.1 7-11.2A7 7 0 0 0 5 9.8C5 14.9 12 21 12 21z"/><circle cx="12" cy="10" r="2.6"/></svg>Share my location</button>
+        </div>
       </div>
-      <p class="where-why">So your driver can find you. We only use it for your order, and it stops updating once your order is delivered.</p>
+      <p class="where-status" id="loc-msg" role="status"></p>
+      <p class="where-fallback" id="where-fallback" hidden><b>You can still order.</b> At checkout, drop a pin and add a landmark, like &ldquo;blue tent by the main stage&rdquo;.</p>
+      <p class="where-why">So your driver can find you. It stops updating once your order is delivered.</p>
     </section>
     <div class="info-strip" id="info-strip">
       <div class="eta" id="eta-strip">
@@ -239,20 +243,26 @@
     }
     const PIN_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 21s7-6.1 7-11.2A7 7 0 0 0 5 9.8C5 14.9 12 21 12 21z"/><circle cx="12" cy="10" r="2.6"/></svg>';
     function paintLoc(msg, err) {
-      const l = DeliveryLoc.load(), stub = $('stub');
+      const l = DeliveryLoc.load(), stub = $('stub'), status = $('loc-msg'), fall = $('where-fallback');
       stub.classList.toggle('set', Boolean(l && !err));
       stub.classList.toggle('bad', Boolean(err));
       $('where').classList.toggle('set', Boolean(l && !err));
+      $('where').classList.toggle('bad', Boolean(err));
       if (err) {
-        // Denied or unavailable: say why, and show the way to order anyway.
-        stub.innerHTML = `<button class="btn" id="loc-btn" type="button">${PIN_SVG}Try again</button>
-          <p class="where-status error" id="loc-msg" role="status">${esc(msg)}</p>
-          <p class="where-fallback"><b>You can still order.</b> At checkout, tap the map to drop a pin where you are and describe a landmark, like &ldquo;blue tent by the main stage&rdquo;.</p>`;
+        stub.innerHTML = `<button class="btn" id="loc-btn" type="button">${PIN_SVG}Try again</button>`;
+        status.className = 'where-status error';
+        status.textContent = msg;
+        fall.hidden = false;
       } else if (l) {
-        stub.innerHTML = `<button class="btn line" id="loc-btn" type="button">${PIN_SVG}Update my location</button>
-          <p class="where-status ok" id="loc-msg" role="status"><span aria-hidden="true">✓</span> Location saved. Your driver will come to this spot.</p>`;
+        stub.innerHTML = `<button class="btn line" id="loc-btn" type="button">${PIN_SVG}Update</button>`;
+        status.className = 'where-status ok';
+        status.innerHTML = '<span aria-hidden="true">✓</span> Location saved';
+        fall.hidden = true;
       } else {
-        stub.innerHTML = `<button class="btn" id="loc-btn" type="button">${PIN_SVG}Share my location</button><p class="where-status" id="loc-msg" role="status"></p>`;
+        stub.innerHTML = `<button class="btn" id="loc-btn" type="button">${PIN_SVG}Share my location</button>`;
+        status.className = 'where-status';
+        status.textContent = '';
+        fall.hidden = true;
       }
     }
     $('stub').addEventListener('click', async (e) => {

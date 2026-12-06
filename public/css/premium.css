@@ -739,3 +739,41 @@ body.cust .leaflet-tile-container img {
   max-width: none !important;
   max-height: none !important;
 }
+
+/* =====================================================================
+   t174 — compact first screen: short "We come to you" + both restaurants visible
+   on a 390×844 phone without scrolling. Look A is unchanged (charcoal + red).
+   ===================================================================== */
+body.cust .hero { min-height: 118px; }
+body.cust .hero-mark { padding: 16px 16px 12px; }
+body.cust .script-stack span:first-child { font-size: clamp(28px, 8.5vw, 36px); }
+body.cust .script-stack span:last-child { font-size: clamp(42px, 13vw, 56px); margin-top: 0; }
+body.cust .hero-tag { margin: 8px 0 0; font: 800 11px/1 var(--font-head); letter-spacing: .22em; }
+
+body.cust .where { margin: 8px 12px 0; padding: 10px 12px 8px; border-radius: 12px; }
+body.cust .where-row { display: flex; align-items: center; gap: 10px; }
+body.cust .where-copy { flex: 1; min-width: 0; }
+body.cust .where h2 { margin: 0; font: 700 16px/1.2 var(--font-head); letter-spacing: -.02em; color: #fff; }
+body.cust .where-lead { margin: 2px 0 0; font: 400 13px/1.35 var(--font-head); color: #E6E6E6; }
+body.cust .where .stub { display: block; margin: 0; padding: 0; flex: none; }
+body.cust .where .btn { width: auto; min-height: 36px; padding: 0 12px; margin: 0; border-radius: 18px; font: 700 13px var(--font-head); gap: 6px; }
+body.cust .where .btn.line { background: transparent; color: #fff; border: 1.5px solid var(--gold-line); box-shadow: none; }
+body.cust .where-status { margin: 6px 0 0; font: 600 12px/1.35 var(--font-head); color: #E6E6E6; }
+body.cust .where-status:empty { display: none; }
+body.cust .where-status.ok { color: var(--ok); }
+body.cust .where-status.error { color: var(--gold-light); }
+body.cust .where-fallback { margin: 6px 0 0; padding: 8px 10px; font: 400 12px/1.4 var(--font-head); color: #EDEDED; }
+body.cust .where-fallback[hidden] { display: none; }
+body.cust .where-why { margin: 6px 0 0; font: 400 11px/1.35 var(--font-head); color: var(--muted); }
+
+body.cust .info-strip { margin-top: 8px; min-height: 0; }
+body.cust .info-strip > * { padding: 6px 12px; min-height: 48px; }
+body.cust .promo { margin: 8px 12px 0; height: 72px; }
+body.cust .price-badge { top: 8px; left: 8px; padding: 6px 10px; }
+body.cust .price-badge b { font-size: 18px; }
+body.cust h2.sec { margin: 10px 12px 6px; }
+body.cust .stores { margin: 0 12px 8px; gap: 10px; }
+body.cust .store .cover { height: 96px; }
+body.cust .store .badge { width: 68px; height: 68px; }
+body.cust .store .badge.mono { font-size: 24px; }
+body.cust .store .info { padding: 8px 10px 10px; }
