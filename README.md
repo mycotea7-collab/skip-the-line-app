@@ -484,3 +484,14 @@ Whole-site restyle after the "Campside" demo page, keeping the name SKIP THE LIN
 - **Sticky pink cart bar** on the home and menu pages; checkout, tip splits, fees and caps are unchanged.
 - Pill tabs, yellow fee badge, focus outlines, safe-area padding, light/dark on every page (kitchen
   tickets stay light so they read at a glance). The old tie-dye background was removed.
+
+
+## Customer look (t170, branch `premium-dark`)
+The customer pages (home, menu, checkout, tracking, lookup, about) load `public/css/premium.css` last, scoped to `body.cust`:
+warm near-black, champagne gold (`#c9a96e`, metallic gradient `#8a6a2f` to `#e6cf95` to `#b08d4a` on the wordmark, headline and ETA), Inter (bundled in `/fonts`), and a very faint Flower of Life / Metatron line tile (`/img/sacred-geometry.svg`, masked, about 6.5% opacity).
+Dark is the default; the header toggle gives an ivory light mode. The restaurant, driver and admin pages are untouched.
+
+- **One restaurant per order.** Opening a restaurant on the home page hides the others (`All restaurants` brings them back). Opening or adding from a second restaurant while another has items asks to clear that cart (`ensureSingleRestaurant` in `common.js`). The server also refuses a quote/order whose lines name a different restaurant than the order (`400`, code `ONE_RESTAURANT`); checkout tags every line with its restaurant id.
+- **Default tip.** Checkout starts on the middle percent chip (20% with the 10/20/30 presets). No tip and Custom stay available. In-app tips are still split by `TIP_DRIVER_PERCENT`.
+- **Cart bar.** Hidden when the cart is empty; for a closed or paused restaurant that still holds items it stays, says the restaurant is closed and the cart is saved, and has Clear.
+- Tests: `bash scripts/smoke-test.sh` (static + API) and `node scripts/customer-flow-test.js` (phone-width browser flow; needs Playwright + Chrome, skips otherwise).

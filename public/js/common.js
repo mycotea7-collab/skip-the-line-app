@@ -1,4 +1,4 @@
-const APP_BUILD = 't169';
+const APP_BUILD = 't170';
 /* common.js - helpers shared by all pages: brand header, money formatting,
  * API calls, cart storage. */
 
@@ -419,12 +419,12 @@ async function renderBrand() {
   const back = h.dataset.back ? `<a class="back" href="${esc(h.dataset.back)}">‹ ${esc(h.dataset.backLabel || 'Back')}</a>` : '';
   const tag = h.dataset.tagline ? '<div class="tagline">Festival food, brought to you</div>' : '';
   h.innerHTML = `${back}<a class="logo" href="/">Skip the <b>Line</b></a>${tag}
-    <span class="pill" id="fee-pill">$10 delivery</span>`;
+    <span class="pill" id="fee-pill">$10 ${document.body.classList.contains('cust') ? 'flat ' : ''}delivery</span>`;
   // (The old wood-plank divider was dropped for a cleaner look.)
   try {
     const cfg = await api('/api/config');
     const fee = cfg.delivery_fee_cents % 100 ? money(cfg.delivery_fee_cents) : '$' + cfg.delivery_fee_cents / 100;
-    document.getElementById('fee-pill').textContent = `${fee} delivery`;
+    document.getElementById('fee-pill').textContent = `${fee} ${document.body.classList.contains('cust') ? 'flat ' : ''}delivery`;
   } catch {}
 }
 document.addEventListener('DOMContentLoaded', renderBrand);
@@ -716,11 +716,13 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 else paintBuild();
 
 
-/* ---------- t169: light / dark switch, restaurant emoji tiles ---------- */
+/* ---------- t170: light / dark switch, restaurant emoji tiles ---------- */
 /** Light or dark follows the phone; the round button in the header overrides it (remembered in this browser). */
 function themeIsDark() {
   const t = document.documentElement.dataset.theme;
-  return t ? t === 'dark' : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  if (t) return t === 'dark';
+  if (document.body && document.body.classList.contains('cust')) return true;   // customer pages are dark unless chosen otherwise
+  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 function initThemeButton() {
   if (document.querySelector('.theme-btn')) return;
@@ -755,4 +757,64 @@ function logoInner(r) {
   const hit = FOOD_EMOJI.find(([re]) => re.test(`${r.cuisine || ''} ${r.name || ''}`));
   if (hit) return hit[1];
   return esc((r.logo_text || String(r.name || '').split(/\s+/).map((w) => w[0]).join('').slice(0, 2)).toUpperCase());
+}
+
+/* ---------- t170: customer pages: monogram tiles, one restaurant per order ---------- */
+/** Clean monogram (or the restaurant's photo) for customer tiles: no emoji. */
+function logoMono(r) {
+  if (r.image) return `<img src="${esc(r.image)}" alt="" loading="lazy" />`;
+  const t = String(r.logo_text || '').replace(/\p{Extended_Pictographic}/gu, '').trim();
+  return esc((t || String(r.name || '').split(/\s+/).map((w) => w[0]).join('')).slice(0, 2).toUpperCase());
+}
+
+/** Small confirm dialog (replaces window.confirm). Resolves true / false. */
+function stlConfirm({ title, body, yes, no }) {
+  return new Promise((resolve) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'stl-modal';
+    wrap.innerHTML = `<div class="stl-modal-card" role="alertdialog" aria-modal="true" aria-labelledby="stl-m-t">
+      <h2 id="stl-m-t">${esc(title)}</h2><p>${esc(body)}</p>
+      <div class="stl-modal-btns"><button type="button" class="stl-no">${esc(no)}</button><button type="button" class="stl-yes">${esc(yes)}</button></div></div>`;
+    const done = (v) => { document.removeEventListener('keydown', onKey); wrap.remove(); resolve(v); };
+    const onKey = (e) => { if (e.key === 'Escape') done(false); };
+    wrap.querySelector('.stl-no').onclick = () => done(false);
+    wrap.querySelector('.stl-yes').onclick = () => done(true);
+    wrap.addEventListener('click', (e) => { if (e.target === wrap) done(false); });
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(wrap);
+    wrap.querySelector('.stl-yes').focus();
+  });
+}
+
+/** Restaurants (other than rid) that already have items in this browser's cart. */
+function otherCarts(rid, eventId) {
+  const out = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k || !k.startsWith('cart-') || k === Cart.key(rid)) continue;
+    const id = k.slice(5);
+    const n = Cart.count(Cart.load(id, eventId));
+    if (n) out.push({ id, count: n });
+  }
+  return out;
+}
+
+/**
+ * One restaurant per order. Call before adding to / opening a restaurant's cart. If another
+ * restaurant already has items, ask; on yes those carts are emptied. Resolves true when it is fine to go on.
+ */
+async function ensureSingleRestaurant(rid, eventId, toName) {
+  const others = otherCarts(rid, eventId);
+  if (!others.length) return true;
+  let names = {};
+  try { (await api('/api/restaurants')).restaurants.forEach((r) => { names[r.id] = r.name; }); } catch {}
+  const from = others.map((o) => names[o.id] || 'another restaurant').join(' and ');
+  const n = others.reduce((t, o) => t + o.count, 0);
+  const ok = await stlConfirm({
+    title: `Switch to ${toName || 'this restaurant'}?`,
+    body: `One order can come from one restaurant. Your cart from ${from} (${n} item${n === 1 ? '' : 's'}) will be cleared.`,
+    yes: 'Clear cart and switch', no: 'Keep my cart',
+  });
+  if (ok) others.forEach((o) => Cart.clear(o.id));
+  return ok;
 }

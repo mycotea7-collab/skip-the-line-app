@@ -8,7 +8,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#f1f4ec" />
+  <meta name="theme-color" content="#0e0d0b" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -18,11 +18,12 @@
   <title>Menu | Skip the Line</title>
   <meta name="description" content="Restaurant menu on Skip the Line: festival food, brought to you." />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/shop.css?v=t169" />
-  <link rel="stylesheet" href="/css/campside.css?v=t169" />
+  <link rel="stylesheet" href="/css/shop.css?v=t170" />
+  <link rel="stylesheet" href="/css/campside.css?v=t170" />
+  <link rel="stylesheet" href="/css/premium.css?v=t170" />
 </head>
-<body class="shop">
-  <header class="bar"><div class="wrap"><a class="back" href="/" aria-label="Back to restaurants">‹</a><a class="brand-name" href="/">Skip the <b>Line</b></a><span class="fee" id="fee-pill">$10 delivery</span></div></header>
+<body class="shop cust">
+  <header class="bar"><div class="wrap"><a class="back" href="/" aria-label="Back to restaurants">‹</a><a class="brand-name" href="/">Skip the <b>Line</b></a><span class="fee" id="fee-pill">$10 flat delivery</span></div></header>
   <main class="wrap menu-main">
     <section class="rhead" id="rhead">
       <div class="logo" id="logo"></div>
@@ -54,7 +55,7 @@
     </div>
   </div>
 
-  <script src="/js/common.js?v=t169"></script>
+  <script src="/js/common.js?v=t170"></script>
   <script>
     const rid = param('r') || '';
     const $ = (id) => document.getElementById(id);
@@ -158,8 +159,10 @@
     $('s-close').onclick = closeSheet; $('scrim').onclick = closeSheet;
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheetItem) closeSheet(); });
     $('s-note').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('s-add').click(); } });
-    $('s-add').onclick = () => {
+    $('s-add').onclick = async () => {
       if (!sheetItem) return;
+      // One restaurant per order: if another restaurant's cart has items, confirm before it is cleared.
+      if (!(await ensureSingleRestaurant(rid, restaurant.eventId, restaurant.name))) return;
       Cart.add(cart, sheetItem.id, $('s-note').value, sheetQty);
       Cart.save(cart);
       closeSheet(); render();
@@ -169,10 +172,10 @@
       restaurant = r;
       document.title = `${r.name} | Skip the Line`;
       $('name').textContent = r.name;
-      $('logo').innerHTML = logoInner(r);
+      $('logo').innerHTML = logoMono(r);
       let fee = '$10';
       try { const cfg = await api('/api/config'); fee = cfg.delivery_fee_cents % 100 ? money(cfg.delivery_fee_cents) : '$' + cfg.delivery_fee_cents / 100; } catch {}
-      $('fee-pill').textContent = `${fee} delivery`;
+      $('fee-pill').textContent = `${fee} flat delivery`;
       const w = r.open ? r.window : (r.window || null);
       const bits = [];
       if (!r.listed) bits.push('<b>Menu coming soon</b>');

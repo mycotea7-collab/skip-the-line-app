@@ -122,8 +122,21 @@ router.get('/restaurants/:id', (req, res) => {
 
 router.get('/zone-check', (req, res) => res.json(checkZone(req.query.zip, true)));
 
+/**
+ * One restaurant per order. The order names ONE restaurant_id, and every item is priced from that restaurant's menu.
+ * A client may also tag each line with the restaurant it came from; if any line says a different one
+ * (a cart that mixed two restaurants), the whole request is refused instead of silently re-pricing it.
+ */
+function mixedRestaurants(body) {
+  const rid = String((body && body.restaurant_id) || '');
+  const lines = Array.isArray(body && body.items) ? body.items : [];
+  return lines.some((l) => l && l.restaurant_id != null && String(l.restaurant_id) !== rid);
+}
+const ONE_RESTAURANT_MSG = 'One order can only include items from one restaurant. Clear your cart and start again at the restaurant you want.';
+
 router.post('/quote', (req, res, next) => {
   try {
+    if (mixedRestaurants(req.body)) return res.status(400).json({ error: ONE_RESTAURANT_MSG, code: 'ONE_RESTAURANT' });
     const r = events.getActiveRestaurant(req.body.restaurant_id);
     if (!r || !events.isListed(r)) return res.status(404).json({ error: 'Restaurant not open.' });
     res.json(priceCart(r, req.body.items, req.body.tip_cents));
@@ -154,6 +167,7 @@ function clean(v, max) {
 router.post('/orders', async (req, res, next) => {
   try {
     const b = req.body || {};
+    if (mixedRestaurants(b)) return res.status(400).json({ error: ONE_RESTAURANT_MSG, code: 'ONE_RESTAURANT' });
     const ev = events.getActiveEvent();
     const restaurant = events.getActiveRestaurant(b.restaurant_id);
     if (!ev || !restaurant || !events.isListed(restaurant)) {
