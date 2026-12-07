@@ -120,7 +120,7 @@ router.get('/events/:id/slots', (req, res) => {
       id: r.id, name: r.name, listed: events.isListed(r), items: r.menu.length, image: r.image || '',
       fulfillment: events.fulfillmentOf(r),
       menu: (r.menu || []).map((m) => ({ id: m.id, name: m.name, image: m.image || '', image_credit: m.image_credit || null, available: m.available !== false, price: m.price, description: m.description || '', category: m.category || 'Menu' })),
-      has_pin: Number.isFinite(r.lat), window_open: Boolean(open),
+      has_pin: Number.isFinite(r.lat), lat: Number.isFinite(r.lat) ? r.lat : null, lng: Number.isFinite(r.lng) ? r.lng : null, window_open: Boolean(open),
       window_offset: batches.windowOffset(r),
       window_minutes: batches.windowMinutes(r),
       prep_minutes: batches.prepMinutes(r),
@@ -226,6 +226,10 @@ router.put('/events/:id/slots/:rid', (req, res) => {
     if (mode !== 'partner' && mode !== 'in_person') return res.status(400).json({ error: 'Pick Partner (has portal) or I order in person.' });
     fields.fulfillment = mode;
   }
+  if (req.body && (req.body.lat !== undefined || req.body.lng !== undefined)) {
+    try { Object.assign(fields, events.parsePin(req.body.lat, req.body.lng)); }
+    catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+  }
   if (!Object.keys(fields).length) return res.status(400).json({ error: 'Nothing to save.' });
   demoSeed.applyNameSideEffects(current, fields);
   let saved;
@@ -248,6 +252,9 @@ router.put('/events/:id/slots/:rid', (req, res) => {
     hourly_cap: batches.hourlyCap(saved),
     hours: saved.hours || null,
     fulfillment: events.fulfillmentOf(saved),
+    lat: Number.isFinite(saved.lat) ? saved.lat : null,
+    lng: Number.isFinite(saved.lng) ? saved.lng : null,
+    has_pin: Number.isFinite(saved.lat) && Number.isFinite(saved.lng),
     uses_global_window: saved.window_minutes == null,
     uses_global_prep: saved.prep_minutes == null,
     uses_global_cap: saved.hourly_cap == null,

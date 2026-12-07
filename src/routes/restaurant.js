@@ -9,7 +9,7 @@
  *   POST /api/restaurant/:rid/orders/:oid/cancel cancel one order (before pickup)
  *   PUT  /api/restaurant/:rid/menu               { menu }   add / edit items + prices, sold-out per item
  *   POST /api/restaurant/:rid/sales              { paused } "Stop taking orders" (cap off sales) / resume
- *   PUT  /api/restaurant/:rid/profile            { name, tagline, cuisine, hourly_cap, hours }  (window times: organizer only)  rename / orders-per-hour limit / opening hours
+ *   PUT  /api/restaurant/:rid/profile            { name, tagline, cuisine, hourly_cap, hours, image, lat, lng }  (window times: organizer only)  rename / orders-per-hour limit / opening hours
  *   GET  /api/restaurant/:rid/sales              items sold + dollars per day (to settle up with the owner)
  */
 const express = require('express');
@@ -95,7 +95,8 @@ router.get('/:rid/dashboard', (req, res) => {
     .get(s.eventId, s.rid);
   res.json({
     event_id: s.eventId,
-    restaurant: { id: s.r.id, name: s.r.name, tagline: s.r.tagline || '', cuisine: s.r.cuisine || '', hourly_cap: batches.hourlyCap(s.r), window_offset: batches.windowOffset(s.r), hours: s.r.hours || null, hours_open: events.hoursState(s.r).open, logo_text: s.r.logo_text || '', listed: events.isListed(s.r), paused: Boolean(s.r.paused), menu: s.r.menu, image: s.r.image || '', demo: demoSeed.looksLikeDemo(s.r) },
+    restaurant: { id: s.r.id, name: s.r.name, tagline: s.r.tagline || '', cuisine: s.r.cuisine || '', hourly_cap: batches.hourlyCap(s.r), window_offset: batches.windowOffset(s.r), hours: s.r.hours || null, hours_open: events.hoursState(s.r).open, logo_text: s.r.logo_text || '', listed: events.isListed(s.r), paused: Boolean(s.r.paused), menu: s.r.menu, image: s.r.image || '', lat: Number.isFinite(s.r.lat) ? s.r.lat : null, lng: Number.isFinite(s.r.lng) ? s.r.lng : null, demo: demoSeed.looksLikeDemo(s.r) },
+    event_location: (events.loadEvent(s.eventId) || {}).location || null,
     window_minutes: batches.windowMinutes(s.r),
     prep_minutes: batches.prepMinutes(s.r),
     tip_restaurant_percent: settings.live().tip_restaurant_percent,
@@ -252,10 +253,15 @@ router.put('/:rid/profile', (req, res) => {
     try { fields.image = validateLogo(req.body.image); }
     catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
   }
+  // Map pin: { lat, lng } sets it, { lat: null, lng: null } clears it. Shown on the customer's tracking map.
+  if (req.body && (req.body.lat !== undefined || req.body.lng !== undefined)) {
+    try { Object.assign(fields, events.parsePin(req.body.lat, req.body.lng)); }
+    catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+  }
   if (!Object.keys(fields).length) return res.status(400).json({ error: 'Type your restaurant name.' });
   demoSeed.applyNameSideEffects(s.r, fields);
   const saved = events.updateRestaurant(s.eventId, s.rid, fields);
-  res.json({ name: saved.name, tagline: saved.tagline || '', cuisine: saved.cuisine || '', logo_text: saved.logo_text || '', image: saved.image || '', hourly_cap: batches.hourlyCap(saved), window_offset: batches.windowOffset(saved), hours: saved.hours || null, listed: events.isListed(saved), demo: demoSeed.looksLikeDemo(saved) });
+  res.json({ lat: Number.isFinite(saved.lat) ? saved.lat : null, lng: Number.isFinite(saved.lng) ? saved.lng : null, name: saved.name, tagline: saved.tagline || '', cuisine: saved.cuisine || '', logo_text: saved.logo_text || '', image: saved.image || '', hourly_cap: batches.hourlyCap(saved), window_offset: batches.windowOffset(saved), hours: saved.hours || null, listed: events.isListed(saved), demo: demoSeed.looksLikeDemo(saved) });
 });
 
 /**

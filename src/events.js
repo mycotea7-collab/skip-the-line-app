@@ -335,11 +335,26 @@ function ensureStarterEvent() {
   return ev;
 }
 
+/**
+ * Restaurant map pin. Accepts { lat, lng } as numbers or numeric text; both blank/null clears the pin.
+ * Returns { lat, lng } (clean numbers, 6 decimals) or { lat: null, lng: null }; throws a 400 on anything else.
+ */
+function parsePin(latIn, lngIn) {
+  const blank = (v) => v === null || v === undefined || v === '';
+  if (blank(latIn) && blank(lngIn)) return { lat: null, lng: null };
+  const lat = Number(latIn), lng = Number(lngIn);
+  if (blank(latIn) || blank(lngIn) || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    throw Object.assign(new Error('Pick a spot on the map or use your current location.'), { status: 400 });
+  }
+  return { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 };
+}
+
 module.exports = {
   ensureStarterEvent,
   hoursState,
   minutesInZone,
   HHMM,
+  parsePin,
   normaliseMenu,
   validateEvent,
   isListed,

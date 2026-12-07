@@ -14,7 +14,7 @@
 <html lang="en">
 <head>
     <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#f1f4ec" />
+  <meta name="theme-color" content="#121212" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -27,6 +27,7 @@
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
   <link rel="stylesheet" href="/css/style.css?v=t172" />
   <link rel="stylesheet" href="/css/campside.css?v=t170" />
+  <link rel="stylesheet" href="/css/portal.css?v=t175" />
 </head>
 <body class="portal">
   <main>
@@ -52,39 +53,18 @@
     </div>
 
     <div id="desk">
-      <nav class="tabbar" id="tabs">
-        <button type="button" id="tab-orders" class="on"><i>🧾</i><span>Orders</span><b class="n" id="n-orders"></b></button>
-        <button type="button" id="tab-prep"><i>🍳</i><span>Prep</span><b class="n" id="n-prep"></b></button>
-        <button type="button" id="tab-pickup"><i>🚚</i><span>Pickup</span><b class="n" id="n-pickup"></b></button>
-        <button type="button" id="tab-menu"><i>⚙️</i><span>Menu</span></button>
-        <button type="button" id="tab-sales" hidden>Sales</button>
-      </nav>
-      <div class="vrow"><div class="vname" id="rname-white">Your restaurant</div><select id="picker" hidden></select></div>
+      <header class="phead">
+        <div class="phead-top"><span class="pbrand">Skip the Line</span><span class="ptag">Vendor portal</span></div>
+        <div class="vrow"><div class="logo-dot head-dot" id="head-logo">?</div><div class="vname" id="rname-white">Your restaurant</div><select id="picker" hidden></select><span class="open-pill" id="open-pill" hidden></span></div>
+      </header>
       <p class="state" id="live-note"></p>
 
-      <div id="pane-orders"><div id="top"></div><div id="k-orders" class="kds-wrap"></div></div>
+      <div id="pane-orders"><div id="top"></div><div id="new-bar" class="newbar" hidden></div><div id="k-orders" class="kds-wrap"></div><div id="tools"></div></div>
       <div id="pane-prep" hidden><div class="paper" id="k-prep"></div></div>
       <div id="pane-pickup" hidden><div class="paper" id="k-pickup"></div></div>
       <div id="pane-sales" hidden><div id="k-sales"></div></div>
 
       <div id="pane-menu" hidden>
-        <section class="card set">
-          <div class="su-head">
-            <label class="logo-pick" title="Change logo"><div class="logo-dot" id="logo-dot">?</div><input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp" hidden /></label>
-            <div class="grow"><input name="name" id="p-name" placeholder="Restaurant name" autocomplete="off" /><input name="cuisine" id="p-cuisine" placeholder="Cuisine, e.g. Pizza (shown on your card)" maxlength="40" autocomplete="off" /><input name="tagline" id="p-tagline" placeholder="Tagline (optional)" autocomplete="off" /></div>
-            <button type="button" class="small secondary" id="logo-remove" hidden title="Remove logo">✕ Logo</button>
-          </div>
-          <div class="row3">
-            <label>Opens<select id="h-open"></select></label>
-            <label>Closes<select id="h-close"></select></label>
-            <label>Order limit<div class="stepnum"><button type="button" id="cap-minus" aria-label="Fewer">−</button><input id="cap" inputmode="numeric" value="20" aria-label="orders / hour" /><button type="button" id="cap-plus" aria-label="More">+</button></div></label>
-          </div>
-          <p class="muted" id="hours-msg"></p>
-          <p class="muted" id="cap-msg" hidden></p>
-          <div class="logo-url-row"><input id="logo-url" type="url" inputmode="url" placeholder="Or paste a logo link (https://…)" aria-label="Logo link" autocomplete="off" /><button type="button" class="small secondary" id="logo-url-save">Use link</button></div>
-          <p id="logo-msg" class="muted" hidden></p>
-          <p id="profile-msg" class="muted" hidden></p>
-        </section>
         <section class="card set">
           <div class="mhead"><span></span><span>Item</span><span>Price</span><span>Stock</span><span></span></div>
           <button type="button" class="fill-photos" id="fill-photos">Fill missing photos</button>
@@ -99,9 +79,53 @@
           <p id="menu-msg" class="center"></p>
           <p class="muted photo-note">Add a photo of each dish so it shows on the menu. Photos are saved with the menu. On the free host they are wiped when the site sleeps or updates — the $7 plan keeps them.</p>
         </section>
+      </div>
+      <div id="pane-settings" hidden>
+        <section class="card set">
+          <h3 class="sec-h">Your restaurant</h3>
+          <div class="grow stack"><input name="name" id="p-name" placeholder="Restaurant name" autocomplete="off" aria-label="Restaurant name" /><input name="cuisine" id="p-cuisine" placeholder="Cuisine, e.g. Pizza (shown on your card)" maxlength="40" autocomplete="off" aria-label="Cuisine" /><input name="tagline" id="p-tagline" placeholder="Tagline (optional)" autocomplete="off" aria-label="Tagline" /></div>
+          <p id="profile-msg" class="muted" hidden></p>
+        </section>
+        <section class="card set">
+          <h3 class="sec-h">Logo</h3>
+          <div class="logo-line">
+            <label class="logo-pick" title="Change logo"><div class="logo-dot" id="logo-dot">?</div><input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp" hidden /></label>
+            <div class="logo-btns"><label class="photo-btn" for="logo-file">Upload a logo</label><button type="button" class="small secondary" id="logo-remove" hidden title="Remove logo">Remove logo</button></div>
+          </div>
+          <div class="logo-url-row"><input id="logo-url" type="url" inputmode="url" placeholder="Or paste a logo link (https://…)" aria-label="Logo link" autocomplete="off" /><button type="button" class="small secondary" id="logo-url-save">Use link</button></div>
+          <p id="logo-msg" class="muted" hidden></p>
+        </section>
+        <section class="card set">
+          <h3 class="sec-h">Hours &amp; order limit</h3>
+          <div class="row3">
+            <label>Opens<select id="h-open"></select></label>
+            <label>Closes<select id="h-close"></select></label>
+            <label>Order limit<div class="stepnum"><button type="button" id="cap-minus" aria-label="Fewer">−</button><input id="cap" inputmode="numeric" value="20" aria-label="orders / hour" /><button type="button" id="cap-plus" aria-label="More">+</button></div></label>
+          </div>
+          <p class="muted" id="hours-msg"></p>
+          <p class="muted" id="cap-msg" hidden></p>
+        </section>
+        <section class="card set loc-card" id="loc-card">
+          <h3 class="sec-h">Pickup location</h3>
+          <p class="muted">Customers see this pin on their tracking map, so they know where their food comes from.</p>
+          <p class="loc-status" id="loc-status">Not set yet</p>
+          <button type="button" class="big-btn block" id="loc-gps">Use my current location</button>
+          <p class="loc-or">or tap the map to drop the pin</p>
+          <div class="loc-map" id="loc-map"></div>
+          <div class="loc-actions"><button type="button" id="loc-save" disabled>Save location</button><button type="button" class="secondary" id="loc-clear" hidden>Remove pin</button></div>
+          <p id="loc-msg" class="muted" hidden></p>
+        </section>
         <details class="card" id="sales-sec"><summary>Sales</summary><div id="k-sales-copy"></div></details>
         <button type="button" class="secondary block" id="signout">Sign out</button>
       </div>
+      <nav class="tabbar" id="tabs" aria-label="Portal sections">
+        <button type="button" id="tab-orders" class="on"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1z"/><path d="M9 8h6M9 12h6"/></svg></i><span>Orders</span><b class="n" id="n-orders"></b></button>
+        <button type="button" id="tab-prep"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16v2a6 6 0 0 1-6 6h-4a6 6 0 0 1-6-6v-2z"/><path d="M9 7c0-1.5 1.5-1.5 1.5-3M13.5 7c0-1.5 1.5-1.5 1.5-3"/></svg></i><span>Prep</span><b class="n" id="n-prep"></b></button>
+        <button type="button" id="tab-pickup"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7.5" cy="17.5" r="1.8"/><circle cx="17.5" cy="17.5" r="1.8"/></svg></i><span>Pickup</span><b class="n" id="n-pickup"></b></button>
+        <button type="button" id="tab-menu"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h14"/></svg></i><span>Menu</span></button>
+        <button type="button" id="tab-settings"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg></i><span>Settings</span></button>
+        <button type="button" id="tab-sales" hidden>Sales</button>
+      </nav>
       <a class="link" href="/">‹ Back to customer view</a>
     </div>
   </main>
@@ -184,6 +208,8 @@
       }
       return null;
     };
+    // "7:34–8:00 PM" (drops the first AM/PM when both ends share it)
+    const winText = (x) => { const a = clock(x.opens_at), b = clock(x.closes_at); return a.slice(-2) === b.slice(-2) ? `${a.slice(0, -3)}–${b}` : `${a}–${b}`; };
     const range = (x) => `<b>${clock(x.opens_at)}–${clock(x.closes_at)}</b>`;
     function stateChip(x) {
       return x.status === 'open' ? `<span class="chip-s go">Open · closes in <span data-mins="${esc(x.closes_at)}">${minsLeft(x.closes_at)}</span> min</span>`
@@ -192,6 +218,21 @@
         : x.status === 'ready' ? '<span class="chip-s go">Ready</span>'
         : `<span class="chip-s">${esc(x.status_label)}</span>`;
     }
+    // Where an order is right now, in kitchen words: new (just placed, window still open) -> in queue -> cooking -> ready -> picked up.
+    const NEW_SECS = 180;
+    const seenKey = () => `stl-seen-${rid}`;
+    const seenSet = () => { try { return new Set(JSON.parse(sessionStorage.getItem(seenKey()) || '[]')); } catch (e) { return new Set(); } };
+    const markSeen = (id) => { const set = seenSet(); set.add(Number(id)); try { sessionStorage.setItem(seenKey(), JSON.stringify([...set].slice(-300))); } catch (e) {} };
+    const STATE_LABEL = { new: 'New', queue: 'In queue', cooking: 'Cooking', ready: 'Ready', done: 'Picked up' };
+    function orderState(o, x) {
+      if (['out_for_delivery', 'delivered'].includes(o.status) || o.picked_up_at) return 'done';
+      if (Boolean(o.ready_for_pickup) || x.status === 'ready') return 'ready';
+      if (x.status === 'cooking') return 'cooking';
+      if (ageSec(o.created_at) < NEW_SECS && !seenSet().has(Number(o.id))) return 'new';
+      return 'queue';
+    }
+    const STATE_RANK = { new: 0, cooking: 1, queue: 2, ready: 3, done: 4 };
+    let lastNew = -1;
     function renderOrders() {
       const r = data.restaurant;
       const x = pickSlot();
@@ -209,41 +250,59 @@
       const chips = data.slots.length > 1 ? `<div class="chips">${data.slots.slice(0, 8).map((s) => `<button type="button" class="chip small ${s.id === x.id ? 'on' : ''}" data-slot="${s.id}">${clock(s.opens_at)} · ${s.order_count}</button>`).join('')}</div>` : '';
       const closeLeft = x.status === 'open' ? minsLeft(x.closes_at) : 0;
       const pickupLeft = minsLeft(x.pickup_at);
-      const bar = `<div class="kds-bar">
-          <div class="kds-when">
-            <div class="kds-clock">${range(x)} · ${live.length}/${r.hourly_cap}</div>
-            ${x.status === 'open' ? `<div class="kds-count">Closes in <b data-mins="${esc(x.closes_at)}">${closeLeft}</b> min</div>` : `<div class="kds-count">${esc(x.status_label || x.status)}</div>`}
-            <div class="kds-pickup">Pickup <b>${clock(x.pickup_at)}</b>${pickupLeft ? ` · <span data-mins="${esc(x.pickup_at)}">${pickupLeft}</span> min` : ' · now'}</div>
+      const cap = Math.max(1, Number(r.hourly_cap) || 1);
+      const pct = Math.min(100, Math.round((live.length / cap) * 100));
+      const spots = Math.max(0, cap - live.length);
+      const capCls = live.length >= cap ? 'full' : live.length >= cap - 2 ? 'near' : '';
+      const bar = `<section class="wbar">
+          <div class="wbar-row">
+            <div><small>${x.status === 'open' ? 'Taking orders' : 'This window'}</small><b>${winText(x)}</b></div>
+            ${x.status === 'open' ? `<span class="chip-s go">Closes in <span data-mins="${esc(x.closes_at)}">${closeLeft}</span> min</span>` : stateChip(x)}
           </div>
-          ${x.status === 'open' ? '' : stateChip(x)}${action}
-        </div>`;
-      const tickets = live.map((o) => {
-        const ready = Boolean(o.ready_for_pickup) || x.status === 'ready';
-        const done = ['out_for_delivery', 'delivered'].includes(o.status);
+          <div class="cap ${capCls}"><div class="cap-top"><span><b>${live.length}</b> of ${cap} orders</span><span>${live.length >= cap ? 'Window full' : `${spots} spot${spots === 1 ? '' : 's'} left`}</span></div><div class="cap-bar"><i style="width:${pct}%"></i></div></div>
+          <div class="wbar-pick">Pickup <b>${clock(x.pickup_at)}</b>${pickupLeft ? ` · <span data-mins="${esc(x.pickup_at)}">${pickupLeft}</span> min left` : ' · now'}</div>
+          <div class="wbar-actions ${live.length && action.includes('data-close') || action.includes('data-ready') ? 'two' : ''}">${action}</div>
+        </section>`;
+      const states = new Map(live.map((o) => [o.id, orderState(o, x)]));
+      const ordered = [...live].sort((p, q) => (STATE_RANK[states.get(p.id)] - STATE_RANK[states.get(q.id)]) || (p.id - q.id));
+      const tickets = ordered.map((o) => {
+        const st = states.get(o.id);
         const cls = ageClass(o.created_at, x.pickup_at);
         const mods = [
           ...o.items.filter((i) => i.note).map((i) => ({ text: `${i.qty}× ${i.name}: ${i.note}`, urgent: isUrgentNote(i.note) })),
           ...(o.notes ? [{ text: o.notes, urgent: isUrgentNote(o.notes) }] : []),
         ];
-        const btn = done ? '<div class="kds-done">Picked up</div>'
-          : ready ? `<button type="button" class="kds-bump undo" data-recall="${o.id}">Undo</button>`
-          : `<button type="button" class="kds-bump" data-bump="${o.id}">Ready</button>`;
-        return `<article class="kds-ticket ${ready ? 'is-ready' : ''} ${done ? 'is-done' : ''}">
-            <header class="kds-head">
-              <div class="kds-id">#${o.id}</div>
-              <div class="kds-name">${esc(firstName(o.customer_name))}</div>
-              <div class="kds-timer ${cls}" data-age="${esc(o.created_at)}" data-pickup="${esc(x.pickup_at)}">${fmtAge(ageSec(o.created_at))}</div>
+        const btn = st === 'done' ? '<div class="kds-done">Picked up by the driver</div>'
+          : st === 'ready' ? `<button type="button" class="kds-bump undo" data-recall="${o.id}">Undo ready</button>`
+          : `<button type="button" class="kds-bump" data-bump="${o.id}">Mark ready</button>`;
+        return `<article class="oc kds-ticket st-${st}" data-oid="${o.id}">
+            <header class="oc-head">
+              <div class="oc-num">#${o.id}</div>
+              <div class="oc-who">${esc(firstName(o.customer_name))}</div>
+              <span class="oc-state">${STATE_LABEL[st]}</span>
+              <div class="kds-timer ${cls}" data-age="${esc(o.created_at)}" data-pickup="${esc(x.pickup_at)}" title="Time since the order came in">${fmtAge(ageSec(o.created_at))}</div>
             </header>
-            <ul class="kds-items">${o.items.map((i) => `<li><b class="kds-qty">${i.qty}</b><span class="kds-item">${esc(i.name)}</span></li>`).join('')}</ul>
+            <ul class="oc-items kds-items">${o.items.map((i) => `<li><b class="kds-qty">${i.qty}</b><span class="kds-item">${esc(i.name)}</span></li>`).join('')}</ul>
             ${mods.map((m) => `<div class="kds-mod ${m.urgent ? 'urgent' : ''}">${esc(m.text)}</div>`).join('')}
-            <div class="kds-pay"><span class="pay-pill ${o.payment_method !== 'pay_on_delivery' ? 'card' : 'cash'}">${esc(paymentLabel(o))}${o.payment_status === 'refunded' ? ' · Refunded' : o.payment_method !== 'pay_on_delivery' ? ' · Paid' : ''}</span></div>
-            <div class="kds-actions">${btn}<button type="button" class="small secondary print-rcpt" data-print-order="${o.id}">Print</button></div>
+            <div class="oc-times">
+              <div><small>Window</small><b>${winText(x)}</b><span>${x.status === 'open' ? `closes in <b data-mins="${esc(x.closes_at)}">${closeLeft}</b> min` : 'closed'}</span></div>
+              <div><small>Pickup</small><b>${clock(x.pickup_at)}</b><span>${pickupLeft ? `<b data-mins="${esc(x.pickup_at)}">${pickupLeft}</b> min left` : 'now'}</span></div>
+            </div>
+            <div class="oc-foot kds-pay"><span class="pay-pill ${o.payment_method !== 'pay_on_delivery' ? 'card' : 'cash'}">${esc(paymentLabel(o))}${o.payment_status === 'refunded' ? ' · Refunded' : o.payment_method !== 'pay_on_delivery' ? ' · Paid' : ''}</span><button type="button" class="small secondary print-rcpt" data-print-order="${o.id}">Print</button></div>
+            ${btn}
           </article>`;
       }).join('') || '<p class="muted center kds-empty">No orders in this window yet</p>';
       const big = `<div class="big-totals">${names.map((n, k) => `<div><span>${esc(n)}</span><b>${totals[k]}</b></div>`).join('') || '<p class="foot">Nothing to make yet</p>'}</div>`;
       $('k-orders').innerHTML = `${bar}
         <div class="seg"><button type="button" data-view="orders" class="${view === 'orders' ? 'on' : ''}">Orders</button><button type="button" data-view="totals" class="${view === 'totals' ? 'on' : ''}">Totals</button></div>
         ${chips}${view === 'orders' ? `<div class="kds-board">${tickets}</div>` : big}`;
+      // New-order alert: a red bar at the top while any order is still marked New (it clears after 3 minutes or when you tap the card).
+      const fresh = [...states.values()].filter((v) => v === 'new').length;
+      const nb = $('new-bar');
+      nb.hidden = !fresh;
+      nb.textContent = fresh ? `${fresh} new order${fresh === 1 ? '' : 's'}` : '';
+      if (fresh > lastNew && lastNew >= 0 && navigator.vibrate) { try { navigator.vibrate([200, 100, 200]); } catch (e) {} }
+      lastNew = fresh;
       renderTop();
     }
 
@@ -266,14 +325,16 @@
       const cancellable = x ? x.orders.filter((o) => ['placed', 'accepted', 'preparing'].includes(o.status)) : [];
       const open = data.slots.find((s) => s.status === 'open');
       $('top').innerHTML = `${!r.hours_open ? '<p class="error">Outside your hours (customers see "Closed")</p>' : ''}
-        ${pauseRow(r)}
-        ${open ? '' : `<div class="actions"><button id="open-win" ${r.listed ? '' : 'disabled'}>Open ${data.window_minutes}-min window</button></div>`}
+        ${open ? '' : `<div class="actions"><button class="${x && ['cooking', 'ready'].includes(x.status) ? 'secondary' : 'big-btn'} block" id="open-win" ${r.listed ? '' : 'disabled'}>Open ${data.window_minutes}-min window</button></div>`}`;
+      $('tools').innerHTML = `${pauseRow(r)}
         ${cancellable.length ? `<div class="row"><select id="cancel-pick">${cancellable.map((o) => `<option value="${o.id}">#${o.id} ${esc(o.customer_name)}</option>`).join('')}</select><button class="secondary" id="cancel-btn">Cancel order</button></div>` : ''}`;
       const ow = $('open-win');
       if (ow) ow.onclick = () => act(() => rapi(`${base()}/window/open`, { method: 'POST' }));
       if ($('cancel-btn')) $('cancel-btn').onclick = () => confirm('Cancel this order?') && act(() => rapi(`${base()}/orders/${$('cancel-pick').value}/cancel`, { method: 'POST' }));
     }
     $('k-orders').onclick = (e) => {
+      const card = e.target.closest('.oc[data-oid]');
+      if (card && card.classList.contains('st-new')) { markSeen(card.dataset.oid); renderOrders(); }
       const b = e.target.closest('button');
       if (!b) return;
       if (b.dataset.slot) { selSlot = Number(b.dataset.slot); renderAll(); }
@@ -467,6 +528,7 @@
     function showLogo(image, name) {
       const html = image ? `<img src="${esc(image)}" alt="" />` : esc(lettersFor(name));
       $('logo-dot').innerHTML = html;
+      $('head-logo').innerHTML = html;
       $('logo-remove').hidden = !image;
       $('logo-url').value = /^https:/i.test(image || '') ? image : '';
     }
@@ -499,6 +561,79 @@
     }
     $('p-name').onchange = saveProfile; $('p-tagline').onchange = saveProfile; $('p-cuisine').onchange = saveProfile;
 
+
+    // ---------- open / paused pill in the header ----------
+    function showOpenState(r) {
+      const pill = $('open-pill');
+      const closed = !r.hours_open;
+      pill.hidden = false;
+      pill.className = 'open-pill' + (r.paused ? ' paused' : closed ? ' closed' : '');
+      pill.textContent = r.paused ? 'Paused' : closed ? 'Closed' : 'Open';
+    }
+
+    // ---------- PICKUP LOCATION: shown as the restaurant pin on the customer's tracking map ----------
+    let locMap = null, locMarker = null, locDraft = null, locSaved = null;
+    const fmtPin = (p) => `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`;
+    function paintLocStatus() {
+      const el = $('loc-status');
+      if (locDraft) { el.className = 'loc-status draft'; el.textContent = `Pin moved to ${fmtPin(locDraft)}. Tap Save location.`; }
+      else if (locSaved) { el.className = 'loc-status set'; el.textContent = `Pin is on the customer map (${fmtPin(locSaved)})`; }
+      else { el.className = 'loc-status'; el.textContent = 'Not set yet. Customers will not see your pin.'; }
+      $('loc-save').disabled = !locDraft;
+      $('loc-clear').hidden = !locSaved || Boolean(locDraft);
+    }
+    function showLocation(r) {
+      const has = Number.isFinite(r.lat) && Number.isFinite(r.lng);
+      if (locDraft && has && Math.abs(locDraft.lat - r.lat) < 1e-9 && Math.abs(locDraft.lng - r.lng) < 1e-9) locDraft = null;
+      locSaved = has ? { lat: r.lat, lng: r.lng } : null;
+      if (!locDraft) { paintLocStatus(); if (locMap) placePin(locSaved, false); }
+    }
+    function placePin(p, draft) {
+      if (!locMap || !window.L) return;
+      if (!p) { if (locMarker) { locMap.removeLayer(locMarker); locMarker = null; } return; }
+      const ll = [p.lat, p.lng];
+      if (!locMarker) {
+        locMarker = window.L.marker(ll, { draggable: true, icon: window.L.divIcon({ className: '', html: '<div class="ppin"></div>', iconSize: [30, 30], iconAnchor: [8, 28] }) }).addTo(locMap);
+        locMarker.on('dragend', () => { const q = locMarker.getLatLng(); locDraft = { lat: q.lat, lng: q.lng }; paintLocStatus(); });
+      } else locMarker.setLatLng(ll);
+    }
+    async function openLocMap() {
+      if (!data || !$('loc-map')) return;
+      if (locMap) { setTimeout(() => locMap.invalidateSize(), 50); return; }
+      const ev = data.event_location;
+      const start = locDraft || locSaved || (ev && Number.isFinite(ev.lat) ? { lat: ev.lat, lng: ev.lng } : null);
+      try {
+        locMap = await makeMap('loc-map', start || { lat: 39.5, lng: -98.35 }, locSaved ? 17 : start ? 15 : 4);
+        placePin(locSaved, false);
+        locMap.on('click', (e) => { locDraft = { lat: e.latlng.lat, lng: e.latlng.lng }; placePin(locDraft, true); paintLocStatus(); });
+        setTimeout(() => locMap.invalidateSize(), 50);
+      } catch (x) { say('loc-msg', bad('The map could not load. You can still use your current location.')); }
+    }
+    async function saveLocation(p, okText) {
+      try {
+        const r = await rapi(`${base()}/profile`, { method: 'PUT', body: { lat: p ? +p.lat.toFixed(6) : null, lng: p ? +p.lng.toFixed(6) : null } });
+        locDraft = null;
+        locSaved = Number.isFinite(r.lat) && Number.isFinite(r.lng) ? { lat: r.lat, lng: r.lng } : null;
+        placePin(locSaved, false);
+        paintLocStatus();
+        say('loc-msg', ok(okText));
+        load();
+      } catch (x) { say('loc-msg', bad(x.message)); }
+    }
+    $('loc-gps').onclick = async () => {
+      say('loc-msg', 'Finding you…');
+      $('loc-gps').disabled = true;
+      try {
+        const g = await getGps();
+        await openLocMap();
+        if (locMap) locMap.setView([g.lat, g.lng], 18);
+        await saveLocation({ lat: g.lat, lng: g.lng }, `Location saved (within about ${g.accuracy_m} m). Customers can see it on their map.`);
+      } catch (x) { say('loc-msg', bad(x.code === 'denied' ? 'Location is turned off for this site. Allow it in your browser settings, or tap the map instead.' : x.message)); }
+      $('loc-gps').disabled = false;
+    };
+    $('loc-save').onclick = () => { if (locDraft) saveLocation(locDraft, 'Location saved. Customers can see it on their map.'); };
+    $('loc-clear').onclick = () => { if (confirm('Remove your pin from the customer map?')) saveLocation(null, 'Pin removed.'); };
+
     // ---------- load + tabs ----------
     async function load() {
       if (!rid) return;
@@ -508,23 +643,26 @@
         $('rname-white').textContent = r.name || 'Your restaurant';
         document.title = `${r.name || 'Vendor portal'} | Skip the Line`;
         if (token) localStorage.setItem('restaurantLogin', JSON.stringify({ name: r.name, redirect: location.pathname + location.search }));
-        const busy = document.activeElement && $('pane-menu').contains(document.activeElement) && ['INPUT', 'SELECT'].includes(document.activeElement.tagName);
+        const busy = document.activeElement && ($('pane-menu').contains(document.activeElement) || $('pane-settings').contains(document.activeElement)) && ['INPUT', 'SELECT'].includes(document.activeElement.tagName);
         if (!busy) { menu = r.menu.map((m) => ({ ...m })); renderMenu(); $('p-name').value = r.name || ''; $('p-tagline').value = r.tagline || ''; $('p-cuisine').value = r.cuisine || ''; $('cap').value = r.hourly_cap; renderHours(r.hours); }
         showLogo(r.image, r.name || r.logo_text || '?');
+        showOpenState(r);
+        showLocation(r);
         say('live-note', !r.listed ? bad('Add at least one menu item so customers can order') : r.paused ? bad('Ordering is paused - turn it back on in Prep or Orders') : '');
         renderAll();
-        if (!$('pane-menu').hidden) loadSales();
+        if (!$('pane-menu').hidden || !$('pane-settings').hidden) loadSales();
         showSetupIfNeeded(r);
       } catch (e) { $('k-orders').innerHTML = `<p class="error">${esc(e.message)}</p>`; }
     }
-    const TABS = ['orders', 'prep', 'pickup', 'menu'];
+    const TABS = ['orders', 'prep', 'pickup', 'menu', 'settings'];
     function tab(name) {
       TABS.forEach((t) => {
         $(`pane-${t}`).hidden = t !== name;
         $(`tab-${t}`).classList.toggle('on', t === name);
       });
       document.body.classList.toggle('kds', name === 'orders' && $('wizard').hidden);
-      if (name === 'menu') loadSales();
+      if (name === 'menu' || name === 'settings') loadSales();
+      if (name === 'settings') openLocMap();
       window.scrollTo(0, 0);
     }
     TABS.forEach((t) => { $(`tab-${t}`).onclick = () => tab(t); });

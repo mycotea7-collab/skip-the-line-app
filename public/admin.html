@@ -31,6 +31,7 @@
   <link rel="stylesheet" href="/css/style.css?v=t172" />
   <link rel="stylesheet" href="/css/campside.css?v=t170" />
   <style>
+    .pin-row { margin: 0 0 10px; } .pin-row .row-2 { margin: 6px 0; } .pin-row .flex { align-items: center; gap: 10px; flex-wrap: wrap; } .pin-row .pin-msg { font-size: .85rem; }
     .pills .s { display: none; }
     .hub { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 20px; }
     .tile { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 10px; text-align: center; color: var(--ink); text-decoration: none; }
@@ -468,6 +469,14 @@
       const d = state.drafts[rid];
       if (!card || !d) return d;
       d.name = card.querySelector('[name="name"]').value;
+      const pLat = card.querySelector('[name="pin_lat"]'), pLng = card.querySelector('[name="pin_lng"]');
+      if (pLat && pLng) {
+        const a = pLat.value.trim(), b = pLng.value.trim();
+        const msgEl = card.querySelector('.pin-msg');
+        if (!a && !b) { d.lat = null; d.lng = null; if (msgEl) msgEl.textContent = 'No pin yet'; }
+        else if (a && b && Number.isFinite(Number(a)) && Number.isFinite(Number(b)) && Math.abs(Number(a)) <= 90 && Math.abs(Number(b)) <= 180) { d.lat = Number(a); d.lng = Number(b); if (msgEl) msgEl.textContent = 'Pin is on the map'; }
+        else if (msgEl) msgEl.textContent = 'Type both numbers (or tap Set location here) to move the pin';
+      }
       d.window_offset = Number(card.querySelector('[name="window_offset"]').value);
       d.window_minutes = Number(card.querySelector('[name="window_minutes"]').value);
       d.prep_minutes = Number(card.querySelector('[name="prep_minutes"]').value);
@@ -519,6 +528,8 @@
         hourly_cap: Number(d.hourly_cap),
         hours: d.hours_on ? d.hours : null,
         menu: menuForSave(d),
+        lat: Number.isFinite(d.lat) ? d.lat : null,
+        lng: Number.isFinite(d.lng) ? d.lng : null,
       };
       if ('image' in d) body.image = d.image || '';
       state.slotSaving[rid] = true;
@@ -537,6 +548,7 @@
           cur.prep_minutes = saved.prep_minutes;
           cur.hourly_cap = saved.hourly_cap;
           cur.hours = saved.hours || null;
+          cur.lat = saved.lat; cur.lng = saved.lng;
           cur.hours_on = !!(saved.hours && saved.hours.opens);
           if (saved.fulfillment) cur.fulfillment = saved.fulfillment;
           if (saved.menu) cur.menu = saved.menu.map((m) => ({ ...m, image_credit: m.image_credit ? { ...m.image_credit } : null }));
@@ -640,6 +652,14 @@
             <input class="logo-url-input" data-logo-url="${esc(s.id)}" type="url" inputmode="url" placeholder="Logo link (https://…)" aria-label="Logo link" value="${/^https:/i.test(s.image || '') ? esc(s.image) : ''}" autocomplete="off">
             <button type="button" class="find-photo" data-logo-find="${esc(s.id)}">Find photo</button>
             ${s.image ? `<button type="button" class="find-photo" data-logo-clear="${esc(s.id)}">Remove logo</button>` : ''}
+          </div>
+          <div class="pin-row" data-pin-row="${esc(s.id)}">
+            <strong>Map pin</strong> <span class="muted">(customers see this on their tracking map)</span>
+            <div class="row-2">
+              <label>Latitude <input name="pin_lat" inputmode="decimal" placeholder="39.6295" value="${Number.isFinite(s.lat) ? esc(String(s.lat)) : ''}" autocomplete="off"></label>
+              <label>Longitude <input name="pin_lng" inputmode="decimal" placeholder="-79.9559" value="${Number.isFinite(s.lng) ? esc(String(s.lng)) : ''}" autocomplete="off"></label>
+            </div>
+            <div class="flex"><button type="button" class="find-photo" data-pin-gps="${esc(s.id)}">Set location here</button><button type="button" class="find-photo" data-pin-clear="${esc(s.id)}">Clear pin</button><span class="muted pin-msg">${Number.isFinite(s.lat) && Number.isFinite(s.lng) ? 'Pin is on the map' : 'No pin yet'}</span></div>
           </div>
           <label class="check"><input type="checkbox" name="hours_on"${hoursOn ? ' checked' : ''}> Set opening hours</label>
           <div class="row-2 hours-row" ${hoursOn ? '' : 'hidden'}>
@@ -970,6 +990,25 @@
           if (res.filled) markDirty(fill.dataset.fillPhotos);
           else saveMsg(fill.dataset.fillPhotos, '', res.total ? 'No photos found.' : 'Every item already has a photo.');
         });
+        return;
+      }
+      const pinGps = e.target.closest('[data-pin-gps]');
+      if (pinGps) {
+        const id = pinGps.dataset.pinGps, c = cardOf(id), m = c && c.querySelector('.pin-msg');
+        if (m) m.textContent = 'Finding you…';
+        getGps().then((p) => {
+          c.querySelector('[name="pin_lat"]').value = p.lat.toFixed(6);
+          c.querySelector('[name="pin_lng"]').value = p.lng.toFixed(6);
+          markDirty(id);
+        }).catch((x) => { if (m) m.textContent = x.message; });
+        return;
+      }
+      const pinClear = e.target.closest('[data-pin-clear]');
+      if (pinClear) {
+        const id = pinClear.dataset.pinClear, c = cardOf(id);
+        c.querySelector('[name="pin_lat"]').value = '';
+        c.querySelector('[name="pin_lng"]').value = '';
+        markDirty(id);
         return;
       }
       const logoPick = e.target.closest('[data-logo-pick]');
