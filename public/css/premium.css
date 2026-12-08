@@ -424,7 +424,7 @@ body.cust .tabs { display: none; } /* nav moves to the bottom bar */
 
 /* Hero: darkened food photo, centred script wordmark */
 body.cust .hero { position: relative; padding: 0; min-height: 260px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-body.cust .hero-photo { position: absolute; inset: 0; background: #111 url('/img/stock/burger.jpg') center 40%/cover no-repeat; transform: scale(1.04); filter: blur(1.2px) saturate(1.05); }
+body.cust .hero-photo { position: absolute; inset: 0; background: #121212; }
 body.cust .hero-photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.35) 0%, rgba(0,0,0,.62) 50%, rgba(0,0,0,.78) 100%); }
 body.cust .hero-mark { position: relative; z-index: 1; text-align: center; padding: 36px 20px 28px; color: #fff; }
 body.cust .script-stack { margin: 0; display: flex; flex-direction: column; align-items: center; line-height: .88; }
@@ -965,3 +965,14 @@ html[data-theme="light"] body.cust .promo .promo-copy { color: #161616; }
 html[data-theme="light"] body.cust .bar .brand-name b,
 html[data-theme="light"] body.cust header.brand .logo b { color: #161616; -webkit-text-fill-color: #161616; }
 .kds-mod, .stl-r-note, .req, .item-note, .pickup-items, .oc li, .menu-item, .totals td, .driver-card li, .dcard li, #lines .nm { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+
+/* ---------- t182c: no photo in the home hero. Plain look A: charcoal, a soft red glow and the faint red sacred-geometry pattern ---------- */
+body.cust .hero { background: #121212; }
+body.cust .hero-photo { position: absolute; inset: 0; background:
+  radial-gradient(ellipse 70% 90% at 50% 55%, rgba(227, 38, 47, .30) 0%, rgba(227, 38, 47, .10) 45%, rgba(227, 38, 47, 0) 75%),
+  linear-gradient(180deg, #1A1A1A 0%, #121212 100%);
+  transform: none; filter: none; }
+body.cust .hero-photo::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: #E3262F; opacity: .14;
+  -webkit-mask: url('/img/sacred-geometry.svg') 50% 50% / min(120vw, 760px) no-repeat; mask: url('/img/sacred-geometry.svg') 50% 50% / min(120vw, 760px) no-repeat; }
+body.cust .hero-photo::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(0, 0, 0, .10) 0%, rgba(18, 18, 18, 0) 60%, rgba(18, 18, 18, .55) 100%); }

@@ -125,7 +125,7 @@ const EXPECT = [2, 2.5, 2, 3, 1.5, 2.25, 4, 2];
     vm.runInContext(common.slice(common.indexOf('function photoOf'), common.indexOf('function photoOf') + 120).split('\n}')[0] + '\n}', ctx);
     check('photoOf: no image = empty (even for "Cheeseburger", "Pop", "Lemonade")', ['Cheeseburger', 'Pop', 'Lemonade', 'Perreroni pizza'].map((n) => ctx.photoOf({ name: n, cuisine: 'American · Burgers' })), ['', '', '', '']);
     check('photoOf: an item with its own photo keeps it', ctx.photoOf({ name: 'Pop', image: 'data:image/png;base64,AAAA' }), 'data:image/png;base64,AAAA');
-    check('the home-page hero keeps its photo', /hero-photo[^}]*burger\.jpg/.test(fs.readFileSync(path.join(__dirname, '../public/css/premium.css'), 'utf8')), true);
+    check('t182c: the home-page hero has no photo any more (no burger, no stock photo in any CSS/HTML)', !/stock\/[a-z-]+\.(jpg|png|webp)/.test(fs.readFileSync(path.join(__dirname, '../public/css/premium.css'), 'utf8') + fs.readdirSync(path.join(__dirname, '../public')).filter((f) => f.endsWith('.html')).map((f) => fs.readFileSync(path.join(__dirname, '../public', f), 'utf8')).join('')), true);
 
     if (!chromium || !exe) { console.log('SKIP  browser checks (Playwright / Chrome not installed)'); }
     else {
