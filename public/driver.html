@@ -27,11 +27,13 @@
   <meta name="description" content="Driver staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t172" />
-  <link rel="stylesheet" href="/css/campside.css?v=t170" />
+  <link rel="stylesheet" href="/css/style.css?v=t178" />
+  <link rel="stylesheet" href="/css/campside.css?v=t178" />
 </head>
 <body>
   <main>
+    <!-- Header row: holds the light/dark button so it never floats over the earnings card or the offline bar -->
+    <header class="drv-top"><span class="drv-title">Your deliveries</span></header>
     <!-- LIST -->
     <div id="list-view">
       <p class="offline-bar" id="offline-bar" role="status" hidden></p>
@@ -46,6 +48,7 @@
       <div class="row"><label id="who-wrap">I am<select id="who"></select></label><label>Today's run<select id="run"></select></label></div>
       <p class="muted" id="team-note" hidden></p>
       <div id="jobs"></div>
+      <label class="check print-pref"><input type="checkbox" id="print-pref" /> Ask to print receipts after pickup</label>
       <div id="print-offer" class="print-offer" hidden>
         <p>Print receipts for this pickup?</p>
         <div class="row">
@@ -66,7 +69,7 @@
     <a class="link" href="/">‹ Home</a>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t177"></script>
+  <script src="/js/common.js?v=t178"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token'); // the driver's own login (QR code or typed code)
@@ -177,15 +180,15 @@
         const stops = data.deliveries.filter((o) => !['delivered', 'cancelled'].includes(o.status) && Number.isFinite(o.lat) && Number.isFinite(o.lng))
           .sort((a, b) => (a.route_seq || 99) - (b.route_seq || 99));
         const me = data.driver.lat != null ? { lat: data.driver.lat, lng: data.driver.lng } : null;
-        const center = me || stops[0] || data.event_center || { lat: 39.5, lng: -98.35 };
-        if (!map) map = await makeMap('map', center, me || stops.length ? 16 : 4);
+        const center = me || stops[0] || data.event_center || { lat: 39.6295, lng: -79.9559 }; // Morgantown, WV
+        if (!map) map = await makeMap('map', center, me || stops.length ? 16 : 14);
         if (layer) layer.remove();
         layer = L.layerGroup().addTo(map);
         // Restaurant pickup points for batches not picked up yet.
         (data.pickups || []).forEach((p) => L.marker([p.lat, p.lng], { icon: pinIcon('▣', 'rest') }).bindTooltip(`Pickup: ${p.name}`).addTo(layer));
         // Numbered pin per delivery, in delivery order.
-        stops.forEach((o) => L.marker([o.lat, o.lng], { icon: pinIcon(o.route_seq || '?') })
-          .bindPopup(`<strong>Stop #${o.route_seq || '?'}</strong> · ${esc(o.campsite || 'Pin')}<br>${esc(o.customer_name)}${o.location_updated_at ? '<br>Updated ' + ago(o.location_updated_at) : ''}<br>${o.eta && o.eta.eta_at ? 'ETA ' + clock(o.eta.eta_at) + ' (' + windowText(o.eta) + ')' : ''}`)
+        stops.forEach((o) => L.marker([o.lat, o.lng], { icon: pinIcon(o.route_seq || '•') })
+          .bindPopup(`<strong>${esc(stopLabel(o))}</strong> · ${esc(o.campsite || 'Pin')}<br>${esc(o.customer_name)}${o.location_updated_at ? '<br>Updated ' + ago(o.location_updated_at) : ''}<br>${o.eta && o.eta.eta_at ? 'ETA ' + clock(o.eta.eta_at) + ' (' + windowText(o.eta) + ')' : ''}`)
           .addTo(layer));
         // Route line: you -> stop 1 -> stop 2 ...
         const line = [...(me ? [[me.lat, me.lng]] : []), ...stops.map((o) => [o.lat, o.lng])];
@@ -210,8 +213,18 @@
     const isReady = (o) => o.batch_status === 'ready' || Boolean(o.ready_for_pickup) || Boolean(o.pickup_at && Date.now() >= Date.parse(o.pickup_at));
     // Code box + "Delivered" button for an order that is out for delivery.
     const deliverBox = (o) => `<p class="deliver-ask">Ask the customer for their 4-digit code</p>
-          <input class="code-entry" id="code-${o.id}" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="• • • •" />
+          <input class="code-entry" id="code-${o.id}" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="• • • •" aria-describedby="code-err-${o.id}" />
+          <p class="code-err" id="code-err-${o.id}" role="alert">${esc(codeErrors[o.id] || '')}</p>
           <button class="block big-go" data-done="${o.id}">Delivered</button>`;
+    const codeErrors = {}; // order id -> last "wrong code" message, shown under the code box (no pop-up)
+    // "Stop 2", or a clear label when the order has no stop number yet (was "#?" / "Stop ?").
+    const stopLabel = (o) => o.route_seq ? `Stop ${o.route_seq}` : (o.unassigned || o.claimable || !o.driver_id) ? 'Not assigned yet' : `Order #${o.id}`;
+    // Big Call + Directions buttons on the card itself (no need to open the order first).
+    const quickActions = (o) => {
+      const call = o.customer_phone ? `<a class="btn qa-call" href="tel:${esc(o.customer_phone)}" aria-label="Call ${esc(o.customer_name)}">📞 Call</a>` : '';
+      const dir = o.nav_url ? `<a class="btn secondary qa-dir" target="_blank" rel="noopener" href="${esc(o.nav_url)}">🗺️ Directions</a>` : '';
+      return call || dir ? `<div class="quick-actions">${call}${dir}</div>` : '';
+    };
     // The one big gold button for the order's state. No separate "accept" step:
     // "Picked up the food" assigns the order to this driver and sends it out in one tap.
     function kitchenNote(o) {
@@ -245,11 +258,13 @@
       return `<span class="pay-pill ${card ? 'card' : 'cash'}">${esc(paymentLabel(o))} · ${esc(tail)}</span>`;
     }
     // Michael took a card in the Square POS app (Tap to Pay)? Mark it so the driver does not collect cash.
-    const boothCardBox = (o) => o.payment_status === 'due_on_delivery' && o.status !== 'cancelled' ? `<div class="booth-card">
-        <p class="muted">Customer paid by card in the Square app (Tap to Pay)?</p>
+    // Cash orders only. Tucked in a closed box at the bottom, well away from the Delivered button.
+    const boothCardBox = (o) => o.payment_method === 'pay_on_delivery' && o.payment_status === 'due_on_delivery' && o.status !== 'cancelled' ? `<details class="booth-card">
+        <summary>Customer paid by card instead?</summary>
+        <p class="muted">Only if they paid in the Square app (Tap to Pay). Then you don't collect cash.</p>
         <input id="code-ref-${o.id}" maxlength="80" autocomplete="off" placeholder="Square receipt or reference (optional)" />
-        <button type="button" class="block secondary" data-boothpaid="${o.id}">Paid by card at booth (Square)</button>
-      </div>` : '';
+        <button type="button" class="block secondary" data-boothpaid="${o.id}">Mark as paid by card</button>
+      </details>` : '';
     function actionFor(o) {
       const st = stateOf(o).key;
       if (st === 'way') return deliverBox(o);
@@ -284,9 +299,10 @@
       $('pickup-count').hidden = !!p.picked_up;
       $('pickup-count').dataset.until = p.picked_up ? '' : p.pickup_at;
       $('pickup-count').textContent = p.picked_up ? '' : (due ? 'now' : '· ' + minsLeft(p.pickup_at));
-      $('pickup-manifest').innerHTML = active.length
-        ? `<div class="card pickup-manifest"><h3>Items to pick up</h3>${active.map((o) =>
-            `<div class="pickup-stop"><strong>Stop ${o.route_seq || '?'} · ${esc(o.campsite || 'Pin')}</strong> · ${esc(o.customer_name)}<ul class="pickup-items">${itemList(o)}</ul></div>`
+      const toCollect = active.filter((o) => o.status !== 'out_for_delivery');
+      $('pickup-manifest').innerHTML = toCollect.length
+        ? `<div class="card pickup-manifest"><h3>Items to pick up</h3>${toCollect.map((o) =>
+            `<div class="pickup-stop"><strong>${esc(stopLabel(o))} · ${esc(o.campsite || 'Pin')}</strong> · ${esc(o.customer_name)}<ul class="pickup-items">${itemList(o)}</ul></div>`
           ).join('')}</div>`
         : '';
     }
@@ -295,18 +311,20 @@
       $('detail-view').innerHTML = `<a class="backlink" href="#">‹ Orders</a>
         <h1>${esc(o.restaurant_name)}</h1><p class="statusword">${esc(st.word)}</p>
         <div class="kvlist">
-          <div><span>Customer</span><em>${esc(o.customer_name)}${o.customer_phone ? ` · <a href="tel:${esc(o.customer_phone)}">Call</a>` : ''}</em></div>
+          <div><span>Customer</span><em>${esc(o.customer_name)}</em></div>
+          <div><span>Stop</span><em>${esc(stopLabel(o))}</em></div>
           <div><span>Deliver to</span><em>${esc(o.campsite || 'Map pin')}${o.location_note ? `<br><span class="muted">${esc(o.location_note)}</span>` : ''}${o.location_updated_at ? `<br><span class="muted">Updated ${ago(o.location_updated_at)}</span>` : ''}</em></div>
           <div><span>Order</span><em>${items(o)}${o.notes ? `<br><span class="muted">${esc(o.notes)}</span>` : ''}</em></div>
-          ${o.eta && o.eta.eta_at ? `<div><span>ETA</span><em>${clock(o.eta.eta_at)} (stop ${o.route_seq || '?'})</em></div>` : ''}
+          ${o.eta && o.eta.eta_at ? `<div><span>ETA</span><em>${clock(o.eta.eta_at)}</em></div>` : ''}
           ${o.payment_status === 'due_on_delivery' ? `<div><span>Collect</span><b class="error">${money(o.total_cents)}</b></div>` : ''}
           <div><span>Payment</span><em>${payPill(o)}${receiptPaymentRef(o) ? `<br><span class="muted">${esc(receiptPaymentRef(o))}</span>` : ''}${o.payment_status === 'paid' ? '<br><span class="muted">Already paid. Do not collect cash.</span>' : ''}</em></div>
           <div><span>Your earnings</span><b>${money(o.payout_cents)}</b></div>
           <p class="muted" style="margin:6px 0 0">${money((o.delivery_fee_cents || 0) - (o.platform_delivery_cut_cents ?? 400))} delivery share + ${money(o.tip_driver_cents || 0)} tip share</p>
         </div>
-        ${boothCardBox(o)}
-        ${o.nav_url ? `<a class="btn secondary block" target="_blank" rel="noopener" href="${esc(o.nav_url)}">🗺️ Get directions</a>` : '<p class="muted">Map pin shows once this stop is yours.</p>'}
-        <div style="margin-top:12px">${actionFor(o)}</div>`;
+        ${quickActions(o)}
+        ${o.nav_url ? '' : '<p class="muted">Directions show once this stop is yours.</p>'}
+        <div style="margin-top:12px">${actionFor(o)}</div>
+        ${boothCardBox(o)}`;
     }
     const openId = () => Number((location.hash.match(/o=(\d+)/) || [])[1]) || 0;
     function show() {
@@ -357,10 +375,11 @@
           active.forEach((o) => { (byRid[o.restaurant_id] || (byRid[o.restaurant_id] = [])).push(o); });
           const stopCard = (o) => `<div class="card stopcard">
               <a class="stoplink" href="#o=${o.id}">
-                <div class="top"><span class="rn">#${o.route_seq || '?'} ${esc(o.campsite || 'Pin')} · ${esc(o.customer_name)}</span><span class="pay">Your earnings ${money(o.payout_cents)}</span></div>
+                <div class="top"><span class="rn"><span class="stop-tag">${esc(stopLabel(o))}</span> ${esc(o.campsite || 'Pin')} · ${esc(o.customer_name)}</span><span class="pay">Your earnings ${money(o.payout_cents)}</span></div>
                 <div class="items-line">${items(o)}</div>
                 <div class="muted">${payPill(o)} ${esc(o.restaurant_name)} · <span class="${isReady(o) && o.status !== 'out_for_delivery' ? 'ready-tag' : ''}">${esc(stateOf(o).word)}</span>${o.eta && o.eta.eta_at ? ` · ETA ${clock(o.eta.eta_at)}` : ` · pickup ${clock(o.pickup_at)}`}</div>
               </a>
+              ${quickActions(o)}
               ${o.status === 'out_for_delivery' ? deliverBox(o) : ''}
               <button type="button" class="small secondary print-rcpt" data-print-order="${o.id}">Print receipt</button>
             </div>`;
@@ -378,13 +397,15 @@
             const ready = !run.picked_up && (run.ready || run.status === 'ready' || list.some((o) => o.ready_for_pickup || o.batch_status === 'ready'));
             const name = run.restaurant_name || (list[0] && list[0].restaurant_name) || 'Restaurant';
             const banner = run.pickup_at ? `<div class="card pickup-banner ${ready ? 'is-ready' : ''}"><span class="pickup-line">${run.picked_up ? 'Picked up ' : ready ? 'Ready for pickup ' : 'Pickup '}${esc(name)} ${clockShort(run.pickup_at)}</span></div>` : '';
-            const manifest = list.length ? `<div class="card pickup-manifest"><h3>Items to pick up</h3>${list.map((o) =>
-              `<div class="pickup-stop"><strong>Stop ${o.route_seq || '?'} · ${esc(o.campsite || 'Pin')}</strong> · ${esc(o.customer_name)}<ul class="pickup-items">${itemList(o)}</ul></div>`
+            // "Items to pick up" only lists food still at the restaurant; it disappears once everything is picked up.
+            const toCollect = list.filter((o) => o.status !== 'out_for_delivery');
+            const manifest = toCollect.length ? `<div class="card pickup-manifest"><h3>Items to pick up</h3>${toCollect.map((o) =>
+              `<div class="pickup-stop"><strong>${esc(stopLabel(o))} · ${esc(o.campsite || 'Pin')}</strong> · ${esc(o.customer_name)}<ul class="pickup-items">${itemList(o)}</ul></div>`
             ).join('')}</div>` : '';
             return `<section class="run-block" data-restaurant="${esc(run.restaurant_id || '')}">${banner}${pickupBar(list)}${manifest}${list.map(stopCard).join('')}</section>`;
           }).join('');
           $('jobs').innerHTML = (active.length || (data.runs && data.runs.length) ? sections : '') || '<div class="card center muted">No deliveries yet. Stay on shift — orders show up here when a window closes or the kitchen marks them ready.</div>';
-          if (done.length) $('jobs').insertAdjacentHTML('beforeend', `<details class="card"><summary>Delivered today (${done.length})</summary>${done.map((o) => `<div class="muted">#${o.id}${o.pending_sync ? ' <b>· waiting to send</b>' : ''} ${esc(o.campsite || '')} · ${esc(o.restaurant_name)} · Your earnings ${money(o.payout_cents)}</div>`).join('')}</details>`);
+          if (done.length) $('jobs').insertAdjacentHTML('beforeend', `<details class="card"><summary>Delivered today (${done.length})</summary>${done.map((o) => `<div class="muted">Order #${o.id}${o.pending_sync ? ' <b>· waiting to send</b>' : ''} ${esc(o.campsite || '')} · ${esc(o.restaurant_name)} · Your earnings ${money(o.payout_cents)}</div>`).join('')}</details>`);
           show();
         }
         drawMap();
@@ -410,7 +431,12 @@
     // Buttons work the same on the list and on the order detail.
 
     const ordersForBatch = (bid) => (data.deliveries || []).filter((o) => String(o.batch_id) === String(bid) && o.status !== 'cancelled');
+    // Off by default: drivers who print turn on "Ask to print receipts after pickup" (remembered on this phone).
+    const printPrefOn = () => { try { return localStorage.getItem('stl-print-offer') === '1'; } catch { return false; } };
+    $('print-pref').checked = printPrefOn();
+    $('print-pref').onchange = (e) => { try { localStorage.setItem('stl-print-offer', e.target.checked ? '1' : '0'); } catch {} };
     const offerPrintReceipts = (bid) => {
+      if (!printPrefOn()) return;
       const box = $('print-offer');
       if (!box) { printReceipts(ordersForBatch(bid)); return; }
       box.hidden = false;
@@ -448,17 +474,31 @@
       if (b.dataset.done) {
         const code = $(`code-${b.dataset.done}`).value;
         const id = Number(b.dataset.done);
-        act(async () => {
+        // A wrong or missing code shows under the code box in red (no pop-up), and the box keeps focus.
+        const showCodeErr = (msg) => {
+          codeErrors[id] = msg;
+          const el = $(`code-err-${id}`), inp = $(`code-${id}`);
+          if (el) el.textContent = msg;
+          if (inp) { inp.classList.add('invalid'); inp.focus(); inp.select && inp.select(); }
+        };
+        if (!/^\d{4}$/.test(String(code).trim())) { showCodeErr("Type the customer's 4-digit code first."); return; }
+        b.disabled = true;
+        (async () => {
           try {
-            await dapi(`/api/drivers/${driverId}/orders/${id}/status`, { method: 'POST', body: { status: 'delivered', code } });
+            try {
+              await dapi(`/api/drivers/${driverId}/orders/${id}/status`, { method: 'POST', body: { status: 'delivered', code } });
+            } catch (e) {
+              if (!isNetErr(e)) throw e;
+              // No signal: save the tap; the server checks the code when it is sent.
+              queueDelivered(id, String(code).trim());
+            }
+            delete codeErrors[id];
+            location.hash = '';
+            await load();
           } catch (e) {
-            if (!isNetErr(e)) throw e;
-            // No signal: save the tap; the server checks the code when it is sent.
-            if (!/^\d{4}$/.test(String(code).trim())) throw new Error("Type the customer's 4-digit code first.");
-            queueDelivered(id, String(code).trim());
-          }
-          location.hash = '';
-        });
+            showCodeErr(e.message || 'That code did not work. Check it with the customer.');
+          } finally { b.disabled = false; }
+        })();
       }
     };
     $('detail-view').onclick = onAction;

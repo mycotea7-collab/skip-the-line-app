@@ -28,9 +28,9 @@
   <meta name="description" content="Organizer staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t172" />
-  <link rel="stylesheet" href="/css/campside.css?v=t170" />
-  <link rel="stylesheet" href="/css/menu-import.css?v=t177" />
+  <link rel="stylesheet" href="/css/style.css?v=t178" />
+  <link rel="stylesheet" href="/css/campside.css?v=t178" />
+  <link rel="stylesheet" href="/css/menu-import.css?v=t178" />
   <style>
     .pin-row { margin: 0 0 10px; } .pin-row .row-2 { margin: 6px 0; } .pin-row .flex { align-items: center; gap: 10px; flex-wrap: wrap; } .pin-row .pin-msg { font-size: .85rem; }
     .pills .s { display: none; }
@@ -57,61 +57,80 @@
 <body class="wide">
   <main>
     <!-- OWNER screen (Claude demo look): what each restaurant sold and is owed. -->
+    <!-- Alerts that matter on every tab -->
+    <div id="admin-alerts">
+      <div id="pw-alert" class="admin-banner danger" role="alert" hidden><b>The admin password is still the default (change-me).</b> Anyone who guesses it can sign in. Set <code>ADMIN_PASSWORD</code> in Render › Environment.</div>
+      <div id="dispatch-alert" class="error card" hidden></div>
+    </div>
+    <a class="view-back" id="view-back" href="#more" hidden>‹ More</a>
+
+    <!-- MONEY tab: what each restaurant sold and is owed -->
     <div id="owed" class="owner" style="max-width:520px;margin:0 auto">
-      <h1 class="caps">Owner</h1>
+      <h1 class="caps">Money</h1>
       <p class="sub" id="owed-sub">Sold today</p>
       <div class="chips" style="justify-content:center" id="owed-days"></div>
-      <div id="dispatch-alert" class="error card" hidden></div>
+      <p class="wipe-note">Free hosting plan: every update, and about 15 minutes with no visitors, wipes orders, payouts, tips and texts, plus every restaurant and driver login code. Write down anything you still owe before an update.</p>
       <div id="owed-body"><p class="muted">Loading...</p></div>
-      <!-- Everything else the owner runs, one tap away (sections below). -->
-      <nav class="pills" id="hub">
-        <a href="#orders">Orders<span class="s" id="s-orders"></span></a>
-        <a href="#map">Driver map<span class="s" id="s-map"></span></a>
-        <a href="#drivers">Drivers<span class="s" id="s-drivers"></span></a>
-        <a href="#restaurants">Restaurants<span class="s" id="s-rest"></span></a>
-        <a href="#events">Weekend setup<span class="s" id="s-events"></span></a>
-        <a href="#storefront">Customer QR<span class="s" id="s-store"></span></a>
-        <a href="#payouts">Payouts<span class="s" id="s-payouts"></span></a>
-        <a href="#tips">Tips<span class="s" id="s-tips"></span></a>
-        <a href="#texts">Texts<span class="s" id="s-texts"></span></a>
-        <a href="#settings">Settings<span class="s" id="s-settings"></span></a>
-      </nav>
-      <p class="muted" id="hub-sub">Loading...</p>
-      <nav class="pills"><button type="button" id="signout">Sign out</button></nav>
-      <a class="link" href="/">‹ Back to customer view</a>
     </div>
+
+    <!-- MORE tab: one simple list of everything else -->
+    <section class="card" id="more">
+      <h2>More</h2>
+      <p class="muted" id="hub-sub">Loading...</p>
+      <nav class="more-list" id="hub" aria-label="More owner pages">
+        <a href="#map"><b>Driver map</b><span class="s" id="s-map"></span></a>
+        <a href="#events"><b>Weekend setup</b><span class="s" id="s-events"></span></a>
+        <a href="#storefront"><b>Customer QR code</b><span class="s" id="s-store"></span></a>
+        <a href="#tips"><b>Tips</b><span class="s" id="s-tips"></span></a>
+        <a href="#texts"><b>Text messages</b><span class="s" id="s-texts"></span></a>
+        <a href="#settings"><b>Settings</b><span class="s" id="s-settings"></span></a>
+      </nav>
+      <span hidden><span id="s-orders"></span><span id="s-drivers"></span><span id="s-rest"></span><span id="s-payouts"></span></span>
+      <div class="more-foot">
+        <button type="button" class="secondary" id="signout">Sign out</button>
+        <a class="link" href="/">‹ Back to customer view</a>
+      </div>
+    </section>
 
     <!-- EVENTS / WEEKEND SETUP -->
     <section class="card" id="events">
-      <h2>Weekend setup <a class="top" href="#hub">↑ hub</a></h2>
-      <p class="muted">Restaurants are NOT built in. Each weekend is its own event with empty restaurant slots that the restaurants fill in themselves (QR code below).</p>
-      <div class="flex"><label style="flex:1">Active event (what customers see)<select id="active"></select></label></div>
+      <h2>Weekend setup</h2>
+      <p class="muted">Each weekend (or day) is its own event. Customers only see the one that is on.</p>
+      <div class="flex"><label style="flex:1">Event customers see now<select id="active"></select></label></div>
       <h3>Your events</h3>
       <div id="ev-list" class="ev-list"></div>
-      <p class="muted">Customers see the active event. Restaurants belong to an event (its slots). Drivers can be set to one event under Drivers; "Any event" drivers work whichever event is active.</p>
-      <h3>Create / update an event</h3>
-      <form id="ev-form" class="row" style="flex-wrap:wrap">
-        <label>Event id<input name="id" placeholder="2026-12-05-winter-fest" required /></label>
-        <label>Name<input name="name" placeholder="Festival name" /></label>
+      <h3>Add or change an event</h3>
+      <form id="ev-form" class="phone-form ev-form">
+        <label>Event name<input name="name" placeholder="Morgantown Winter Fest" /></label>
         <label>Dates<input name="dates" placeholder="Dec 5-7" /></label>
-        <label>Centre lat<input name="lat" inputmode="decimal" /></label>
-        <label>Centre lng<input name="lng" inputmode="decimal" /></label>
-        <label>Radius km<input name="radius_km" inputmode="decimal" placeholder="5" /></label>
-        <button type="submit">Save event</button>
+        <label>Short code (no spaces)<input name="id" placeholder="winter-fest-2026" required autocomplete="off" /></label>
+        <div class="ev-center">
+          <strong>Where is it?</strong> <span class="muted">This centres the customer and kitchen maps.</span>
+          <button type="button" class="big-btn secondary" id="ev-gps">📍 Set to my location</button>
+          <p class="muted" id="ev-gps-msg">No spot set yet. Maps start on Morgantown.</p>
+        </div>
+        <details class="ev-adv"><summary>Advanced: exact map spot and delivery area</summary>
+          <div class="row-2">
+            <label>Latitude<input name="lat" inputmode="decimal" placeholder="39.6295" /></label>
+            <label>Longitude<input name="lng" inputmode="decimal" placeholder="-79.9559" /></label>
+          </div>
+          <label>How far from the middle you deliver (miles)<input name="radius_mi" inputmode="decimal" placeholder="3" /></label>
+        </details>
+        <button type="submit" class="big-btn">Save event</button>
       </form>
-      <p class="muted">Order window times: each restaurant opens a 1-hour window from its dashboard, or schedule them in the JSON below as <code>"window_starts": ["2026-12-05T17:00"]</code> (server local time).</p>
-      <details><summary class="muted" style="cursor:pointer">Edit the full event JSON</summary>
-        <textarea class="json" id="ev-json"></textarea>
-        <div class="flex"><button class="small" id="ev-load">Load active event</button><button class="small secondary" id="ev-tpl">Load blank template</button><button class="small" id="ev-save">Save JSON</button></div>
-      </details>
       <p id="ev-msg" class="muted"></p>
+      <details class="ev-adv"><summary>Advanced: edit the event file by hand</summary>
+        <p class="muted">For scheduled order windows and other rare settings. Mistakes here can hide the event, so only change what you know.</p>
+        <textarea class="json" id="ev-json"></textarea>
+        <div class="flex"><button class="small" id="ev-load">Load current event</button><button class="small secondary" id="ev-tpl">Load blank template</button><button class="small" id="ev-save">Save</button></div>
+      </details>
     </section>
 
     <!-- RESTAURANTS -->
     <section class="card" id="restaurants">
-      <h2>Restaurants <span class="flex"><button class="small" id="add-slot">+ Add restaurant</button><a class="top" href="#hub">↑ hub</a></span></h2>
-      <p class="wipe-note">On the free hosting plan, restaurants and their schedules are wiped after every update and if the site sits idle for about 15 minutes. You will need to add them again.</p>
-      <p class="muted">Build each restaurant here: name, logo, hours, and the full menu with photos. Changes save themselves, and a green Saved message will show. You can also tap Save anytime.</p>
+      <h2>Restaurants <span class="flex"><button class="small" id="add-slot">+ Add restaurant</button></span></h2>
+      <p class="wipe-note">Free hosting plan: every update, and about 15 minutes with no visitors, wipes restaurants, menus, logos, map pins and kitchen login codes (the demo restaurants come back). Orders and payouts are lost too.</p>
+      <p class="muted">Tap a restaurant to edit its name, logo, hours and menu. Changes save themselves.</p>
       <div id="slots" class="phone-list"></div>
       <input type="file" id="rest-file-logo" data-logo="1" accept="image/png,image/jpeg,image/webp,image/*" hidden>
       <input type="file" id="rest-file-item" accept="image/png,image/jpeg,image/webp,image/*" hidden>
@@ -143,14 +162,14 @@
 
     <!-- ORDERS BY HOUR SLOT -->
     <section class="card" id="orders">
-      <h2>Orders by hour slot <span class="flex"><button class="small secondary" id="redispatch">Re-run dispatch</button><a class="top" href="#hub">↑ hub</a></span></h2>
-      <p class="muted">Each restaurant takes orders for 1 hour, then cooks for 30 minutes; drivers pick the whole slot up at once.</p>
+      <h2>Orders <span class="flex"><button class="small secondary" id="redispatch">Re-run dispatch</button></span></h2>
+      <p class="muted">Orders are grouped by pickup window. Drivers pick up each window's orders together.</p>
       <div id="batches"></div>
     </section>
 
     <!-- DRIVER MAP -->
     <section class="card" id="map">
-      <h2>Driver map <a class="top" href="#hub">↑ hub</a></h2>
+      <h2>Driver map</h2>
       <p class="muted">🚚 drivers (live GPS) · ▣ restaurant pickup pins · numbered gold pins = stop order on each driver's route.</p>
       <div class="map" id="map-el"></div>
       <div id="routes"></div>
@@ -158,9 +177,9 @@
 
     <!-- DRIVERS -->
     <section class="card" id="drivers">
-      <h2>Drivers <a class="top" href="#hub">↑ hub</a></h2>
-      <p class="wipe-note">On the free hosting plan, drivers are wiped after every update and if the site sits idle for about 15 minutes. You will need to add them again.</p>
-      <p class="muted">Add an extra driver or two here. Each one gets a login code they can type at <code>/d</code>, or a QR code that opens their map.</p>
+      <h2>Drivers</h2>
+      <p class="wipe-note">Free hosting plan: every update, and about 15 minutes with no visitors, wipes drivers and their login codes, plus orders and payouts. Add drivers again and hand out the new codes.</p>
+      <p class="muted">Each driver gets a login code to type at <code>/d</code>, or a QR code that opens their map.</p>
       <form id="drv-form" class="phone-form">
         <label>Name<input name="name" required autocomplete="name" /></label>
         <label>Phone<input name="phone" type="tel" inputmode="tel" autocomplete="tel" /></label>
@@ -176,7 +195,7 @@
 
     <!-- STOREFRONT + ENTRY POINTS -->
     <section class="card" id="storefront">
-      <h2>Customer QR &amp; entry points <a class="top" href="#hub">↑ hub</a></h2>
+      <h2>Customer QR code</h2>
       <div class="slot-head" style="align-items:flex-start">
         <div>
           <p>Put the <strong>customer QR code</strong> on festival signs. It opens food ordering directly: order → checkout → share location → live map.</p>
@@ -199,7 +218,7 @@
 
     <!-- RESTAURANT PAYOUTS -->
     <section class="card" id="payouts">
-      <h2>Restaurant payouts <a class="top" href="#hub">↑ hub</a></h2>
+      <h2>Restaurant payouts</h2>
       <div class="flex"><label style="flex:1">Event<select id="po-event"></select></label><a class="btn small secondary" id="po-csv" href="/api/admin/payouts.csv">Export CSV</a></div>
       <div id="po-table" class="ev-list"></div>
       <p class="muted" id="po-note"></p>
@@ -207,13 +226,13 @@
 
     <!-- TIPS -->
     <section class="card" id="tips">
-      <h2>Tips report <a class="top" href="#hub">↑ hub</a></h2>
+      <h2>Tips report</h2>
       <div id="tips-body"></div>
     </section>
 
     <!-- TEXT LOG -->
     <section class="card" id="texts">
-      <h2>Text message log <a class="top" href="#hub">↑ hub</a></h2>
+      <h2>Text message log</h2>
       <p class="muted" id="texts-mode"></p>
       <details id="texts-preview"><summary>Automatic texts (preview)</summary><div id="texts-tpl"></div></details>
       <div class="scroll"><table class="list" id="texts-table"></table></div>
@@ -221,9 +240,11 @@
 
     <!-- SETTINGS -->
     <section class="card" id="settings">
-      <h2>Settings <a class="top" href="#hub">↑ hub</a></h2>
-      <p class="set-note" id="set-persist">You can change these here. New orders use the new numbers; orders already placed keep the old ones. On the free hosting plan, these reset after every update and if the site sits idle for about 15 minutes. You will need to set them again.</p>
+      <h2>Settings</h2>
+      <p class="set-note" id="set-persist">New orders use the new numbers; orders already placed keep the old ones.</p>
+      <p class="wipe-note">Free hosting plan: every update, and about 15 minutes with no visitors, puts these settings back to the defaults and wipes orders, payouts and every login code.</p>
       <form id="settings-form" class="settings-form">
+        <details class="set-group" open><summary>Money: delivery fee, tips and tax</summary>
         <fieldset>
           <legend>Delivery fee</legend>
           <label>Fee ($)<input id="set-fee" type="number" inputmode="decimal" min="0" max="100" step="0.5" required /></label>
@@ -231,7 +252,8 @@
             <label>Driver gets ($)<input id="set-driver-share" type="number" inputmode="decimal" min="0" step="0.5" /></label>
             <label>Business keeps ($)<input id="set-business-share" type="number" inputmode="decimal" min="0" step="0.5" /></label>
           </div>
-          <p class="muted" id="set-split-note">The two shares always add up to the fee.</p>
+          <p class="split-preview" id="set-split-note" aria-live="polite">The two shares always add up to the fee.</p>
+          <p class="fee-preview" id="fee-preview" aria-live="polite"></p>
         </fieldset>
         <fieldset>
           <legend>Tip split — Partner (has portal)</legend>
@@ -265,6 +287,22 @@
           <p class="muted cash-tip-note">Cash tips handed to the driver are 100% the driver's and aren't tracked in the app.</p>
         </fieldset>
         <fieldset>
+          <legend>Checkout tip buttons</legend>
+          <div class="set-row set-row-3">
+            <label>Button 1 (%)<input id="set-tip-p1" type="number" inputmode="numeric" min="1" max="100" step="1" /></label>
+            <label>Button 2 (%)<input id="set-tip-p2" type="number" inputmode="numeric" min="1" max="100" step="1" /></label>
+            <label>Button 3 (%)<input id="set-tip-p3" type="number" inputmode="numeric" min="1" max="100" step="1" /></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Max tip and restaurant commission</legend>
+          <div class="set-row">
+            <label>Max tip ($)<input id="set-max-tip" type="number" inputmode="decimal" min="0" max="10000" step="1" /></label>
+            <label>Restaurant commission on food (%)<input id="set-owner-cut" type="number" inputmode="numeric" min="0" max="100" step="1" /></label>
+          </div>
+          <p class="muted">Leave commission at 0 so restaurants keep 100% of food sales.</p>
+        </fieldset>
+        <fieldset>
           <legend>Sales tax</legend>
           <label>Tax rate (%)<input id="set-tax-rate" type="number" inputmode="decimal" min="0" max="100" step="0.01" /></label>
           <p class="muted">Leave at 0 if you are not charging tax.</p>
@@ -274,23 +312,20 @@
           </div>
         </fieldset>
         <fieldset>
+          <legend>Card payments (Square)</legend>
+          <div class="set-presets" id="set-card">
+            <button type="button" data-card="on">Card and cash</button>
+            <button type="button" data-card="off">Cash on delivery only</button>
+          </div>
+          <p class="muted" id="set-card-note">Card payments need the Square keys on the host. Cash on delivery always stays.</p>
+        </fieldset>
+        </details>
+        <details class="set-group"><summary>Deliveries: caps, schedule and area</summary>
+        <fieldset>
           <legend>Caps</legend>
           <div class="set-row">
             <label>Max stops per driver<input id="set-max-stops" type="number" inputmode="numeric" min="1" max="50" step="1" /></label>
             <label>Max orders per restaurant window<input id="set-window-cap" type="number" inputmode="numeric" min="1" max="200" step="1" /></label>
-          </div>
-        </fieldset>
-        <fieldset id="set-gps">
-          <legend>Customer GPS privacy</legend>
-          <label>Delete customer GPS after (hours)<input id="set-gps-hours" type="number" inputmode="numeric" min="1" max="720" step="1" /></label>
-          <p class="muted">Only the assigned driver and you see a customer's pin. This long after an order is delivered (or its event ends), the pin is erased. Default 24.</p>
-        </fieldset>
-        <fieldset>
-          <legend>Checkout tip buttons</legend>
-          <div class="set-row set-row-3">
-            <label>Button 1 (%)<input id="set-tip-p1" type="number" inputmode="numeric" min="1" max="100" step="1" /></label>
-            <label>Button 2 (%)<input id="set-tip-p2" type="number" inputmode="numeric" min="1" max="100" step="1" /></label>
-            <label>Button 3 (%)<input id="set-tip-p3" type="number" inputmode="numeric" min="1" max="100" step="1" /></label>
           </div>
         </fieldset>
         <fieldset>
@@ -305,22 +340,6 @@
             <label>Pickup delay after the window closes (minutes)<input id="set-prep-mins" type="number" inputmode="numeric" min="0" max="180" step="5" /></label>
           </div>
           <label>Time zone<input id="set-tz" type="text" autocomplete="off" /></label>
-        </fieldset>
-        <fieldset>
-          <legend>Max tip and restaurant commission</legend>
-          <div class="set-row">
-            <label>Max tip ($)<input id="set-max-tip" type="number" inputmode="decimal" min="0" max="10000" step="1" /></label>
-            <label>Restaurant commission on food (%)<input id="set-owner-cut" type="number" inputmode="numeric" min="0" max="100" step="1" /></label>
-          </div>
-          <p class="muted">Leave commission at 0 so restaurants keep 100% of food sales.</p>
-        </fieldset>
-        <fieldset>
-          <legend>Card payments (Square)</legend>
-          <div class="set-presets" id="set-card">
-            <button type="button" data-card="on">Card and cash</button>
-            <button type="button" data-card="off">Cash on delivery only</button>
-          </div>
-          <p class="muted" id="set-card-note">Card payments need the Square keys on the host. Cash on delivery always stays.</p>
         </fieldset>
         <fieldset>
           <legend>Delivery zone</legend>
@@ -342,9 +361,19 @@
           </div>
           <label>Only re-text an ETA when it moves this many minutes<input id="set-eta-change" type="number" inputmode="numeric" min="1" max="60" step="1" /></label>
         </fieldset>
-        <p class="error" id="set-err" hidden></p>
-        <button type="submit" class="big-btn" id="set-save">Save settings</button>
-        <p class="set-toast" id="set-toast" hidden>Settings saved. New orders will use these numbers.</p>
+        </details>
+        <details class="set-group"><summary>Customer privacy</summary>
+        <fieldset id="set-gps">
+          <legend>Customer GPS privacy</legend>
+          <label>Delete customer GPS after (hours)<input id="set-gps-hours" type="number" inputmode="numeric" min="1" max="720" step="1" /></label>
+          <p class="muted">Only the assigned driver and you see a customer's pin. This long after an order is delivered (or its event ends), the pin is erased. Default 24.</p>
+        </fieldset>
+        </details>
+        <div class="set-savebar" id="set-savebar">
+          <p class="error" id="set-err" hidden></p>
+          <p class="set-toast" id="set-toast" hidden>Settings saved. New orders will use these numbers.</p>
+          <button type="submit" class="big-btn" id="set-save">Save settings</button>
+        </div>
       </form>
       <dl class="kv" id="settings-keys"></dl>
     </section>
@@ -353,18 +382,19 @@
     <a href="#orders"><i>🧾</i><span>Orders</span></a>
     <a href="#drivers"><i>🚚</i><span>Drivers</span></a>
     <a href="#restaurants"><i>🍳</i><span>Stores</span></a>
-    <a href="#hub"><i>⋯</i><span>More</span></a>
+    <a href="#more"><i>⋯</i><span>More</span></a>
   </nav>
 </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <div id="print-area" hidden></div>
 
-  <script src="/js/common.js?v=t177"></script>
-  <script src="/js/menu-import.js?v=t177"></script>
+  <script src="/js/common.js?v=t178"></script>
+  <script src="/js/menu-import.js?v=t178"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     let state = { events: null, slots: [], map: null };
     let mapObj = null, mapLayer = null;
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`; // "1 order", "2 orders"
     const yes = (b, y = 'Set', n = 'Not set') => `<span class="${b ? 'yes' : 'no'}">${b ? y : n}</span>`;
     const label = { upcoming: 'Upcoming - pre-orders', open: 'Open - taking orders', cooking: 'Cooking', ready: 'Ready for pickup', out: 'Out for delivery', done: 'Delivered' };
     const act = async (fn) => { try { await fn(); await refresh(); } catch (e) { alert(e.message); } };
@@ -377,21 +407,31 @@
       sel.innerHTML = '<option value="">- none (site shows "Coming soon") -</option>' +
         d.events.map((e) => `<option value="${esc(e.id)}" ${e.id === d.active_event_id ? 'selected' : ''}>${esc(e.name || e.id)} (${esc(e.id)})</option>`).join('');
       const ev = d.events.find((e) => e.id === d.active_event_id);
-      $('s-events').textContent = ev ? `Active: ${ev.name || ev.id}` : `${d.events.length} event(s), none active`;
+      $('s-events').textContent = ev ? `Active: ${ev.name || ev.id}` : `${plural(d.events.length, 'event')}, none active`;
       $('ev-list').innerHTML = d.events.map((e) => `<div class="ev-row">
-          <div><b>${esc(e.name || e.id)}</b>${e.active ? ' <span class="yes">· active</span>' : ''}
-            <div class="muted">${esc(e.dates || 'no dates')} · ${e.area ? `${e.area.radius_km || 5} km area` : 'no map pin'} · ${e.named_restaurants} restaurant${e.named_restaurants === 1 ? '' : 's'} · ${e.drivers.length ? 'drivers: ' + esc(e.drivers.map((x) => x.name).join(', ')) : 'any-event drivers'}</div></div>
-          <div class="ev-btns">${e.active ? '' : `<button type="button" class="small" data-ev-active="${esc(e.id)}">Make active</button>`}<button type="button" class="small secondary" data-ev-edit="${esc(e.id)}">Edit</button></div></div>`).join('') || '<p class="muted">No events yet.</p>';
-      $('hub-sub').textContent = ev ? `Active weekend: ${ev.name || ev.id}${ev.dates ? ' · ' + ev.dates : ''}` : 'No active weekend yet - create one below, then add restaurant slots.';
+          <div><b>${esc(e.name || e.id)}</b>${e.active ? ' <span class="yes">· customers see this</span>' : ''}
+            <div class="muted">${esc(e.dates || 'no dates')} · ${e.area ? `delivers ${kmToMiles(e.area.radius_km || 5)} mi around the middle` : 'no map spot yet'} · ${e.named_restaurants} restaurant${e.named_restaurants === 1 ? '' : 's'}${e.drivers.length ? ' · drivers: ' + esc(e.drivers.map((x) => x.name).join(', ')) : ''}</div></div>
+          <div class="ev-btns">${e.active ? '' : `<button type="button" class="small" data-ev-active="${esc(e.id)}">Show to customers</button>`}<button type="button" class="small secondary" data-ev-edit="${esc(e.id)}">Edit</button></div></div>`).join('') || '<p class="muted">No events yet.</p>';
+      $('hub-sub').textContent = ev ? `Customers see: ${ev.name || ev.id}${ev.dates ? ' · ' + ev.dates : ''}` : 'No event is on yet. Open Weekend setup to add one.';
     }
     $('ev-list').onclick = async (e) => {
       const a = e.target.closest('[data-ev-active]');
       if (a) return act(() => api('/api/admin/active-event', { method: 'PUT', body: { event_id: a.dataset.evActive } }));
       const ed = e.target.closest('[data-ev-edit]');
       if (ed) {
-        $('ev-json').value = JSON.stringify(await api(`/api/admin/events/${encodeURIComponent(ed.dataset.evEdit)}`), null, 2);
-        $('ev-json').closest('details').open = true;
-        $('ev-json').scrollIntoView({ block: 'center' });
+        // Fill the plain form (name, dates, map spot); the full file goes in the Advanced box.
+        const full = await api(`/api/admin/events/${encodeURIComponent(ed.dataset.evEdit)}`);
+        const f = $('ev-form');
+        f.elements.name.value = full.name || '';
+        f.elements.dates.value = full.dates || '';
+        f.elements.id.value = full.id || '';
+        const loc = full.location || {};
+        f.elements.lat.value = Number.isFinite(loc.lat) ? loc.lat : '';
+        f.elements.lng.value = Number.isFinite(loc.lng) ? loc.lng : '';
+        f.elements.radius_mi.value = Number.isFinite(loc.radius_km) ? kmToMiles(loc.radius_km) : '';
+        paintEvSpot();
+        $('ev-json').value = JSON.stringify(full, null, 2);
+        f.scrollIntoView({ block: 'start' });
       }
     };
     $('active').onchange = (e) => act(() => api('/api/admin/active-event', { method: 'PUT', body: { event_id: e.target.value || null } }));
@@ -400,12 +440,35 @@
       const f = new FormData(e.target);
       const lat = parseFloat(f.get('lat')), lng = parseFloat(f.get('lng'));
       const body = { id: f.get('id').trim(), name: f.get('name').trim(), dates: f.get('dates').trim() };
-      if (Number.isFinite(lat) && Number.isFinite(lng)) body.location = { lat, lng, radius_km: parseFloat(f.get('radius_km')) || 5 };
+      const miles = parseFloat(f.get('radius_mi'));
+      if (Number.isFinite(lat) && Number.isFinite(lng)) body.location = { lat, lng, radius_km: Number.isFinite(miles) && miles > 0 ? Math.round(miles * 1.609344 * 100) / 100 : 5 };
       act(async () => {
+        // Keep the restaurants and other settings of an existing event: only name, dates and spot change here.
+        const existing = await api(`/api/admin/events/${encodeURIComponent(body.id)}`).catch(() => null);
+        if (existing) {
+          const { restaurants: _keep, ...rest } = existing; // the server keeps the current restaurants
+          Object.assign(body, { ...rest, name: body.name || existing.name, dates: body.dates, ...(body.location ? { location: body.location } : {}) });
+        }
         await api('/api/admin/events', { method: 'POST', body });
         if (!state.events.active_event_id) await api('/api/admin/active-event', { method: 'PUT', body: { event_id: body.id } });
         $('ev-msg').textContent = `Saved ${body.id}.`;
       });
+    };
+    const kmToMiles = (km) => Math.round((Number(km) / 1.609344) * 10) / 10;
+    function paintEvSpot() {
+      const f = $('ev-form'), lat = parseFloat(f.elements.lat.value), lng = parseFloat(f.elements.lng.value);
+      $('ev-gps-msg').textContent = Number.isFinite(lat) && Number.isFinite(lng) ? '✓ Map spot set. Tap Save event to keep it.' : 'No spot set yet. Maps start on Morgantown.';
+    }
+    $('ev-form').addEventListener('input', (e) => { if (['lat', 'lng'].includes(e.target.name)) paintEvSpot(); });
+    // Same idea as a store's "Set location here": stand in the middle of the event and tap.
+    $('ev-gps').onclick = () => {
+      $('ev-gps-msg').textContent = 'Finding you…';
+      getGps().then((p) => {
+        const f = $('ev-form');
+        f.elements.lat.value = p.lat.toFixed(6);
+        f.elements.lng.value = p.lng.toFixed(6);
+        paintEvSpot();
+      }).catch((x) => { $('ev-gps-msg').textContent = x.message; });
     };
     $('ev-load').onclick = async () => {
       const id = state.events && state.events.active_event_id;
@@ -451,6 +514,7 @@
 
     const markDirty = (rid) => {
       state.slotDirty[rid] = true;
+      state.openCards[rid] = true;
       const card = cardOf(rid);
       if (card) card.classList.add('is-dirty');
       const el = card && card.querySelector('.rest-save-msg');
@@ -596,6 +660,8 @@
       if (logoBtn) logoBtn.innerHTML = d.image ? `<img src="${esc(d.image)}" alt="">` : esc(initials);
       const code = card.querySelector('.kitchen-box .code');
       if (code && d.code) code.textContent = d.code;
+      const sum = card.querySelector('.rest-summary');
+      if (sum) sum.innerHTML = restSummaryInner(d);
     }
 
     function renderMenuRows(rid) {
@@ -625,6 +691,30 @@
       updateSlotChrome(rid);
     }
 
+    // Collapsed store card: logo, name, live / type / item count. Tap to open the full editor.
+    state.openCards = state.openCards || {};
+    function restSummaryInner(s) {
+      const initials = (s.logo_text || (s.name || '').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '+');
+      const listed = s.listed || (String(s.name || '').trim() && (s.menu || []).some((m) => String(m.name || '').trim()));
+      const items = (s.menu || []).filter((m) => String(m.name || '').trim()).length;
+      const type = s.fulfillment === 'in_person' ? 'I order in person' : 'Partner · kitchen screen';
+      const open = Boolean(state.openCards[s.id] || state.slotDirty[s.id]);
+      return `<span class="rs-logo">${s.image ? `<img src="${esc(s.image)}" alt="">` : esc(initials)}</span>
+        <span class="rs-text"><b>${esc(String(s.name || '').trim() || 'New restaurant')}</b>
+          <small><span class="${listed ? 'yes' : 'no'}">${listed ? 'Live' : 'Hidden'}</span> · ${esc(type)} · ${items} item${items === 1 ? '' : 's'}</small></span>
+        <span class="rs-chev">${open ? 'Close ▴' : 'Edit ▾'}</span>`;
+    }
+    function setCardOpen(rid, open) {
+      state.openCards[rid] = open;
+      const card = cardOf(rid);
+      if (!card) return;
+      card.classList.toggle('is-open', open);
+      card.querySelector('.rest-body').hidden = !open;
+      const btn = card.querySelector('.rest-summary');
+      btn.setAttribute('aria-expanded', String(open));
+      btn.innerHTML = restSummaryInner(state.drafts[rid] || {});
+    }
+
     function renderSlots() {
       const slots = state.slots || [];
       if (!slots.length) { $('slots').innerHTML = '<p class="muted">No restaurants yet. Tap + Add restaurant.</p>'; return; }
@@ -637,7 +727,10 @@
         const rolling = Number(s.window_minutes) === 30 && Number(s.prep_minutes) === 0;
         const closeOnly = Number(s.window_minutes) === 60 && Number(s.prep_minutes) === 30;
         const fulfillment = s.fulfillment === 'partner' ? 'partner' : 'in_person';
-        return `<article class="rest-card${state.slotDirty[s.id] ? ' is-dirty' : ''}" data-rid="${esc(s.id)}" data-sched="${esc(s.id)}" data-fulfillment="${esc(fulfillment)}">
+        const open = Boolean(state.openCards[s.id] || state.slotDirty[s.id]);
+        return `<article class="rest-card${state.slotDirty[s.id] ? ' is-dirty' : ''}${open ? ' is-open' : ''}" data-rid="${esc(s.id)}" data-sched="${esc(s.id)}" data-fulfillment="${esc(fulfillment)}">
+          <button type="button" class="rest-summary" data-toggle-card="${esc(s.id)}" aria-expanded="${open}">${restSummaryInner(s)}</button>
+          <div class="rest-body" ${open ? '' : 'hidden'}>
           <div class="type-toggle" role="group" aria-label="Restaurant type">
             <button type="button" class="${fulfillment === 'partner' ? 'on' : ''}" data-fulfillment="partner">Partner (has portal)</button>
             <button type="button" class="${fulfillment === 'in_person' ? 'on' : ''}" data-fulfillment="in_person">I order in person</button>
@@ -704,6 +797,7 @@
             <button type="button" class="big-save" data-save="${esc(s.id)}">Save</button>
             <p class="rest-save-msg" aria-live="polite"></p>
           </div>
+          </div>
         </article>`;
       }).join('');
     }
@@ -729,12 +823,12 @@
         }
       });
       const live = slots.filter((s) => (state.drafts[s.id] || s).listed).length;
-      $('s-rest').textContent = `${slots.length} restaurant(s) · ${live} live · ${slots.filter((s) => s.window_open).length} open`;
+      $('s-rest').textContent = `${plural(slots.length, 'restaurant')} · ${live} live · ${slots.filter((s) => s.window_open).length} open`;
       $('store-list').innerHTML = slots.filter((s) => (state.drafts[s.id] || s).listed).map((s) => {
         const d = state.drafts[s.id] || s;
         return `<a class="btn small secondary" target="_blank" href="/menu.html?r=${encodeURIComponent(s.id)}">${esc(d.name)} menu</a>`;
       }).join(' ');
-      $('s-store').textContent = `Print sign · ${live} restaurant(s) live`;
+      $('s-store').textContent = `Print sign · ${plural(live, 'restaurant')} live`;
       const active = document.activeElement;
       const editing = active && $('slots').contains(active) && (active.tagName === 'INPUT' || active.tagName === 'SELECT' || active.tagName === 'TEXTAREA');
       const sheetOpen = $('item-sheet') && !$('item-sheet').hidden;
@@ -910,6 +1004,7 @@
         const s = await api(`/api/admin/events/${encodeURIComponent(ev)}/slots`, { method: 'POST' });
         state.drafts[s.id] = cloneSlot(s);
         state.slots = (state.slots || []).concat([s]);
+        state.openCards[s.id] = true;
         renderSlots();
         const input = cardOf(s.id) && cardOf(s.id).querySelector('[name="name"]');
         if (input) { input.focus(); cardOf(s.id).scrollIntoView({ block: 'start' }); }
@@ -935,6 +1030,8 @@
       const ev = encodeURIComponent(state.events.active_event_id);
       const card = e.target.closest('[data-rid]');
       const rid = card && card.dataset.rid;
+      const tog = e.target.closest('[data-toggle-card]');
+      if (tog) { setCardOpen(tog.dataset.toggleCard, !state.openCards[tog.dataset.toggleCard]); return; }
       const typeBtn = e.target.closest('[data-fulfillment]');
       if (typeBtn && rid && typeBtn.closest('.type-toggle')) {
         const d = state.drafts[rid];
@@ -1124,7 +1221,8 @@
       const ref = receiptPaymentRef(o);
       const fee = card && o.net_cents != null && o.payment_status === 'paid' ? `<div class="muted">fee ~${money(o.square_fee_cents)} · net ${money(o.net_cents)}</div>` : '';
       let act = '';
-      if (o.payment_method === 'pay_on_delivery' && ['due_on_delivery', 'collected_on_delivery'].includes(o.payment_status) && o.status !== 'cancelled') act = `<button type="button" class="small secondary" data-booth="${o.id}">Paid by card at booth</button>`;
+      // Cash order: the card option is an action tucked behind "Paid by card instead?", so it never reads as the payment status.
+      if (o.payment_method === 'pay_on_delivery' && ['due_on_delivery', 'collected_on_delivery'].includes(o.payment_status) && o.status !== 'cancelled') act = `<details class="pay-more"><summary>Paid by card instead?</summary><button type="button" class="small secondary" data-booth="${o.id}">Mark as paid by card at booth</button></details>`;
       else if (o.payment_method === 'card_booth') act = `<button type="button" class="small secondary" data-boothundo="${o.id}">Undo (back to cash)</button>`;
       else if (o.payment_method === 'square_card' && o.payment_status === 'paid') act = `<button type="button" class="small secondary" data-refund="${o.id}">Refund card</button>`;
       return `${pill}${ref ? `<div class="muted" style="word-break:break-all">${esc(ref)}</div>` : ''}${fee}${act ? `<div>${act}</div>` : ''}`;
@@ -1140,20 +1238,20 @@
         return `<div class="card slot ${esc(b.status)}">
           <div class="slot-head"><strong>${esc(b.restaurant_name || b.restaurant_id)} · ${clock(b.opens_at)}-${clock(b.closes_at)}</strong>
             <span><span class="badge ${b.status === 'open' ? 'placed' : ''}">${esc(label[b.status] || b.status)}</span> <span class="muted">${timer}</span></span></div>
-          <div class="muted">${b.order_count} order(s) · ${money(food)} food · pickup ${clock(b.pickup_at)}${b.route_notes ? ' · route: ' + esc(b.route_notes) : ''}</div>
+          <div class="muted">${plural(b.order_count, 'order')} · ${money(food)} food · pickup ${clock(b.pickup_at)}${b.route_notes ? ' · route: ' + esc(b.route_notes) : ''}</div>
           <div class="actions">${b.status === 'open' ? `<button class="small" data-close="${b.id}">Close window now</button>` : ''}
             ${b.status === 'cooking' ? `<button class="small" data-ready="${b.id}">Mark batch ready</button>` : ''}
             ${mine.filter((o) => o.status !== 'cancelled').length ? `<button type="button" class="small secondary print-rcpt" data-print-slot="${b.id}">Print receipts</button>` : ''}</div>
           ${mine.length ? `<table class="list"><tr><th>#</th><th>Customer</th><th>Site</th><th>Status</th><th>Driver / stop</th><th>Order total</th><th>Tip</th><th>Texts</th><th></th></tr>${mine.map((o) => `
             <tr><td>${o.id}<div class="muted">code ${esc(o.delivery_code || '-')}</div></td><td>${esc(o.customer_name)}${(o.items || []).filter((i) => i.note).map((i) => `<div class="req">${esc(i.qty + '× ' + i.name + ': ' + i.note)}</div>`).join('')}${o.notes ? `<div class="req">${esc(o.notes)}</div>` : ''}</td><td>${esc(o.campsite || '')}</td><td><span class="badge ${esc(o.status)}">${esc(STATUS_LABELS[o.status] || o.status)}</span></td>
-              <td data-label="Driver">${esc(o.driver_name || '-')}${o.route_seq ? ' · #' + o.route_seq : ''}</td><td><div class="money-line"><span>Order total</span><b>${money(o.total_cents)}</b></div><div class="muted money-bits">Food subtotal ${money(o.subtotal_cents)} · Delivery fee ${money(o.delivery_fee_cents)}${o.tax_cents ? ' · Tax ' + money(o.tax_cents) : ''} · Tip ${money(o.tip_cents || 0)}</div><div>${adminPayCell(o)}</div></td><td data-label="Tip">${o.tip_cents ? money(o.tip_cents) : '-'}</td>
+              <td data-label="Driver">${esc(o.driver_name || 'Not assigned yet')}${o.route_seq ? ' · stop ' + o.route_seq : ''}</td><td><div class="money-line"><span>Order total</span><b>${money(o.total_cents)}</b></div><div class="muted money-bits">Food subtotal ${money(o.subtotal_cents)} · Delivery fee ${money(o.delivery_fee_cents)}${o.tax_cents ? ' · Tax ' + money(o.tax_cents) : ''} · Tip ${money(o.tip_cents || 0)}</div><div>${adminPayCell(o)}</div></td><td data-label="Tip">${o.tip_cents ? money(o.tip_cents) : '-'}</td>
               <td>${o.text_count ? `<a href="#texts" data-texts="${o.id}">${o.text_count}</a>` : '0'}</td>
               <td>${o.status !== 'cancelled' ? `<button type="button" class="small secondary print-rcpt" data-print-order="${o.id}">Print</button>` : ''}</td></tr>`).join('')}</table>` : ''}
         </div>`;
       }).join('') || '<p class="muted">No order windows yet. Restaurants open them from their dashboard (or use "Open 1-hr window" above).</p>';
       const open = list.filter((b) => b.status === 'open').length;
       const active = ords.filter((o) => ['placed', 'accepted', 'preparing', 'out_for_delivery'].includes(o.status)).length;
-      $('s-orders').textContent = `${open} window(s) open · ${active} active order(s)`;
+      $('s-orders').textContent = `${plural(open, 'window')} open · ${plural(active, 'active order')}`;
     }
     $('batches').onclick = (e) => {
       const b = e.target.closest('button');
@@ -1184,13 +1282,13 @@
       const t = e.target.closest('[data-texts]');
       if (t) { textFilter = Number(t.dataset.texts); loadTexts(); }
     };
-    $('redispatch').onclick = () => act(async () => { const r = await api('/api/admin/dispatch', { method: 'POST' }); alert(`Assigned ${r.assigned} order(s).`); });
+    $('redispatch').onclick = () => act(async () => { const r = await api('/api/admin/dispatch', { method: 'POST' }); alert(`Assigned ${plural(r.assigned, 'order')}.`); });
 
     // ---------- Map ----------
     async function loadMap() {
       const m = await api('/api/admin/map');
       const onShift = m.drivers.filter((d) => d.is_available).length;
-      $('s-map').textContent = `${m.drivers.length} driver(s) on map · ${m.deliveries.length} stop(s)`;
+      $('s-map').textContent = `${plural(m.drivers.length, 'driver')} on map · ${plural(m.deliveries.length, 'stop')}`;
       // Routes listed per driver in stop order.
       const byDriver = {};
       m.deliveries.forEach((o) => { const k = o.driver_name || 'Not assigned yet'; (byDriver[k] = byDriver[k] || []).push(o); });
@@ -1198,8 +1296,8 @@
         .map((o) => `${o.route_seq ? '#' + o.route_seq + ' ' : ''}${esc(o.campsite || 'order ' + o.id)}`).join(' → ')}</p>`).join('') || '<p class="muted">No live deliveries.</p>';
       try {
         const pts = [...m.drivers, ...m.restaurants, ...m.deliveries];
-        const center = m.center || pts[0] || { lat: 39.5, lng: -98.35 };
-        if (!mapObj) mapObj = await makeMap('map-el', center, m.center || pts.length ? 15 : 4);
+        const center = m.center || pts[0] || { lat: 39.6295, lng: -79.9559 }; // Morgantown, WV
+        if (!mapObj) mapObj = await makeMap('map-el', center, m.center || pts.length ? 15 : 14);
         const L = window.L;
         if (mapLayer) mapLayer.remove();
         mapLayer = L.layerGroup().addTo(mapObj);
@@ -1216,8 +1314,11 @@
     }
 
     // ---------- Drivers ----------
+    state.openDrivers = state.openDrivers || {};
     async function loadDrivers() {
       const [list, teams] = await Promise.all([api('/api/admin/drivers'), api('/api/admin/teams')]);
+      // Don't redraw a driver form while it is being typed in.
+      if ($('drv').contains(document.activeElement) && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
       state.drivers = list;
       const rests = teams.restaurants;
       const evs = (state.events && state.events.events) || [];
@@ -1229,27 +1330,33 @@
           <div class="row-2">
             <img class="pin-qr" alt="QR for ${esc(d.name)}" src="/api/admin/drivers/${d.id}/qr.svg?v=${esc(d.code)}" />
             <div>
-              <div class="muted">${d.is_active ? (d.is_available ? '<span class="yes">On shift</span>' : 'Off shift') : '<span class="no">Deactivated</span>'} · ${d.active_orders} active job(s)</div>
+              <div class="muted">${d.is_active ? (d.is_available ? '<span class="yes">On shift</span>' : 'Off shift') : '<span class="no">Deactivated</span>'} · ${plural(d.active_orders, 'active job')}</div>
               <div class="code-xl">${esc(d.code)}</div>
               <div class="muted">type at /d${d.location_at ? ' · last GPS ' + clock(d.location_at) : ''}</div>
             </div>
           </div>
-          <label>Name<input name="name" required value="${esc(d.name)}" /></label>
-          <label>Phone<input name="phone" type="tel" inputmode="tel" value="${esc(d.phone || '')}" /></label>
-          <label>Login code or PIN<input name="code" value="${esc(d.code)}" autocomplete="off" /></label>
-          <label>Team / restaurant<select name="restaurant_id" data-team="${d.id}">${teamOpts(d.team_restaurant_id)}</select></label>
-          ${evs.length > 1 || d.event_id ? `<label>Event<select name="event_id"><option value="any">Any event</option>${evs.map((e) => `<option value="${esc(e.id)}" ${e.id === d.event_id ? 'selected' : ''}>${esc(e.name || e.id)}</option>`).join('')}</select></label>` : ''}
-          <label class="toggle-row"><span>On shift</span><input type="checkbox" name="is_available" ${d.is_available && d.is_active ? 'checked' : ''} ${d.is_active ? '' : 'disabled'} /></label>
-          <button type="submit" class="big-btn">Save driver</button>
-          <p class="drv-toast" hidden>Saved.</p>
+          <div class="drv-name"><b>${esc(d.name)}</b>${d.phone ? ` · <a href="tel:${esc(d.phone)}">${esc(d.phone)}</a>` : ''}</div>
           <div class="card-actions">
             <a class="btn small" href="${esc(d.login_url)}" target="_blank">Driver page</a>
             <button type="button" class="small secondary ghost" data-dprint="${d.id}">Print QR</button>
-            <button type="button" class="small secondary ghost" data-drotate="${d.id}">New login code</button>
-            ${d.is_active
-              ? `<button type="button" class="small secondary ghost" data-off="${d.id}">Deactivate</button>`
-              : `<button type="button" class="small ghost" data-on="${d.id}">Reactivate</button>`}
-            <button type="button" class="small secondary ghost" data-del="${d.id}">Remove</button>
+            <button type="button" class="small secondary ghost" data-dedit="${d.id}" aria-expanded="${state.openDrivers[d.id] ? 'true' : 'false'}">${state.openDrivers[d.id] ? 'Close' : 'Edit'}</button>
+          </div>
+          <div class="drv-edit" ${state.openDrivers[d.id] ? '' : 'hidden'}>
+            <label>Name<input name="name" required value="${esc(d.name)}" /></label>
+            <label>Phone<input name="phone" type="tel" inputmode="tel" value="${esc(d.phone || '')}" /></label>
+            <label>Login code or PIN<input name="code" value="${esc(d.code)}" autocomplete="off" /></label>
+            <label>Team / restaurant<select name="restaurant_id" data-team="${d.id}">${teamOpts(d.team_restaurant_id)}</select></label>
+            ${evs.length > 1 || d.event_id ? `<label>Event<select name="event_id"><option value="any">Any event</option>${evs.map((e) => `<option value="${esc(e.id)}" ${e.id === d.event_id ? 'selected' : ''}>${esc(e.name || e.id)}</option>`).join('')}</select></label>` : ''}
+            <label class="toggle-row"><span>On shift</span><input type="checkbox" name="is_available" ${d.is_available && d.is_active ? 'checked' : ''} ${d.is_active ? '' : 'disabled'} /></label>
+            <button type="submit" class="big-btn">Save driver</button>
+            <p class="drv-toast" hidden>Saved.</p>
+            <div class="danger-zone">
+              <button type="button" class="small secondary ghost" data-drotate="${d.id}">New login code</button>
+              ${d.is_active
+                ? `<button type="button" class="small secondary ghost" data-off="${d.id}">Deactivate</button>`
+                : `<button type="button" class="small ghost" data-on="${d.id}">Reactivate</button>`}
+              <button type="button" class="small danger ghost" data-del="${d.id}">Remove driver</button>
+            </div>
           </div>
         </form>`).join('') || '<p class="muted">No drivers yet. Add one above.</p>';
       $('s-drivers').textContent = `${list.filter((d) => d.is_available && d.is_active).length} on shift / ${list.length}`;
@@ -1307,9 +1414,18 @@
         printCard(`Driver: ${d.name}`, `/api/admin/drivers/${d.id}/qr.svg`, d.code, 'Scan for your deliveries map, or go to', '/d');
       }
       if (b && b.dataset.drotate && confirm('Make a new login code? The old QR and code stop working.')) act(() => api(`/api/admin/drivers/${b.dataset.drotate}/rotate`, { method: 'POST' }));
+      if (b && b.dataset.dedit) {
+        const id = b.dataset.dedit, open = !state.openDrivers[id];
+        state.openDrivers[id] = open;
+        const f = b.closest('[data-driver]');
+        f.querySelector('.drv-edit').hidden = !open;
+        b.textContent = open ? 'Close' : 'Edit';
+        b.setAttribute('aria-expanded', String(open));
+        return;
+      }
       if (b && b.dataset.off && confirm('Deactivate this driver? They will be taken off shift and will not be able to log in.')) act(() => api(`/api/admin/drivers/${b.dataset.off}`, { method: 'PUT', body: { is_active: false } }));
       if (b && b.dataset.on) act(() => api(`/api/admin/drivers/${b.dataset.on}`, { method: 'PUT', body: { is_active: true } }));
-      if (b && b.dataset.del && confirm('Remove this driver? This cannot be undone, except that you can add them again.')) act(() => api(`/api/admin/drivers/${b.dataset.del}`, { method: 'DELETE' }));
+      if (b && b.dataset.del && confirm(`Remove ${(state.drivers.find((x) => x.id === Number(b.dataset.del)) || {}).name || 'this driver'}? Their login code stops working. This cannot be undone (you can add them again).`)) act(() => api(`/api/admin/drivers/${b.dataset.del}`, { method: 'DELETE' }));
     };
 
     // ---------- Tips ----------
@@ -1351,10 +1467,10 @@
           <p class="foot">Order total = food subtotal + delivery fee${b.tax_cents ? ' + tax' : ''} + tip. This is what the customer paid.</p>
           <table class="plain" style="margin-top:10px">
             ${line('Restaurant share', b.restaurant_share_cents, `Food ${money(restaurantFood)} (${counterNote}) + restaurant tip share ${money(b.restaurant_tip_share_cents)}`)}
-            ${line('Business share', b.business_share_cents, `Delivery share ${money(b.business_delivery_share_cents)} + tip share ${money(b.business_tip_share_cents)}`)}
-            ${line('Driver earnings', b.driver_earnings_cents, `Delivery share ${money(b.driver_delivery_share_cents)} + tip share ${money(b.driver_tip_share_cents)}`)}
+            ${line('Owner take (you keep)', b.owner_take_cents != null ? b.owner_take_cents : b.business_share_cents, `${money(b.business_delivery_share_cents)} delivery fee share (${money(o.platform_delivery_cut_cents)} of each ${money(o.delivery_fee_cents)} fee) + ${money(b.business_tip_share_cents)} tip share from in-person restaurants (no portal)${b.owner_food_cut_cents ? ` + ${money(b.owner_food_cut_cents)} food commission` : ''}`)}
+            ${line('Driver earnings', b.driver_earnings_cents, `${money(b.driver_delivery_share_cents)} delivery fee share + ${money(b.driver_tip_share_cents)} tip share`)}
           </table>
-          <p class="foot">Restaurant share + business share + driver earnings = order total${b.tax_cents ? ', except tax, which is listed separately' : ''}. These shares are for the orders in this breakdown, including orders not delivered yet. The Driver earnings card below counts delivered orders only.</p>
+          <p class="foot">Restaurant share + owner take + driver earnings = order total${b.tax_cents ? ', except tax, which is listed separately' : ''}. Driver pay is already taken out of the owner take. Cash tips handed to drivers are theirs and not counted here. These shares are for the orders in this breakdown, including orders not delivered yet. The Driver earnings card below counts delivered orders only.</p>
         </div>`;
     }
 
@@ -1377,25 +1493,29 @@
         return money(r.owed_cents);
       };
       const foodLabel = (r) => (r.food_status === 'paid_at_counter' || (r.paid_at_counter_cents && !r.owed_cents)) ? 'Food subtotal · paid at counter' : 'Food owed';
+      // Tax column only when some tax was actually collected.
+      const showTax = Boolean(o.tax_collected_cents) || o.restaurants.some((r) => r.tax_cents);
+      const taxTh = showTax ? '<th class="r">Tax collected</th>' : '';
+      const taxTd = (c) => (showTax ? `<td class="r" data-label="Tax collected">${money(c || 0)}</td>` : '');
       const split = `<div class="paper"><div class="ptitle">Owed to each vendor</div>
-          <table class="plain owed-split"><tr><th>Vendor</th><th class="c">Orders</th><th class="r">Food owed</th><th class="r">Tip share</th><th class="r">Tax collected</th></tr>
-          ${o.restaurants.map((r) => `<tr><td data-label="Vendor">${esc(r.name)}${r.fulfillment === 'in_person' ? ' <span class="muted">· in person</span>' : ''}</td><td class="c n" data-label="Orders">${r.orders}</td><td class="r" data-label="${foodLabel(r)}">${foodCell(r)}</td><td class="r" data-label="Tip share">${money(r.tip_share_cents)}</td><td class="r" data-label="Tax collected">${money(r.tax_cents || 0)}</td></tr>`).join('') || '<tr><td class="t" colspan="5">No restaurants yet.</td></tr>'}
-          <tr class="total"><td data-label="Vendor">Total owed to vendors</td><td class="c n" data-label="Orders">${totalOrders}</td><td class="r" data-label="${(o.total_paid_at_counter_cents && !o.total_owed_cents) ? 'Food subtotal · paid at counter' : 'Food owed'}">${(o.total_paid_at_counter_cents && !o.total_owed_cents) ? money(o.total_paid_at_counter_cents) : money(o.total_owed_cents)}</td><td class="r" data-label="Tip share">${money(totalTips)}</td><td class="r" data-label="Tax collected">${money(o.tax_collected_cents || 0)}</td></tr></table>
-          <p class="foot">Food sales only. Delivery fees and tips are not included. Tip share is paid separately. In-person food is paid at the counter, not owed to the restaurant.</p></div>`;
-      $('owed-body').innerHTML = split + o.restaurants.map((r) => `<div class="paper"><div class="ptitle">${esc(r.name)} · ${r.orders} orders</div>
+          <table class="plain owed-split"><tr><th>Vendor</th><th class="c">Orders</th><th class="r">Food owed</th><th class="r">Tip share</th><th class="r">Food + tips owed</th>${taxTh}</tr>
+          ${o.restaurants.map((r) => `<tr><td data-label="Vendor">${esc(r.name)}${r.fulfillment === 'in_person' ? ' <span class="muted">· in person</span>' : ''}</td><td class="c n" data-label="Orders">${r.orders}</td><td class="r" data-label="${foodLabel(r)}">${foodCell(r)}</td><td class="r" data-label="Tip share">${money(r.tip_share_cents)}</td><td class="r" data-label="Food + tips owed"><b>${money((r.owed_cents || 0) + (r.tip_share_cents || 0))}</b></td>${taxTd(r.tax_cents)}</tr>`).join('') || `<tr><td class="t" colspan="${showTax ? 6 : 5}">No restaurants yet.</td></tr>`}
+          <tr class="total"><td data-label="Vendor">Total owed to vendors</td><td class="c n" data-label="Orders">${totalOrders}</td><td class="r" data-label="${(o.total_paid_at_counter_cents && !o.total_owed_cents) ? 'Food subtotal · paid at counter' : 'Food owed'}">${(o.total_paid_at_counter_cents && !o.total_owed_cents) ? money(o.total_paid_at_counter_cents) : money(o.total_owed_cents)}</td><td class="r" data-label="Tip share">${money(totalTips)}</td><td class="r" data-label="Food + tips owed">${money((o.total_owed_cents || 0) + totalTips)}</td>${taxTd(o.tax_collected_cents)}</tr></table>
+          <p class="foot"><b>Food owed</b> is food sales only. <b>Food + tips owed</b> adds the restaurant's half of in-app tips; that is the number on Payouts. Delivery fees are not included. In-person food is paid at the counter, not owed to the restaurant.</p></div>`;
+      $('owed-body').innerHTML = split + o.restaurants.map((r) => `<div class="paper"><div class="ptitle">${esc(r.name)} · ${plural(r.orders, 'order')}</div>
           <table class="plain">${r.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="c n">${i.qty}</td><td class="r">${money(i.cents)}</td></tr>`).join('') || '<tr><td class="t" colspan="3">Nothing sold yet.</td></tr>'}
           ${cut && r.owed_cents ? `<tr><td>Owner cut ${cut}%</td><td></td><td class="r">−${money(r.owner_cut_cents)}</td></tr>` : ''}
           ${r.paid_at_counter_cents ? `<tr class="total"><td colspan="2">Food subtotal · paid at counter</td><td class="r">${money(r.paid_at_counter_cents)}</td></tr>` : ''}
           ${r.owed_cents || !r.paid_at_counter_cents ? `<tr class="total"><td colspan="2">Owed to vendor</td><td class="r">${money(r.owed_cents)}</td></tr>` : ''}
           </table>
-          <p class="foot">${r.business_tip_cents ? `Tip share to the business: ${money(r.business_tip_cents)}. ` : ''}Their tip share (paid separately): ${money(r.tip_share_cents)}</p></div>`).join('')
+          <p class="foot">${r.business_tip_cents ? `Tip share to the business: ${money(r.business_tip_cents)}. ` : ''}Their tip share: ${money(r.tip_share_cents)} · Food + tips owed: <b>${money((r.owed_cents || 0) + (r.tip_share_cents || 0))}</b></p></div>`).join('')
         + `<div class="paper"><div class="ptitle" style="margin:0">Total owed to vendors: ${money(o.total_owed_cents)}</div>
           <p class="foot">Food sales only. Delivery fees and tips are not included.${o.total_paid_at_counter_cents ? ` Paid at counter: ${money(o.total_paid_at_counter_cents)}.` : ''}${o.business_tip_cents ? ` In-person tip share to the business: ${money(o.business_tip_cents)}.` : ''}</p></div>
         ${breakdownPaper(o)}
         ${paymentsPaper(o)}
-        <div class="paper"><div class="ptitle" style="margin:0">Tax collected: ${money(o.tax_collected_cents || 0)}</div>
-          <p class="foot">Sales tax on orders that were not cancelled, listed per vendor above.</p></div>
-        <div class="paper"><div class="ptitle" style="margin:0">Platform revenue: ${money(o.platform_revenue_cents)}</div>
+        ${showTax ? `<div class="paper"><div class="ptitle" style="margin:0">Tax collected: ${money(o.tax_collected_cents || 0)}</div>
+          <p class="foot">Sales tax on orders that were not cancelled, listed per vendor above.</p></div>` : ''}
+        <div class="paper"><div class="ptitle" style="margin:0">Delivery fees kept (delivered orders): ${money(o.platform_revenue_cents)}</div>
           <p class="foot">${money(o.platform_delivery_cut_cents)} of each ${money(o.delivery_fee_cents)} delivery fee × ${o.delivered_orders} delivered order${o.delivered_orders===1?'':'s'}.</p></div>
         <div class="paper"><div class="ptitle" style="margin:0">Driver earnings: ${money(o.driver_payout_cents)}</div>
           <p class="foot">${money(o.driver_delivery_share_cents)} of the fee plus their tip share, on those same delivered orders (${money(o.driver_fee_cents)} in fees, ${money(o.driver_tip_cents)} in tips).</p>
@@ -1405,16 +1525,17 @@
     $('signout').onclick = () => api('/api/admin-logout', { method: 'POST' }).then(() => { location.href = '/admin/login'; });
 
     // ---------- Restaurant payouts (per event) ----------
-    let poEvent = '';
+    let poEvent = '', lastPayouts = {};
     async function loadPayouts() {
       const evs = (state.events && state.events.events) || [];
       const p = await api(`/api/admin/payouts${poEvent ? '?event_id=' + encodeURIComponent(poEvent) : ''}`);
+      lastPayouts = p;
       if (document.activeElement !== $('po-event')) $('po-event').innerHTML = evs.map((e) => `<option value="${esc(e.id)}" ${e.id === p.event_id ? 'selected' : ''}>${esc(e.name || e.id)}</option>`).join('') || '<option value="">No events</option>';
       $('po-csv').href = `/api/admin/payouts.csv${p.event_id ? '?event_id=' + encodeURIComponent(p.event_id) : ''}`;
       const st = { paid: '<span class="yes">Paid</span>', part_paid: 'Part paid', unpaid: '<span class="no">Unpaid</span>', nothing_owed: '<span class="muted">Nothing owed</span>' };
       $('po-table').innerHTML = (p.restaurants.map((r) => `<div class="ev-row">
-          <div><b>${esc(r.name)}</b>${r.fulfillment === 'in_person' ? ' <span class="muted">· in person</span>' : ''} · owed ${money(r.owed_cents)} · <b>${money(r.balance_cents)}</b> left · ${st[r.status] || ''}
-            <div class="muted">${r.orders} orders · food ${money(r.food_sales_cents)}${r.refunds_cents ? ` · refunds −${money(r.refunds_cents)}` : ''}${r.paid_at_counter_cents ? ` · counter ${money(r.paid_at_counter_cents)}` : ''}${r.owner_cut_cents ? ` · cut −${money(r.owner_cut_cents)}` : ''} · tips ${money(r.tip_share_cents)} · Square ${money(r.square_food_cents)} · cash ${money(r.cash_food_cents)}${r.paid_cents ? ` · paid ${money(r.paid_cents)}` : ''}</div></div>
+          <div><b>${esc(r.name)}</b>${r.fulfillment === 'in_person' ? ' <span class="muted">· in person</span>' : ''} · food + tips owed ${money(r.owed_cents)} · <b>${money(r.balance_cents)}</b> left · ${st[r.status] || ''}
+            <div class="muted">${plural(r.orders, 'order')} · food ${money(r.food_sales_cents)}${r.refunds_cents ? ` · refunds −${money(r.refunds_cents)}` : ''}${r.paid_at_counter_cents ? ` · counter ${money(r.paid_at_counter_cents)}` : ''}${r.owner_cut_cents ? ` · cut −${money(r.owner_cut_cents)}` : ''} · tips ${money(r.tip_share_cents)} · Square ${money(r.square_food_cents)} · cash ${money(r.cash_food_cents)}${r.paid_cents ? ` · paid ${money(r.paid_cents)}` : ''}</div></div>
           <div class="ev-btns">${r.balance_cents > 0 ? `<button type="button" class="small" data-po-pay="${esc(r.id)}">Mark paid</button>` : (r.payouts.length ? `<button type="button" class="small secondary" data-po-undo="${r.payouts[r.payouts.length - 1].id}">Undo</button>` : '')}</div></div>`).join('') || '<p class="muted">No restaurants in this event.</p>')
         + (p.totals ? `<div class="ev-row"><div><b>Total owed ${money(p.totals.owed_cents)} · ${money(p.totals.balance_cents)} left</b><div class="muted">Food ${money(p.totals.food_sales_cents)} · Square ${money(p.totals.square_food_cents)} · cash ${money(p.totals.cash_food_cents)}${p.totals.refunds_cents ? ` · refunds −${money(p.totals.refunds_cents)}` : ''} · tips ${money(p.totals.tip_share_cents)}</div></div></div>` : '');
       $('po-note').textContent = p.note || '';
@@ -1425,7 +1546,8 @@
       const pay = e.target.closest('[data-po-pay]');
       if (pay) {
         const r = pay.dataset.poPay;
-        if (!confirm('Record that you paid this restaurant its full balance?')) return;
+        const row = (lastPayouts.restaurants || []).find((x) => x.id === r) || {};
+        if (!confirm(`Mark ${row.name || 'this restaurant'} as paid ${money(row.balance_cents || 0)}?\n\nOnly do this after you have actually sent them the money. You can undo it.`)) return;
         act(() => api('/api/admin/payouts/mark-paid', { method: 'POST', body: { event_id: poEvent || (state.events && state.events.active_event_id), restaurant_id: r } }));
       }
       const undo = e.target.closest('[data-po-undo]');
@@ -1455,7 +1577,7 @@
         '<tr><th>When / order</th><th>Text</th></tr>' + (shown.map((n) => `
         <tr><td>${clock(n.created_at.includes('T') ? n.created_at : n.created_at.replace(' ', 'T') + 'Z')}<div><a href="#texts" data-o="${n.order_id}">#${n.order_id}</a> ${esc(n.customer_name || '')}</div></td>
           <td><div class="muted">${esc(kinds[n.kind] || n.kind)} → ${esc(n.to_phone)} · ${n.status === 'dry_run' ? 'Dry-run (logged, not sent)' : esc(n.status)}${n.error ? ' · ' + esc(n.error) : ''}</div><div class="sms">${esc(n.body)}</div></td></tr>`).join('') || '<tr><td class="muted" colspan="2">No texts yet.</td></tr>');
-      $('s-texts').textContent = `${list.length} text(s)`;
+      $('s-texts').textContent = `${plural(list.length, 'text')}`;
     }
     $('texts-table').onclick = (e) => {
       const a = e.target.closest('[data-o]');
@@ -1515,17 +1637,21 @@
         b.classList.toggle('on', on);
       });
       if (s.persistence_note) $('set-persist').textContent = s.persistence_note;
+      savedFeeCents = s.delivery_fee_cents;
+      feePreview();
       settingsDirty = false;
     }
     async function loadSettings() {
       const s = await api('/api/admin/settings');
       const k = s.keys;
+      $('pw-alert').hidden = !k.admin_password_default;
+      // Paid plan with a disk: hide every "free plan wipes your data" note.
+      document.body.classList.toggle('persistent', Boolean(s.storage_persistent));
       $('texts-mode').textContent = k.twilio.effect;
       $('entry').innerHTML = `<tr><th>Who</th><th>Address</th><th>How they get in</th></tr>
         <tr><td>Customers</td><td><a href="/" target="_blank">${esc(s.base_url)}/</a></td><td>The customer QR code - straight to ordering</td></tr>
         <tr><td>Restaurants</td><td><a href="/r" target="_blank">${esc(s.base_url)}/r</a></td><td>Their own QR code, or type their R-code</td></tr>
-        <tr><td>Drivers</td><td><a href="/d" target="_blank">${esc(s.base_url)}/d</a></td><td>Their own QR code, or type their D-code</td></tr>
-        <tr><td>You (admin)</td><td>${esc(s.base_url)}/admin</td><td>Password (ADMIN_PASSWORD) - keep this address private</td></tr>`;
+        <tr><td>Drivers</td><td><a href="/d" target="_blank">${esc(s.base_url)}/d</a></td><td>Their own QR code, or type their D-code</td></tr>`;
       $('settings-keys').innerHTML = `
         <dt>Site address</dt><dd>${esc(s.base_url)} (${esc(s.base_url_source)})</dd>
         <dt>Stripe</dt><dd>${yes(k.stripe.set)} · ${esc(k.stripe.effect)}</dd>
@@ -1554,6 +1680,14 @@
       if (which !== 'fee') $('set-fee').value = dollars(fee);
       $('set-driver-share').value = dollars(driver);
       $('set-business-share').value = dollars(biz);
+      feePreview();
+    }
+    // Live "what customers will see" line, and the saved fee to compare against before saving.
+    let savedFeeCents = null;
+    function feePreview() {
+      const fee = centsOf('set-fee');
+      const was = savedFeeCents != null && savedFeeCents !== fee ? ` (now ${money(savedFeeCents)})` : '';
+      $('fee-preview').innerHTML = `Customers will see: <b>Delivery fee ${money(fee)}</b>${esc(was)} · driver gets ${money(centsOf('set-driver-share'))}, you keep ${money(centsOf('set-business-share'))}.`;
     }
     function syncTipSplit(which) {
       settingsDirty = true;
@@ -1636,6 +1770,9 @@
       $('set-err').hidden = true;
       $('set-toast').hidden = true;
       const taxBtn = document.querySelector('#set-tax-on button.on');
+      const newFee = centsOf('set-fee');
+      if (savedFeeCents != null && newFee !== savedFeeCents
+        && !confirm(`Change the delivery fee from ${money(savedFeeCents)} to ${money(newFee)}?\n\nNew orders use the new fee. Orders already placed keep ${money(savedFeeCents)}.`)) return;
       const body = {
         delivery_fee_cents: centsOf('set-fee'),
         driver_delivery_share_cents: centsOf('set-driver-share'),
@@ -1684,19 +1821,32 @@
     setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 15000);
   </script>
   <script>
-    // Collapsible sections: tap a heading to fold/unfold; hub links open their section.
+    // One screen at a time, like an app: the bottom tabs pick Money / Orders / Drivers / Stores / More,
+    // and More links open the less-used pages (with a "‹ More" back link).
     (function () {
-      const secs = [...document.querySelectorAll('section.card[id]')];
-      const open = (sec) => { sec.classList.remove('closed'); window.dispatchEvent(new Event('resize')); };
-      secs.forEach((sec) => { if (sec.id !== 'orders') sec.classList.add('closed'); });
-      secs.forEach((sec) => sec.querySelector('h2').addEventListener('click', (e) => {
-        if (e.target.closest('button, a, input, select')) return;
-        sec.classList.contains('closed') ? open(sec) : sec.classList.add('closed');
-      }));
-      const fromHash = () => { const sec = secs.find((x) => '#' + x.id === location.hash); if (sec) { open(sec); sec.scrollIntoView(); } };
-      window.addEventListener('hashchange', fromHash);
-      document.getElementById('hub').addEventListener('click', (e) => { const a = e.target.closest('a[href^="#"]'); if (a) setTimeout(fromHash, 0); });
-      fromHash();
+      const views = {
+        owed: ['owed', 'payouts'], orders: ['orders'], drivers: ['drivers'], restaurants: ['restaurants'], more: ['more'],
+        map: ['map'], events: ['events'], storefront: ['storefront'], tips: ['tips'], texts: ['texts'], settings: ['settings'], payouts: ['owed', 'payouts'],
+      };
+      const tabOf = { owed: 'owed', payouts: 'owed', orders: 'orders', drivers: 'drivers', restaurants: 'restaurants' };
+      const all = [...new Set(Object.values(views).flat())];
+      const show = () => {
+        let key = (location.hash || '').slice(1);
+        if (key === 'hub') key = 'more';
+        if (!views[key]) key = 'owed';
+        all.forEach((id) => { const el = document.getElementById(id); if (el) el.hidden = !views[key].includes(id); });
+        const tab = tabOf[key] || 'more';
+        document.querySelectorAll('#admin-tabs a').forEach((a) => {
+          const on = a.getAttribute('href') === '#' + tab;
+          a.classList.toggle('on', on);
+          if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+        });
+        document.getElementById('view-back').hidden = Boolean(tabOf[key]) || key === 'more';
+        window.scrollTo(0, 0);
+        window.dispatchEvent(new Event('resize')); // the map needs its real size once shown
+      };
+      window.addEventListener('hashchange', show);
+      show();
     })();
   </script>
 </body>

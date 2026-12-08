@@ -61,6 +61,8 @@ router.get('/config', (req, res) => {
     prep_minutes: live.prep_minutes,
     hourly_order_cap: live.hourly_order_cap,
     max_stops_per_driver: live.max_stops_per_driver,
+    tz: live.tz || config.tz || 'America/New_York', // every page shows times in this zone
+    storage_persistent: config.persistentStorage, // false = free plan: photos/menus are wiped on deploy/sleep
   });
 });
 

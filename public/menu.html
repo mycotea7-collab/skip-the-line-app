@@ -19,8 +19,8 @@
   <meta name="description" content="Restaurant menu on Skip the Line: festival food, brought to you." />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t;var l=new URLSearchParams(location.search).get("look")||localStorage.getItem("stl-look");if(l&&/^[abcd]$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
   <link rel="stylesheet" href="/css/shop.css?v=t172" />
-  <link rel="stylesheet" href="/css/campside.css?v=t170" />
-  <link rel="stylesheet" href="/css/premium.css?v=t174" />
+  <link rel="stylesheet" href="/css/campside.css?v=t178" />
+  <link rel="stylesheet" href="/css/premium.css?v=t178" />
 </head>
 <body class="shop cust">
   <header class="bar"><div class="wrap"><a class="back" href="/" aria-label="Back to restaurants">‹</a><a class="brand-name" href="/">Skip the <b>Line</b></a><span class="fee" id="fee-pill">$10 flat delivery</span></div></header>
@@ -38,8 +38,7 @@
     <a href="/" aria-current="page"><span class="ticon" aria-hidden="true">🍽</span>Order</a>
     <a href="/order-lookup.html"><span class="ticon" aria-hidden="true">⌕</span>Track</a>
     <span class="fab-slot" aria-hidden="true"></span>
-    <a href="/about.html"><span class="ticon" aria-hidden="true">ℹ</span>About</a>
-    <a href="/r"><span class="ticon" aria-hidden="true">•</span>Staff</a>
+    <a href="/about.html" class="tab-wide"><span class="ticon" aria-hidden="true">ℹ</span>About</a>
   </nav>
   <a class="fab" id="cart-fab-idle" href="/" aria-label="Cart is empty">
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="20" r="1.6"/><circle cx="18" cy="20" r="1.6"/><path d="M3 4h2l2.2 11h11.3l1.8-8H7"/></svg>
@@ -68,7 +67,7 @@
     </div>
   </div>
 
-  <script src="/js/common.js?v=t177"></script>
+  <script src="/js/common.js?v=t178"></script>
   <script>
     const rid = param('r') || '';
     const $ = (id) => document.getElementById(id);

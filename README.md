@@ -247,7 +247,9 @@ confirm). The admin orders list also shows each order's delivery code
 | `NOTIFY_DRY_RUN` | 0 | 1 = never send texts |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | empty / gpt-4o-mini | AI menu assistant + route review + "Import menu from photo" (optional) |
 | `MENU_AI_MODEL` | `OPENAI_MODEL`, else gpt-4o-mini | Vision model used by "Import menu from photo" (optional) |
-| `DB_PATH` / `EVENTS_DIR` | ./data/app.db / ./data/events | where data is stored |
+| `DB_PATH` / `EVENTS_DIR` | ./data/app.db / ./data/events | where data is stored. On Render with a disk: `/var/data/app.db` and `/var/data/events` |
+| `PERSISTENT_DISK` | empty (auto) | `1` = the data is on a disk that survives deploys, so the "data gets wiped" warnings are hidden; `0` = always show them. Empty = decided from `DB_PATH` (see below) |
+| `APP_TZ` | `FESTIVAL_TZ`, else America/New_York | time zone for every time shown or texted (ETAs, receipts, windows). The admin Time zone setting overrides it |
 
 Never commit `.env`. Keys only go in `.env` or your host's dashboard.
 
@@ -383,6 +385,18 @@ stores the code.
 `render.yaml`). Without a disk, every redeploy or restart wipes orders and menus.
 Disks need a paid instance (Starter, about $7/month). The free plan works for a quick
 demo only: it loses data and sleeps when idle.
+
+**When the app counts storage as persistent** (and hides the "free hosting plan wipes your
+data" notes in admin, the restaurant portal and setup):
+
+- `PERSISTENT_DISK=1` is set, **or**
+- `DB_PATH` is an absolute path outside the app folder, e.g. `/var/data/app.db`.
+
+The default `./data/app.db` (or any path inside the app folder) counts as **not**
+persistent, because Render rebuilds that folder on every deploy, so the warnings stay on.
+`PERSISTENT_DISK=0` forces the warnings on whatever `DB_PATH` says. Setting `DB_PATH`
+outside the app folder does not create a disk by itself: attach the disk at that path
+first (Render → service → Disks), or the data is still lost on deploy.
 
 **Railway instead:** New Project → Deploy from GitHub repo → add a **Volume** mounted at
 `/data` → set `DB_PATH=/data/app.db`, `EVENTS_DIR=/data/events`, `ADMIN_PASSWORD` and

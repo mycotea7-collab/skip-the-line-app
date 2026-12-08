@@ -55,3 +55,19 @@ a { color: var(--teal); }
 .app-build { position: static !important; display: block; width: fit-content; margin: 0 auto 10px; padding: 1px 8px; font-size: 11px; border-radius: 8px; }
 body.has-cart .app-build, body.has-sticky .app-build { margin-bottom: 84px; }
 .theme-btn.float { position: absolute; top: 8px; right: 8px; z-index: 5; width: 32px; height: 32px; background: var(--surface); }
+
+/* ---------- t178 driver screen (QA fixes) ---------- */
+.drv-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; margin: 0 0 8px; }
+.drv-top .drv-title { font-weight: 800; font-size: 1.1rem; }
+.drv-top .theme-btn { position: static; }
+.offline-bar { position: static; margin: 0 0 8px; }
+.stopcard .stop-tag { display: inline-block; font-size: .8rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--ink); color: var(--surface); margin-right: 4px; vertical-align: 1px; }
+.quick-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 4px; }
+.quick-actions .btn { display: flex; align-items: center; justify-content: center; min-height: 56px; font-size: 1.05rem; font-weight: 800; text-decoration: none; border-radius: 12px; margin: 0; }
+.quick-actions .btn:only-child { grid-column: 1 / -1; }
+.code-err { color: #c0392b; font-weight: 700; margin: 4px 0 6px; min-height: 0; }
+.code-err:empty { display: none; }
+.code-entry.invalid { border-color: #c0392b !important; box-shadow: 0 0 0 2px rgba(192, 57, 43, .3); }
+details.booth-card { margin-top: 22px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 12px; }
+details.booth-card summary { cursor: pointer; font-weight: 700; min-height: 40px; display: flex; align-items: center; }
+.print-pref { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: .92rem; }

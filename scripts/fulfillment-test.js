@@ -40,7 +40,7 @@ check('odd cent goes to driver then remainder', JSON.stringify(fulfillment.split
 const ev = events.saveEvent({ id: 'fulfill-test', name: 'Test', restaurants: [] });
 events.setActiveEventId(ev.id);
 const slot = events.addSlot('fulfill-test');
-check('admin-created slot defaults to in_person', slot.fulfillment, 'in_person');
+check('admin-created slot defaults to partner (gets a kitchen screen)', slot.fulfillment, 'partner');
 
 events.updateRestaurant('fulfill-test', slot.id, {
   name: 'Festival Tacos',

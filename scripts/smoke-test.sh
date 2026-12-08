@@ -9,6 +9,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PORT=${SMOKE_PORT:-3999}
+# This script uses PORT, PORT+1 and PORT+2. If an earlier run crashed (set -e) before it
+# killed its extra servers, one of them can still be listening; then a new server fails to
+# bind and curl talks to the OLD server, whose data was changed by later checks (e.g. the
+# menu-photo check replaces Demo Grill's menu, so "smash-burger" is not on it). Pick a base
+# port where all three are free.
+port_busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+while port_busy "$PORT" || port_busy "$((PORT+1))" || port_busy "$((PORT+2))"; do PORT=$((PORT+10)); done
 TMP=$(mktemp -d)
 mkdir -p "$TMP/events" && cp data/events/_template.json "$TMP/events/"
 export SEED_DEMO=0 PORT DB_PATH="$TMP/test.db" EVENTS_DIR="$TMP/events" ADMIN_PASSWORD=smoke-pass BASE_URL="http://localhost:$PORT" \
@@ -18,7 +25,7 @@ export SEED_DEMO=0 PORT DB_PATH="$TMP/test.db" EVENTS_DIR="$TMP/events" ADMIN_PA
 B="http://localhost:$PORT"; AUTH="-u admin:smoke-pass"; JSON="-H Content-Type:application/json"
 
 node server.js > "$TMP/server.log" 2>&1 & PID=$!
-trap 'kill $PID 2>/dev/null; rm -rf "$TMP"' EXIT
+trap 'kill $PID ${PID2:-} ${PID3:-} 2>/dev/null; rm -rf "$TMP" ${T2D:-} ${RPD:-}' EXIT
 for i in $(seq 1 50); do curl -s "$B/api/config" >/dev/null && break; sleep 0.1; done
 
 pass=0; fail=0
@@ -33,14 +40,14 @@ apost() { curl -s $AUTH $JSON -d "${2:-{\}}" "$B$1"; }
 echo "== Entry points (no role picker), branding, blank by default"
 HOMEPAGE=$(curl -s $B/)
 check "front page = simple storefront" "$(echo "$HOMEPAGE" | grep -oE 'id="list"|Who&rsquo;s cooking|Track your order' | sort -u | tr '\n' ,)" "Track your order,Who&rsquo;s cooking,id=\"list\","
-check "front page: customer ordering first, staff links (owners, drivers, admin) at the bottom" "$(echo "$HOMEPAGE" | grep -cE 'class="door'),$(echo "$HOMEPAGE" | grep -oE 'id="list"|href="/r"|href="/d"|href="/admin"' | tr '\n' ,)" "0,id=\"list\",href=\"/r\",href=\"/d\",href=\"/admin\","
+check "front page: customer ordering only, no staff links (staff use their own QR codes)" "$(echo "$HOMEPAGE" | grep -cE 'class="door'),$(echo "$HOMEPAGE" | grep -oE 'id="list"|href="/r"|href="/d"|href="/admin"' | tr '\n' ,)" "0,id=\"list\","
 check "home restaurant rows: search box, open/closed pickup status, delivery fee, Track your order" "$(grep -c 'id="q"' public/index.html),$(grep -c 'function statusLine' public/index.html | tr -d ' ' | sed 's/^[1-9][0-9]*$/yes/'),$(grep -c 'delivery`' public/index.html | tr -d ' ' | sed 's/^[1-9][0-9]*$/yes/'),$(grep -c 'Track your order' public/index.html | tr -d ' ' | sed 's/^[1-9][0-9]*$/yes/')" "1,yes,yes,yes"
 check "entry pages: /r and /d code login, /admin needs password" "$(for p in /r /d /admin; do curl -s -o /dev/null -w '%{http_code} ' $B$p; done)$(curl -s -o /dev/null -w '%{http_code}' $AUTH $B/admin)" "200 200 401 200"
 check "old /restaurants.html forwards to /" "$(curl -s $B/restaurants.html | grep -c "url=/")" "1"
 check "t170 home: rows open in place with round +/- (sold-out and paused still respected), cart bar, ready time" "$(grep -c 'aria-expanded' public/index.html | tr -d ' ' | sed 's/^[1-9][0-9]*$/yes/'),$(grep -c 'data-d="-1"' public/index.html | tr -d ' ' | sed 's/^[1-9][0-9]*$/yes/'),$(grep -c 'Sold out' public/index.html | tr -d ' ' | sed 's/^[1-9][0-9]*$/yes/'),$(grep -c 'canOrder' public/index.html | tr -d ' ' | sed 's/^[1-9][0-9]*$/yes/'),$(grep -c 'id="cart-bar"' public/index.html),$(grep -c 'ready ~' public/index.html | tr -d ' ' | sed 's/^[1-9][0-9]*$/yes/'),$(grep -c 'menu.html?r=' public/index.html | tr -d ' ' | sed 's/^[1-9][0-9]*$/yes/')" "yes,yes,yes,yes,1,yes,yes"
 check "t170 home: Share my location is saved for checkout (GPS never leaves the phone until the order); no-account note" "$(grep -c 'DeliveryLoc.save' public/index.html | tr -d ' '),$(grep -c 'getGps' public/index.html | tr -d ' ' | sed 's/^[1-9][0-9]*$/yes/'),$(grep -c 'No account needed' public/index.html | tr -d ' ' | sed 's/^[1-9][0-9]*$/yes/'),$(grep -c 'DeliveryLoc.load' public/checkout.html | tr -d ' ')" "1,yes,yes,1"
 check "t174 home: compact We come to you (short headline + one line + Share), restaurants listed under it" "$(grep -c 'We come to you' public/index.html),$(grep -c 'We deliver to wherever you are' public/index.html),$(grep -c 'id="sec-title"' public/index.html),$(grep -c 'class="where-row"' public/index.html)" "1,1,1,1"
-check "t174 checkout: name and phone come before the map" "$(grep -n 'id="name"' public/checkout.html | head -1 | cut -d: -f1),$(grep -n 'id="phone"' public/checkout.html | head -1 | cut -d: -f1),$(grep -n 'id="map"' public/checkout.html | head -1 | cut -d: -f1)" "44,45,57"
+check "t174 checkout: name and phone come before the map" "$(grep -n 'id="name"' public/checkout.html | head -1 | cut -d: -f1),$(grep -n 'id="phone"' public/checkout.html | head -1 | cut -d: -f1),$(grep -n 'id="map"' public/checkout.html | head -1 | cut -d: -f1)" "45,47,60"
 check "t170 customer tiles: logoMono shows the photo or a clean monogram (no emoji); staff pages keep logoInner; theme toggle in the header" "$(grep -c 'function logoInner' public/js/common.js),$(grep -c 'function initThemeButton' public/js/common.js),$(grep -c 'function logoMono' public/js/common.js),$(grep -c 'logoMono' public/menu.html public/index.html | tr '\n' ' '),$(grep -c 'logoInner' public/menu.html public/index.html | tr '\n' ' ')" "1,1,1,public/menu.html:1 public/index.html:1 ,public/menu.html:0 public/index.html:0 "
 check "Skip the Line branding + tagline + pill" "$(curl -s $B/js/common.js | grep -oE '>Skip the <b>Line</b><|Festival food, brought to you|Flat \$10 delivery' | sort -u | tr '\n' ,)" ">Skip the <b>Line</b><,Festival food, brought to you,Flat \$10 delivery,"
 check "no artsy display font left" "$(cat public/*.html | grep -c 'family=Rye')" "0"
@@ -53,14 +60,14 @@ check "vendor portal: Orders, Prep, Pickup, Menu & settings, kitchen card, Total
 check "kitchen explains scheduled pickup after an early close" "$(grep -c 'Pickup is the scheduled time' public/restaurant.html),$(grep -c 'function pickupExplain' public/restaurant.html)" "1,1"
 check "restaurant first-run wizard: name, skippable logo, menu and prices" "$(grep -c 'id="wizard"' public/restaurant.html),$(grep -c 'id="wiz-name"' public/restaurant.html),$(grep -c 'id="wiz-finish"' public/restaurant.html),$(grep -c 'Set up your restaurant' public/restaurant.html)" "1,1,1,1"
 check "Orders screen is a kitchen display: ticket grid, big bump, timers, highlighted requests" "$(grep -c 'kds-board' public/restaurant.html),$(grep -c 'kds-ticket' public/restaurant.html),$(grep -c 'kds-bump' public/restaurant.html),$(grep -c 'kds-timer' public/restaurant.html),$(grep -c 'kds-mod' public/restaurant.html),$(grep -c 'data-recall' public/restaurant.html)" "1,1,2,1,1,1"
-check "owner screen: per-restaurant cards, Owed to vendor, total owed" "$(cat public/admin.html | grep -oE 'Owner<|Sold today|Owed to vendor|Total owed to vendors|/api/admin/owed|Food sales only. Delivery fees and tips are not included.|Back to customer view' | sort -u | wc -l | tr -d ' ')" "7"
+check "owner screen: per-restaurant cards, Owed to vendor, total owed" "$(cat public/admin.html | grep -oE 'Money<|Sold today|Owed to vendor|Total owed to vendors|/api/admin/owed|Food owed</b> is food sales only.|Back to customer view' | sort -u | wc -l | tr -d ' ')" "7"
 check "admin Drivers: team picker + smart split panel; driver page shows team" "$(grep -cE 'data-team=|id="teams"|data-resplit=|Smart split' public/admin.html | tr -d ' '),$(grep -cE 'id="team-note"|smart routing|Smart routing' public/driver.html | tr -d ' ')" "4,2"
 check "restaurant page: name field first, demo warning, customer-page link; admin can rename; home page refreshes" "$(grep -cE 'id="p-name"|id="demo-note"|Your name on the home page|View the customer home page' public/restaurant.html | tr -d ' '),$(grep -cE 'data-sched=|data-save=|name="hourly_cap"' public/admin.html | tr -d ' '),$(grep -c 'setInterval' public/index.html | tr -d ' ')" "1,6,1"
 check "logo upload on restaurant and admin pages; home cards use the image" "$(grep -cE 'id="logo-file"|id="logo-dot"|resizeLogoFile' public/restaurant.html | tr -d ' '),$(grep -cE 'data-logo=|data-logo-clear=' public/admin.html | tr -d ' '),$(grep -c 'logoMono' public/index.html | tr -d ' '),$(grep -c 'logo-dot img' public/css/style.css | tr -d ' ')" "3,2,1,2"
 check "one location button in checkout, GPS reused; tracking page has no manual GPS button after pay" "$(grep -c 'id="gps"' public/checkout.html),$(grep -c DeliveryLoc public/js/common.js | tr -d ' '),$(grep -c askGps public/checkout.html | tr -d ' '),$(grep -cE 'Update with GPS|Drag my pin|id="loc-gps"|id="loc-pin"' public/order.html | tr -d ' ')" "1,1,3,0"
 check "menu: tap an item -> bottom sheet with Special requests and Add to cart; notes stay editable in the cart" "$(grep -c 'id="s-note"' public/menu.html),$(grep -c 'id="s-add"' public/menu.html),$(grep -c 'role="dialog"' public/menu.html),$(grep -c 'data-edit-note' public/checkout.html | tr -d ' '),$(grep -c setNote public/js/common.js | tr -d ' ')" "1,1,1,2,1"
 check "portal rows have a description box (setup + menu tab); customers see it under the item, clamped to 2 lines" "$(grep -c 'data-sd=' public/restaurant.html),$(grep -c 'data-desc=' public/restaurant.html),$(grep -c 'sample\|Sample' public/restaurant.html),$(grep -c 'webkit-line-clamp: 2' public/css/shop.css),$(grep -c 'class="desc"' public/menu.html)" "1,1,0,1,1"
-check "css and js are versioned so phones load the new files" "$(grep -l 'style.css?v=t172' public/*.html | wc -l | tr -d ' '),$(grep -l 'shop.css?v=t172' public/*.html | wc -l | tr -d ' '),$(grep -l 'common.js?v=t177' public/*.html | wc -l | tr -d ' ')" "10,3,13"
+check "css and js are versioned so phones load the new files" "$(grep -l 'style.css?v=t178' public/*.html | wc -l | tr -d ' '),$(grep -l 'shop.css?v=t172' public/*.html | wc -l | tr -d ' '),$(grep -l 'common.js?v=t178' public/*.html | wc -l | tr -d ' ')" "10,3,13"
 
 # --- t122 phone / tips / PWA ---
 check "phone-first css: 17px base type and 48px tap targets" "$(grep -c 'font-size: 17px' public/css/style.css),$(grep -c 'min-height: 48px' public/css/style.css)" "2,23"
@@ -88,13 +95,13 @@ const open=ev.hoursState({hours:{opens:"06:00",closes:"23:30"}},t).open;
 const closed=ev.hoursState({hours:{opens:"06:00",closes:"20:00"}},t).open;
 console.log(open+","+closed);
 ')" "true,false"
-check "owner screen shows platform revenue and driver payouts" "$(cat public/admin.html | grep -cE 'Platform revenue:|Driver earnings:')" "2"
+check "owner screen shows platform revenue and driver payouts" "$(cat public/admin.html | grep -cE 'Delivery fees kept|Driver earnings:')" "2"
 check "driver page explains the fee share" "$(grep -c 'of the' public/driver.html),$(grep -c 'delivery fee, plus' public/driver.html)" "1,1"
 check "cash-tip note on driver earnings and admin settings" "$(grep -c "Cash tips handed to the driver are 100% the driver" public/driver.html),$(grep -c "Cash tips handed to the driver are 100% the driver" public/admin.html)" "2,1"
 check "Campside look: bundled Bricolage + DM Sans fonts (with licences), pill tabs, white cards, receipts table" "$(curl -s $B/css/campside.css | grep -oE "font-family: 'Bricolage Grotesque'|font-family: 'DM Sans'" | sort -u | wc -l | tr -d ' '),$(curl -s $B/css/style.css | grep -oE "\.pills \.on|\.paper \{|table\.plain" | sort -u | wc -l | tr -d ' '),$(curl -s -o /dev/null -w '%{http_code}' $B/fonts/bricolage-600-800-latin.woff2),$(curl -s -o /dev/null -w '%{http_code}' $B/fonts/dmsans-400-500-700-latin.woff2),$(curl -s -o /dev/null -w '%{http_code}' $B/fonts/OFL-Bricolage.txt),$(curl -s -o /dev/null -w '%{http_code}' $B/fonts/OFL-DMSans.txt)" "2,3,200,200,200,200"
 check "vendor sign-in: VENDOR PORTAL, restaurant chips, password, no demo password" "$(curl -s $B/r | grep -oE 'Vendor portal|Sign in to manage your menu and orders|id="chips"|id="code" type="text" autocomplete="off"|Sign in<' | sort -u | wc -l | tr -d ' '),$(curl -s $B/r | grep -ciE 'demo|R4M9XT')" "4,0"
 check "driver detail: Picked up the food -> code + Delivered (no Accept / Start delivery steps)" "$(cat public/driver.html | grep -oE 'Picked up the food|Ask the customer for their 4-digit code|>Delivered<|‹ Orders|Your earnings|Deliver to|Get directions' | sort -u | wc -l | tr -d ' ')" "7"
-check "Campside colour tokens: sage, ink, pink, sun, teal; dark mode follows the phone or the toggle" "$(curl -s $B/css/campside.css | grep -oE -- '--bg: #f1f4ec|--ink: #1b2a2f|--pink: #d6246e|--sun: #f5b82e|--teal: #0f6b6b|prefers-color-scheme: dark|data-theme="dark"' | sort -u | wc -l | tr -d ' '),$(grep -c 'stl-theme' public/js/common.js | tr -d ' ' | sed 's/^[1-9][0-9]*$/yes/'),$(grep -l 'campside.css?v=t170' public/*.html | wc -l | tr -d ' '),$(grep -l 'stl-theme' public/*.html | wc -l | tr -d ' ')" "7,yes,13,13"
+check "Campside colour tokens: sage, ink, pink, sun, teal; dark mode follows the phone or the toggle" "$(curl -s $B/css/campside.css | grep -oE -- '--bg: #f1f4ec|--ink: #1b2a2f|--pink: #d6246e|--sun: #f5b82e|--teal: #0f6b6b|prefers-color-scheme: dark|data-theme="dark"' | sort -u | wc -l | tr -d ' '),$(grep -c 'stl-theme' public/js/common.js | tr -d ' ' | sed 's/^[1-9][0-9]*$/yes/'),$(grep -l 'campside.css?v=t178' public/*.html | wc -l | tr -d ' '),$(grep -l 'stl-theme' public/*.html | wc -l | tr -d ' ')" "7,yes,13,13"
 check "paper and kitchen receipts stay white" "$(curl -s $B/css/style.css | grep -cE '\.paper \{ background: #fff|\.kitchen \{ background: #fff')" "4"
 check "html, js and css tell the phone not to cache old copies" "$(curl -sI $B/menu.html | tr -d '\r' | grep -i '^cache-control:' | tr 'A-Z' 'a-z'),$(curl -sI $B/css/style.css | tr -d '\r' | grep -i '^cache-control:' | tr 'A-Z' 'a-z'),$(curl -sI $B/js/common.js | tr -d '\r' | grep -i '^cache-control:' | tr 'A-Z' 'a-z')" "cache-control: no-cache,cache-control: no-cache,cache-control: no-cache"
 check "first run: two starter restaurants to pick from" "$(curl -s $B/api/restaurants | j 'o.event.id+":"+o.restaurants.map(r=>r.name+"/"+r.listed).join()')" "this-weekend:Restaurant 1/false,Restaurant 2/false"
@@ -113,7 +120,7 @@ check "admin API needs login" "$(curl -s -o /dev/null -w '%{http_code}' $B/api/a
 echo "== Admin: event + empty restaurant slots + QR codes"
 check "create event" "$(apost /api/admin/events '{"id":"smoke-weekend","name":"Smoke Test Fest","dates":"test","location":{"lat":40,"lng":-75,"radius_km":5}}' | j 'o.id')" "smoke-weekend"
 check "activate event" "$(curl -s $AUTH -X PUT $JSON -d '{"event_id":"smoke-weekend"}' $B/api/admin/active-event | j 'o.active_event_id')" "smoke-weekend"
-check "add empty slot 1" "$(apost /api/admin/events/smoke-weekend/slots | j 'o.id+","+(o.name==="")+","+o.menu.length+","+o.fulfillment')" "restaurant-1,true,0,in_person"
+check "add empty slot 1" "$(apost /api/admin/events/smoke-weekend/slots | j 'o.id+","+(o.name==="")+","+o.menu.length+","+o.fulfillment')" "restaurant-1,true,0,partner"
 apost /api/admin/events/smoke-weekend/slots >/dev/null
 check "blank slots hidden from customers" "$(curl -s $B/api/restaurants | j 'o.restaurants.length')" "0"
 SLOTS=$(curl -s $AUTH $B/api/admin/events/smoke-weekend/slots)
@@ -452,7 +459,7 @@ check "owed = 100% of food sales (fees + tips excluded), owner cut 0% flagged" "
 check "owner screen: items sold per restaurant + today" "$(curl -s $AUTH "$B/api/admin/owed?date=today" | j "const r=o.restaurants.find(x=>x.id==='restaurant-1'); (o.date===o.today)+','+(r.items.length>0)+','+(r.items.reduce((n,i)=>n+i.cents,0)===r.food_sales_cents)+','+o.all_days.includes(o.today)")" "true,true,true,true"
 check "owed for one day" "$(curl -s $AUTH "$B/api/admin/owed?date=$(echo "$SALES" | j 'o.days[0].date')" | j "o.restaurants.find(x=>x.id==='restaurant-1').owed_cents===$(echo "$SALES" | j 'o.days[0].food_cents')")" "true"
 check "owed is split per vendor (name, orders, food owed, tip share) plus a grand total" "$(echo "$OWED" | j 'o.restaurants.length>=2 && o.restaurants.every(r=>r.id && r.owed_cents>=0 && r.tip_share_cents>=0 && r.orders>=0) && o.total_owed_cents>=0')" "true"
-check "admin owed page has a per-vendor table" "$(grep -c 'Owed to each vendor' public/admin.html),$(grep -c 'owed-split' public/admin.html),$(grep -c 'Food owed' public/admin.html)" "1,1,3"
+check "admin owed page has a per-vendor table" "$(grep -c 'Owed to each vendor' public/admin.html),$(grep -c 'owed-split' public/admin.html),$(grep -c 'Food owed' public/admin.html)" "1,1,4"
 
 echo "== Adding a 3rd and 4th restaurant (each gets a kitchen, window, money row, and driver team)"
 EVID=$(curl -s $AUTH $B/api/admin/events | j 'o.active_event_id')
@@ -535,6 +542,7 @@ curl -s $RA $JSON -d '{"name":"Pat"}' $RU/api/admin/drivers >/dev/null
 RCODE=$(curl -s $RA $RU/api/admin/drivers | j 'o[0].code'); RTOK=$(curl -s $JSON -d "{\"code\":\"$RCODE\"}" $RU/api/login | j 'o.token'); RDID=$(curl -s $RA $RU/api/admin/drivers | j 'o[0].id')
 curl -s -H "X-Driver-Token:$RTOK" $JSON -d '{"available":false}' $RU/api/drivers/$RDID/availability >/dev/null
 RORD=$(curl -s $JSON -d '{"restaurant_id":"restaurant-1","items":[{"id":"smash-burger","qty":1}],"customer":{"name":"Reg","phone":"(555) 333-4444"},"delivery":{"campsite":"R-1"},"location":{"lat":40,"lng":-75,"source":"pin"}}' $RU/api/orders)
+echo "$RORD" | grep -q '"order_id"' || { echo "FAIL  driver pickup regression: could not place the order: $RORD"; exit 1; }
 ROID=$(echo "$RORD" | j 'o.order_id'); RCODE4=$(echo "$RORD" | j 'o.order.delivery_code'); RBATCH=$(echo "$RORD" | j 'o.window.batch_id')
 check "open-window order is already on the driver list (no wait for close or kitchen ready)" "$(curl -s -H "X-Driver-Token:$RTOK" $RU/api/drivers/$RDID/deliveries | j 'const d=o.deliveries.find(x=>x.id=='$ROID'); !!d+","+(d.batch_id=='$RBATCH')+","+(d.batch_status||"")')" "true,true,open"
 check "the driver list always draws the Picked up the food button, with a note if the kitchen is not ready" "$(grep -c 'You can still pick it up' public/driver.html),$(grep -c 'data-pick="\${bid}"' public/driver.html)" "1,1"
@@ -561,7 +569,7 @@ FULFILL_TEST=$(node scripts/fulfillment-test.js 2>/dev/null | tail -1)
 check "partner vs in-person fulfillment, tip snapshots, and counter pay" "$FULFILL_TEST" "fulfillment-test: ok"
 check "item photos are resized client-side to about 800 px JPEG" "$(grep -c 'const max = 800' public/js/common.js),$(grep -c "toDataURL('image/jpeg'" public/js/common.js)" "1,1"
 kill $PID3 2>/dev/null; rm -rf "$RPD"
-check "service worker is t177, network-first for html/js, skipWaiting + clients.claim, and pages show a Build label" "$(grep -c stl-t177 public/sw.js),$(grep -c skipWaiting public/sw.js),$(grep -c clients.claim public/sw.js),$(grep -c no-store public/sw.js),$(grep -c APP_BUILD public/js/common.js)" "1,2,2,1,2"
+check "service worker is t178, network-first for html/js, skipWaiting + clients.claim, and pages show a Build label" "$(grep -c stl-t178 public/sw.js),$(grep -c skipWaiting public/sw.js),$(grep -c clients.claim public/sw.js),$(grep -c no-store public/sw.js),$(grep -c APP_BUILD public/js/common.js)" "1,2,2,1,2"
 echo "== Default password + BASE_URL fallback (second server, nothing set)"
 P2=$((PORT+1)); T2D=$(mktemp -d); mkdir -p "$T2D/events"
 ( unset ADMIN_PASSWORD BASE_URL RENDER_EXTERNAL_URL SEED_DEMO; GOOGLE_SITE_VERIFICATION='<meta name="google-site-verification" content="smokeVerify_123" />' MAX_STOPS_PER_DRIVER=10 HOURLY_ORDER_CAP=20 PORT=$P2 DB_PATH="$T2D/t.db" EVENTS_DIR="$T2D/events" exec node server.js > "$T2D/log" 2>&1 ) & PID2=$!
@@ -579,7 +587,7 @@ check "adding a real menu item removes leftover unedited sample items" "$(curl -
 check "setup save keeps every item the owner typed (even one named like a sample, e.g. Fries) with its description" "$(curl -s $A2 $JSON -X PUT -d '{"replace":true,"menu":[{"name":"Fries","price":4.5,"description":"Salted"},{"name":"Burger","price":9}]}' $U2/api/restaurant/restaurant-1/menu | j 'o.menu.map(m=>m.name+"/"+m.description).join(",")+" stripped:"+o.stripped')" "Fries/Salted,Burger/ stripped:0"
 check "admin can rename a restaurant from Admin → Restaurants" "$(curl -s $A2 $JSON -X PUT -d '{"name":"Taco Stand"}' $U2/api/admin/events/this-weekend/slots/restaurant-2 | j 'o.name'),$(curl -s $U2/api/restaurants | j 'o.restaurants[1].name+"|"+o.restaurants[1].logo_text')" "Taco Stand,Taco Stand|TS"
 check "real name saved together with the stock tagline drops the tagline (home never shows 'rename me')" "$(curl -s $A2 $JSON -X PUT -d '{"name":"Disco Pizza","tagline":"Sample menu - rename me at /r"}' $U2/api/restaurant/restaurant-2/profile | j '"["+o.tagline+"]"'),$(curl -s $U2/api/restaurants | j 'o.restaurants.map(r=>r.name+"|"+r.tagline).join(";")' | grep -c 'rename me')" "[],0"
-check "home page: Restaurant owners / Drivers / Admin links" "$(curl -s http://localhost:$P2/ | grep -oE 'href="/r">Restaurant owners|href="/d">Drivers|href="/admin">Admin' | wc -l | tr -d ' ')" "3"
+check "home page: no Restaurant owners / Drivers / Admin links (staff use their own QR codes)" "$(curl -s http://localhost:$P2/ | grep -oE 'href="/r">Restaurant owners|href="/d">Drivers|href="/admin">Admin' | wc -l | tr -d ' ')" "0"
 check "Home link on staff pages" "$(for f in d admin-login driver r restaurant admin; do grep -cE 'href="/">‹ (Home|Back to customer view)' public/$f.html; done | tr '\n' ,)" "1,1,1,1,1,1,"
 echo "== Driver teams + smart split (second server: demo restaurants, drivers added with no team chosen)"
 SP=$(node scripts/team-split-test.js)
@@ -677,10 +685,10 @@ check "restaurant cannot change its own pickup schedule" "$(curl -s -o /dev/null
 check "admin can change default windows, max tip, zone, and ETA numbers" "$(curl -s $AUTH $JSON -X PUT -d '{"order_window_minutes":30,"prep_minutes":0,"max_tip":50,"zone_check":true,"delivery_zips":"26505","driver_speed_kmh":12,"stop_minutes":4,"owner_cut_percent":0}' $B/api/admin/settings | j '[o.order_window_minutes,o.prep_minutes,o.max_tip_cents,o.zone_check,o.delivery_zips.join(),o.driver_speed_kmh,o.stop_minutes].join()'),$(curl -s $B/api/config | j '[o.order_window_minutes,o.prep_minutes,o.max_tip_cents,o.zone_check].join()')" "30,0,5000,true,26505,12,4,30,0,5000,true"
 curl -s $AUTH $JSON -X PUT -d '{"order_window_minutes":60,"prep_minutes":30,"max_tip":100,"zone_check":false,"delivery_zips":"","driver_speed_kmh":15,"stop_minutes":3}' $B/api/admin/settings >/dev/null
 echo "== t162: partner vs I-order-in-person, tip splits, paid at counter, driver Order at counter"
-check "admin has a partner / in-person toggle at the top of each restaurant" "$(grep -c 'Partner (has portal)' public/admin.html),$(grep -c 'I order in person' public/admin.html),$(grep -c 'type-toggle' public/admin.html)" "2,2,4"
+check "admin has a partner / in-person toggle at the top of each restaurant" "$(grep -c 'Partner (has portal)' public/admin.html),$(grep -c 'I order in person' public/admin.html),$(grep -c 'type-toggle' public/admin.html)" "2,3,4"
 check "driver screen has an Order at counter step with the amount to pay" "$(grep -c 'Order at counter' public/driver.html),$(grep -c 'Pay ' public/driver.html),$(grep -c 'counter-box' public/driver.html),$(grep -c 'pay_at_counter_cents' public/driver.html)" "1,1,1,1"
-# Downtown Burgers was added by admin (no portal signup), so it stays in-person.
-check "admin-built restaurant without a kitchen signup stays in-person" "$(curl -s $AUTH $B/api/admin/events/$EVID/slots | j "o.find(x=>x.id==='$NBID').fulfillment")" "in_person"
+# Downtown Burgers was added by admin (no portal signup): t178 defaults new restaurants to partner (kitchen screen); admin can switch to in-person.
+check "admin-built restaurant without a kitchen signup defaults to partner (t178)" "$(curl -s $AUTH $B/api/admin/events/$EVID/slots | j "o.find(x=>x.id==='$NBID').fulfillment")" "partner"
 FLIP=$(curl -s $AUTH $JSON -X PUT -d '{"fulfillment":"partner"}' $B/api/admin/events/$EVID/slots/$NBID)
 check "admin can switch a restaurant to partner" "$(echo "$FLIP" | j 'o.fulfillment')" "partner"
 FLIP2=$(curl -s $AUTH $JSON -X PUT -d '{"fulfillment":"in_person"}' $B/api/admin/events/$EVID/slots/$NBID)

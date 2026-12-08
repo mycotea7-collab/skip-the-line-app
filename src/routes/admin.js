@@ -283,7 +283,7 @@ router.get('/batches', (req, res) => {
     db.prepare(
       `SELECT b.*, (SELECT COUNT(*) FROM orders o WHERE o.batch_id = b.id AND o.status != 'cancelled') AS order_count
        FROM batches b WHERE b.event_id = ? ORDER BY b.opens_at DESC LIMIT 100`
-    ).all(id || '')
+    ).all(id || '').map((b) => ({ ...b, restaurant_name: events.currentRestaurantName(b.event_id, b.restaurant_id, b.restaurant_name) }))
   );
 });
 
@@ -313,11 +313,12 @@ router.get('/map', (req, res) => {
     restaurants: ev ? ev.restaurants.filter((r) => Number.isFinite(r.lat)).map((r) => ({ id: r.id, name: r.name || r.id, lat: r.lat, lng: r.lng })) : [],
     deliveries: db
       .prepare(
-        `SELECT o.id, o.lat, o.lng, o.status, o.campsite, o.route_seq, o.restaurant_name, o.customer_name, d.name AS driver_name
+        `SELECT o.id, o.event_id, o.restaurant_id, o.lat, o.lng, o.status, o.campsite, o.route_seq, o.restaurant_name, o.customer_name, d.name AS driver_name
          FROM orders o LEFT JOIN drivers d ON d.id = o.driver_id
          WHERE o.event_id = ? AND o.status IN ('placed','accepted','preparing','out_for_delivery') AND o.location_purged_at IS NULL`
       )
-      .all(ev ? ev.id : ''),
+      .all(ev ? ev.id : '')
+      .map((o) => ({ ...o, restaurant_name: events.currentRestaurantName(o.event_id, o.restaurant_id, o.restaurant_name) })),
   });
 });
 
@@ -664,6 +665,7 @@ router.get('/owed', (req, res) => {
     restaurant_tip_share_cents: 0,
     restaurant_food_owed_cents: 0,
     food_paid_at_counter_cents: 0,
+    owner_food_cut_cents: 0,
   };
   const addBreakdown = (o) => {
     breakdown.orders += 1;
@@ -680,7 +682,11 @@ router.get('/owed', (req, res) => {
     if (shareTo === 'business') breakdown.business_tip_share_cents += o.tip_restaurant_cents || 0;
     else breakdown.restaurant_tip_share_cents += o.tip_restaurant_cents || 0;
     if (mode === 'in_person') breakdown.food_paid_at_counter_cents += o.subtotal_cents || 0;
-    else breakdown.restaurant_food_owed_cents += o.subtotal_cents || 0;
+    else {
+      const ownerCut = Math.round(((o.subtotal_cents || 0) * cut) / 100);
+      breakdown.owner_food_cut_cents += ownerCut;
+      breakdown.restaurant_food_owed_cents += (o.subtotal_cents || 0) - ownerCut;
+    }
   };
   payRows.forEach((o) => {
     if (o.payment_status === 'refunded') { payments.refunded_cents += o.refunded_cents || o.total_cents || 0; payments.refunded_orders += 1; }
@@ -717,6 +723,10 @@ router.get('/owed', (req, res) => {
       driver_earnings_cents: breakdown.driver_delivery_share_cents + breakdown.driver_tip_share_cents,
       business_share_cents: breakdown.business_delivery_share_cents + breakdown.business_tip_share_cents,
       restaurant_share_cents: breakdown.restaurant_food_owed_cents + breakdown.food_paid_at_counter_cents + breakdown.restaurant_tip_share_cents,
+      // OWNER TAKE (what Michael keeps): the business share of each delivery fee ($6 of $10)
+      // + the business half of in-app tips at restaurants with no portal (in person)
+      // + any food commission (0% unless set). Driver pay is already separate and not in here.
+      owner_take_cents: breakdown.business_delivery_share_cents + breakdown.business_tip_share_cents + breakdown.owner_food_cut_cents,
     },
     assumption: `Partner restaurants get ${100 - cut}% of food sales${cut ? ` (owner keeps ${cut}%)` : ''}. Food for in-person orders is paid at the counter, not owed to the restaurant. Of each $${(live.delivery_fee_cents/100).toFixed(0)} delivery fee the platform keeps $${(feeCut/100).toFixed(0)} and the driver gets $${(feeShare/100).toFixed(0)}. In-app tips: partner ${live.tip_driver_percent}% driver / ${live.tip_restaurant_percent}% restaurant; in-person ${live.tip_in_person_driver_percent}% driver / ${live.tip_in_person_business_percent}% business.`,
     unassigned: dispatch.unassignedWaiting(ev.id),
@@ -762,7 +772,8 @@ router.get('/tips', (req, res) => {
        FROM orders WHERE status = 'delivered' AND IFNULL(tip_share_to, 'restaurant') = 'restaurant' AND (? IS NULL OR event_id = ?)
        GROUP BY event_id, restaurant_id ORDER BY earned_cents DESC`
     )
-    .all(eventId, eventId);
+    .all(eventId, eventId)
+    .map((r) => ({ ...r, restaurant_name: events.currentRestaurantName(r.event_id, r.restaurant_id, r.restaurant_name) }));
   const live = settings.live();
   const businessRows = db
     .prepare(
@@ -803,13 +814,18 @@ router.get('/notifications', (req, res) => {
  * Current settings for the admin hub. Values come from .env (edit .env and
  * restart to change them). Secret keys are NEVER returned - only whether each is set.
  */
+const WIPE_NOTE = 'Free hosting plan: every update, and about 15 minutes with no visitors, wipes the saved data. Orders, payouts, tips, texts, restaurants, menus, drivers, settings, and every restaurant and driver login code are lost. New login codes are made and the demo restaurants come back. A paid plan with a disk keeps everything (set DB_PATH=/var/data/app.db and EVENTS_DIR=/var/data/events, or PERSISTENT_DISK=1).';
 function settingsPayload(live) {
   const set = (v) => Boolean(v && String(v).trim());
   return {
     ...live,
     tax_rate: live.tax_rate_percent / 100,
     editable: true,
-    persistence_note: 'On the free hosting plan, settings and drivers are wiped after every update and if the site sits idle for about 15 minutes. They go back to the defaults. You will need to add them again.',
+    storage_persistent: config.persistentStorage,
+    persistence_note: config.persistentStorage
+      ? 'You can change these here. New orders use the new numbers; orders already placed keep the old ones.'
+      : WIPE_NOTE,
+    wipe_note: config.persistentStorage ? '' : WIPE_NOTE,
     tip_presets_cents: config.tipPresetsCents,
     max_tip_cents: live.max_tip_cents,
     order_window_minutes: live.order_window_minutes,

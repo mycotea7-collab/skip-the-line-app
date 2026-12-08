@@ -18,9 +18,9 @@
   <title>Track your order | Skip the Line</title>
   <meta name="description" content="Track your Skip the Line festival food order." />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t;var l=new URLSearchParams(location.search).get("look")||localStorage.getItem("stl-look");if(l&&/^[abcd]$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t172" />
-  <link rel="stylesheet" href="/css/campside.css?v=t170" />
-  <link rel="stylesheet" href="/css/premium.css?v=t174" />
+  <link rel="stylesheet" href="/css/style.css?v=t178" />
+  <link rel="stylesheet" href="/css/campside.css?v=t178" />
+  <link rel="stylesheet" href="/css/premium.css?v=t178" />
 </head>
 <body class="track cust">
   <header class="brand" data-back="/" data-back-label="Restaurants"></header>
@@ -30,9 +30,10 @@
       <div><p class="track-rest" id="restaurant"></p><h1 id="title">Your order</h1></div>
     </div>
     <div class="track-when" id="when-box">
-      <div class="muted" id="when-label">Pickup</div>
+      <div class="muted" id="when-label">Arriving about</div>
       <div class="track-eta" id="when">--</div>
       <div class="track-detail" id="detail"></div>
+      <div class="track-total" id="total-line"></div>
     </div>
     <section class="track-map" id="map-wrap" aria-label="Live map" hidden>
       <h2>Live map</h2>
@@ -53,7 +54,7 @@
     <details class="track-items" id="summary-wrap"><summary>Items</summary><div id="summary"></div></details>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t177"></script>
+  <script src="/js/common.js?v=t178"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     // Token comes from /t/<token> or from ?token= (old links); the page keeps working either way.
@@ -106,10 +107,13 @@
         const mins = o.eta && o.eta.minutes != null ? ` · about ${o.eta.minutes} min` : '';
         return { label: 'Estimated arrival' + mins, value: eta, detail: `${name} picked it up and is on the way.` };
       }
+      // Before pickup: lead with when the food reaches you (the planned ETA), not the kitchen's pickup time.
+      const arrive = o.eta && o.eta.eta_at ? `~${clock(o.eta.eta_at)}` : (b.pickup_at ? `~${clock(new Date(Date.parse(b.pickup_at) + 15 * 60000).toISOString())}` : '--');
+      const pick = b.pickup_at ? ` Driver picks it up about ${clock(b.pickup_at)}.` : '';
       if (o.stage === 'being_made') {
-        return { label: 'Driver pickup', value: b.pickup_at ? clock(b.pickup_at) : '--', detail: o.ready_for_pickup || (b.status === 'ready') ? 'Ready — waiting for your driver.' : 'The kitchen is making your order.' };
+        return { label: 'Arriving about', value: arrive, detail: (o.ready_for_pickup || (b.status === 'ready') ? 'Ready — waiting for your driver.' : 'The kitchen is making your order.') + pick };
       }
-      return { label: 'Driver pickup', value: b.pickup_at ? clock(b.pickup_at) : '--', detail: b.closes_at ? `Being made after ${clock(b.closes_at)}.` : 'Order received.' };
+      return { label: 'Arriving about', value: arrive, detail: (b.closes_at ? `Order received. The kitchen starts it at ${clock(b.closes_at)}.` : 'Order received.') + pick };
     }
 
     async function load() {
@@ -138,6 +142,7 @@
         $('when-label').textContent = w.label;
         $('when').textContent = w.value;
         $('detail').textContent = w.detail;
+        $('total-line').textContent = o.stage === 'cancelled' ? '' : `Order total ${money(o.total_cents)} · ${o.payment_method === 'pay_on_delivery' ? (o.payment_status === 'collected_on_delivery' ? 'paid in cash' : 'pay your driver in cash') : o.payment_status === 'refunded' ? 'refunded' : 'paid by card'}`;
         const taxLabel = o.tax_rate_percent ? `Tax (${o.tax_rate_percent}%${o.tax_on === 'food_and_delivery' ? ' on food + delivery' : ''})` : 'Tax';
         $('summary').innerHTML = ((o.items || []).map((i) =>
           `<div class="menu-item"><div>${i.qty} × ${esc(i.name)}${i.note ? `<small class="item-note">${esc(i.note)}</small>` : ''}</div></div>`

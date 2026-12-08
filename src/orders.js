@@ -99,8 +99,14 @@ function paymentLabel(o) {
 function hydrate(row) {
   const mode = fulfillment.fulfillmentOf(row);
   const { square_idempotency_key: _k, ...rest } = row; // internal, never leaves the server
+  // Show the restaurant's CURRENT name; the name saved at order time is only a fallback.
+  const currentName = row.event_id && row.restaurant_id
+    ? require('./events').currentRestaurantName(row.event_id, row.restaurant_id, row.restaurant_name)
+    : row.restaurant_name;
   return {
     ...rest,
+    restaurant_name: currentName || row.restaurant_name,
+    restaurant_name_at_order: row.restaurant_name,
     payment_label: paymentLabel(row),
     items: JSON.parse(row.items_json),
     ready_for_pickup: Boolean(row.ready_for_pickup),
