@@ -46,5 +46,7 @@ services:
         sync: false
       - key: TWILIO_FROM
         sync: false
-      - key: OPENAI_API_KEY
+      - key: OPENAI_API_KEY      # turns on AI: menu typing assistant + "Import menu from photo"
+        sync: false
+      - key: MENU_AI_MODEL       # optional: vision model for "Import menu from photo" (default gpt-4o-mini)
         sync: false

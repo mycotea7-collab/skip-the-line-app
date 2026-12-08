@@ -177,6 +177,15 @@ restaurant you tapped. Pill tabs **Orders | Sales | Menu & hours** and **Sign ou
   - **Menu** - rows of name · price · **Showing/Hidden** · ✕, saved as you type; Hidden
     items don't appear to customers. "+ Add" adds an item. Your name on the front page.
 
+### Import menu from photo
+Menu tab (restaurant portal) and each restaurant's Menu in Admin have an **Import menu from photo** button.
+Take a photo, or pick up to 5 photos / PDFs; the server sends them to an AI vision model
+(`OPENAI_API_KEY`, model `MENU_AI_MODEL`, default `gpt-4o-mini`) and shows the items it found
+(name, price, description, section) in an editable list. **Nothing is saved until you tap Save.**
+Without a key the sheet says "AI menu import isn't set up yet". Limits: 5 files, 4 MB per photo
+(the app shrinks photos first), 8 MB per PDF, 12 MB total, 6 scans per restaurant per 10 minutes
+(25 per day). Test: `node scripts/menu-import-test.js` (AI mocked).
+
 ## Owner screen (/admin)
 **OWNER** - "Sold today" (or Whole weekend / one day): one white card per restaurant with
 what it sold and **Owed to vendor**, then **Total owed to vendors** (food sales only;
@@ -236,7 +245,8 @@ confirm). The admin orders list also shows each order's delivery code
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | empty | older hosted Stripe checkout. Ignored whenever the Square keys are set. Leave empty |
 | `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM` | empty | real texts; empty = dry-run |
 | `NOTIFY_DRY_RUN` | 0 | 1 = never send texts |
-| `OPENAI_API_KEY` / `OPENAI_MODEL` | empty / gpt-4o-mini | AI menu assistant + route review (optional) |
+| `OPENAI_API_KEY` / `OPENAI_MODEL` | empty / gpt-4o-mini | AI menu assistant + route review + "Import menu from photo" (optional) |
+| `MENU_AI_MODEL` | `OPENAI_MODEL`, else gpt-4o-mini | Vision model used by "Import menu from photo" (optional) |
 | `DB_PATH` / `EVENTS_DIR` | ./data/app.db / ./data/events | where data is stored |
 
 Never commit `.env`. Keys only go in `.env` or your host's dashboard.
@@ -320,6 +330,7 @@ src/eta.js             per-stop ETAs
 src/deliveryAlerts.js  pickup / ETA-update / driver-is-close texts
 src/notifications.js   Twilio sender (dry-run without keys)
 src/menuAssistant.js   "burger 12, fries 5" -> menu items (AI optional)
+src/menuImport.js      "Import menu from photo": photos/PDF -> AI -> menu items (reviewed before saving)
 src/pricing.js         server-side totals, 50/50 tip split
 src/geo.js             distance + location validation
 src/zones.js           optional ZIP check

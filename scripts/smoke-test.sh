@@ -12,7 +12,7 @@ PORT=${SMOKE_PORT:-3999}
 TMP=$(mktemp -d)
 mkdir -p "$TMP/events" && cp data/events/_template.json "$TMP/events/"
 export SEED_DEMO=0 PORT DB_PATH="$TMP/test.db" EVENTS_DIR="$TMP/events" ADMIN_PASSWORD=smoke-pass BASE_URL="http://localhost:$PORT" \
-       STRIPE_SECRET_KEY= SQUARE_APPLICATION_ID= SQUARE_ACCESS_TOKEN= SQUARE_LOCATION_ID= SQUARE_ENV= SQUARE_API_BASE= OPENAI_API_KEY= TWILIO_ACCOUNT_SID= TWILIO_AUTH_TOKEN= TWILIO_FROM= NOTIFY_DRY_RUN=1 \
+       STRIPE_SECRET_KEY= SQUARE_APPLICATION_ID= SQUARE_ACCESS_TOKEN= SQUARE_LOCATION_ID= SQUARE_ENV= SQUARE_API_BASE= OPENAI_API_KEY= MENU_AI_MODEL= OPENAI_BASE_URL= TWILIO_ACCOUNT_SID= TWILIO_AUTH_TOKEN= TWILIO_FROM= NOTIFY_DRY_RUN=1 \
        DELIVERY_FEE=10 TAX_RATE=0 ZONE_CHECK=off TIP_DRIVER_PERCENT=50 DRIVER_SPEED_KMH=15 STOP_MINUTES=3 \
        MAX_STOPS_PER_DRIVER=6 CLOSE_ALERT_METERS=400 CLOSE_ALERT_MINUTES=5 ETA_CHANGE_MINUTES=3
 B="http://localhost:$PORT"; AUTH="-u admin:smoke-pass"; JSON="-H Content-Type:application/json"
@@ -774,6 +774,13 @@ echo "$IMP_OUT" | grep -E '^(PASS|FAIL|      )' || echo "$IMP_OUT" | tail -20
 IMP_P=$(echo "$IMP_OUT" | grep -c '^PASS' || true); IMP_F=$(echo "$IMP_OUT" | grep -c '^FAIL' || true)
 pass=$((pass+IMP_P)); fail=$((fail+IMP_F))
 [[ $((IMP_P+IMP_F)) -gt 0 ]] || { echo "FAIL  improvements-test.js did not run"; fail=$((fail+1)); }
+
+echo "== t177: import menu from photo (AI mocked)"
+MI_OUT=$(node scripts/menu-import-test.js 2>&1 || true)
+echo "$MI_OUT" | grep -E '^(PASS|FAIL|      )' || echo "$MI_OUT" | tail -20
+MI_P=$(echo "$MI_OUT" | grep -c '^PASS' || true); MI_F=$(echo "$MI_OUT" | grep -c '^FAIL' || true)
+pass=$((pass+MI_P)); fail=$((fail+MI_F))
+[[ $((MI_P+MI_F)) -gt 0 ]] || { echo "FAIL  menu-import-test.js did not run"; fail=$((fail+1)); }
 
 echo "----"; echo "$pass passed, $fail failed"
 [[ $fail -eq 0 ]]

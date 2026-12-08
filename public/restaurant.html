@@ -28,6 +28,7 @@
   <link rel="stylesheet" href="/css/style.css?v=t172" />
   <link rel="stylesheet" href="/css/campside.css?v=t170" />
   <link rel="stylesheet" href="/css/portal.css?v=t176" />
+  <link rel="stylesheet" href="/css/menu-import.css?v=t176" />
 </head>
 <body class="portal">
   <main>
@@ -67,6 +68,7 @@
       <div id="pane-menu" hidden>
         <section class="card set">
           <div class="mhead"><span></span><span>Item</span><span>Price</span><span>Stock</span><span></span></div>
+          <button type="button" class="big-btn block import-photo" id="import-photo"><span aria-hidden="true">📷</span> Import menu from photo</button>
           <button type="button" class="fill-photos" id="fill-photos">Fill missing photos</button>
           <p class="stock-msg" id="fill-msg" hidden></p>
           <div id="menu"></div>
@@ -131,6 +133,7 @@
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <script src="/js/common.js?v=t176"></script>
+  <script src="/js/menu-import.js?v=t176"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token');
@@ -510,6 +513,15 @@
         load();
       } catch (x) { $('menu-msg').innerHTML = bad(x.message); }
     }
+    $('import-photo').onclick = () => MenuImport.open({
+      url: `${base()}/menu-import`,
+      headers: token ? { 'X-Restaurant-Token': token } : {},
+      existing: menu.map((m) => m.name),
+      onSave: (items) => {
+        menu.push(...items.map((i) => ({ name: i.name, price: i.price, description: i.description, category: i.category })));
+        saveMenu(`Added ${items.length} item${items.length === 1 ? '' : 's'} from your photo`);
+      },
+    });
     $('add').onsubmit = (e) => {
       e.preventDefault();
       const f = new FormData(e.target);

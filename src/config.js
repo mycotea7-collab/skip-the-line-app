@@ -131,6 +131,10 @@ const config = {
   // nearest-neighbour + 2-opt planner (works offline, no cost).
   openaiApiKey: process.env.OPENAI_API_KEY || '',
   openaiModel: process.env.OPENAI_MODEL || 'gpt-4o-mini',
+  // "Import menu from photo": which vision model reads the photos (MENU_AI_MODEL wins, then OPENAI_MODEL).
+  menuAiModel: (process.env.MENU_AI_MODEL || '').trim() || process.env.OPENAI_MODEL || 'gpt-4o-mini',
+  // Only change for tests (a fake OpenAI) or an OpenAI-compatible proxy.
+  openaiBaseUrl: (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, ''),
 
   // Optional stock-photo keys. The menu photo picker works without these (Openverse).
   unsplashAccessKey: (process.env.UNSPLASH_ACCESS_KEY || '').trim(),

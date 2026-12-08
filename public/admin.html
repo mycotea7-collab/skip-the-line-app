@@ -30,6 +30,7 @@
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
   <link rel="stylesheet" href="/css/style.css?v=t172" />
   <link rel="stylesheet" href="/css/campside.css?v=t170" />
+  <link rel="stylesheet" href="/css/menu-import.css?v=t176" />
   <style>
     .pin-row { margin: 0 0 10px; } .pin-row .row-2 { margin: 6px 0; } .pin-row .flex { align-items: center; gap: 10px; flex-wrap: wrap; } .pin-row .pin-msg { font-size: .85rem; }
     .pills .s { display: none; }
@@ -359,6 +360,7 @@
   <div id="print-area" hidden></div>
 
   <script src="/js/common.js?v=t176"></script>
+  <script src="/js/menu-import.js?v=t176"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     let state = { events: null, slots: [], map: null };
@@ -679,6 +681,7 @@
             <label>Max orders per window <input type="number" name="hourly_cap" min="1" max="200" step="1" value="${esc(String(s.hourly_cap))}"></label>
           </details>
           <div class="flex" style="margin:8px 0 4px"><strong>Menu</strong>
+            <button type="button" class="find-photo" data-import-photo="${esc(s.id)}">📷 Import menu from photo</button>
             <button type="button" class="find-photo fill-photos" data-fill-photos="${esc(s.id)}">Fill missing photos</button>
           </div>
           <div class="menu-list">${renderMenuRows(s.id)}</div>
@@ -973,6 +976,23 @@
         const tmp = d.menu[i]; d.menu[i] = d.menu[j]; d.menu[j] = tmp;
         refreshMenuList(rid);
         markDirty(rid);
+        return;
+      }
+      const imp = e.target.closest('[data-import-photo]');
+      if (imp) {
+        const rid = imp.dataset.importPhoto, d = state.drafts[rid];
+        if (!d) return;
+        MenuImport.open({
+          url: `/api/restaurant/${encodeURIComponent(rid)}/menu-import`,
+          headers: {},
+          existing: (d.menu || []).map((m) => m.name),
+          onSave: (items) => {
+            d.menu = d.menu || [];
+            items.forEach((i) => d.menu.push({ id: newItemId(d.menu), name: i.name, price: i.price, description: i.description, category: i.category, available: true, image: '', image_credit: null }));
+            refreshMenuList(rid);
+            markDirty(rid);
+          },
+        });
         return;
       }
       const fill = e.target.closest('[data-fill-photos]');
