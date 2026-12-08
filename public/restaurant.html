@@ -411,7 +411,7 @@
         const card = (day) => `<div class="paper"><div class="ptitle">${day.date === today ? 'Sold today' : esc(new Date(day.date + 'T12:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))} · ${day.orders} orders · ${money(day.food_cents)}</div>
             <table class="plain"><tr><th>Item</th><th class="c">Sold</th><th class="r">Amount</th></tr>
             ${day.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="c n">${i.qty}</td><td class="r">${money(i.cents)}</td></tr>`).join('')}
-            <tr class="total"><td>Total</td><td></td><td class="r">${money(day.food_cents)}</td></tr></table>
+            <tr class="total"><td>Food subtotal</td><td></td><td class="r">${money(day.food_cents)}</td></tr></table>
             ${day.tip_cents ? `<p class="foot">Your tip share (paid separately): ${money(day.tip_cents)}</p>` : ''}</div>`;
         const days = d.days.some((x) => x.date === today) ? d.days : [{ date: today, orders: 0, food_cents: 0, tip_cents: 0, items: [] }, ...d.days];
         const html = days.map(card).join('');

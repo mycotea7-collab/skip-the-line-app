@@ -1124,9 +1124,9 @@
           <div class="actions">${b.status === 'open' ? `<button class="small" data-close="${b.id}">Close window now</button>` : ''}
             ${b.status === 'cooking' ? `<button class="small" data-ready="${b.id}">Mark batch ready</button>` : ''}
             ${mine.filter((o) => o.status !== 'cancelled').length ? `<button type="button" class="small secondary print-rcpt" data-print-slot="${b.id}">Print receipts</button>` : ''}</div>
-          ${mine.length ? `<table class="list"><tr><th>#</th><th>Customer</th><th>Site</th><th>Status</th><th>Driver / stop</th><th>Total</th><th>Tip</th><th>Texts</th><th></th></tr>${mine.map((o) => `
+          ${mine.length ? `<table class="list"><tr><th>#</th><th>Customer</th><th>Site</th><th>Status</th><th>Driver / stop</th><th>Order total</th><th>Tip</th><th>Texts</th><th></th></tr>${mine.map((o) => `
             <tr><td>${o.id}<div class="muted">code ${esc(o.delivery_code || '-')}</div></td><td>${esc(o.customer_name)}${(o.items || []).filter((i) => i.note).map((i) => `<div class="req">${esc(i.qty + '× ' + i.name + ': ' + i.note)}</div>`).join('')}${o.notes ? `<div class="req">${esc(o.notes)}</div>` : ''}</td><td>${esc(o.campsite || '')}</td><td><span class="badge ${esc(o.status)}">${esc(STATUS_LABELS[o.status] || o.status)}</span></td>
-              <td>${esc(o.driver_name || '-')}${o.route_seq ? ' · #' + o.route_seq : ''}</td><td>${money(o.total_cents)}<div>${adminPayCell(o)}</div></td><td>${o.tip_cents ? money(o.tip_cents) : '-'}</td>
+              <td data-label="Driver">${esc(o.driver_name || '-')}${o.route_seq ? ' · #' + o.route_seq : ''}</td><td><div class="money-line"><span>Order total</span><b>${money(o.total_cents)}</b></div><div class="muted money-bits">Food subtotal ${money(o.subtotal_cents)} · Delivery fee ${money(o.delivery_fee_cents)}${o.tax_cents ? ' · Tax ' + money(o.tax_cents) : ''} · Tip ${money(o.tip_cents || 0)}</div><div>${adminPayCell(o)}</div></td><td data-label="Tip">${o.tip_cents ? money(o.tip_cents) : '-'}</td>
               <td>${o.text_count ? `<a href="#texts" data-texts="${o.id}">${o.text_count}</a>` : '0'}</td>
               <td>${o.status !== 'cancelled' ? `<button type="button" class="small secondary print-rcpt" data-print-order="${o.id}">Print</button>` : ''}</td></tr>`).join('')}</table>` : ''}
         </div>`;
@@ -1301,16 +1301,43 @@
     function paymentsPaper(o) {
       const p = o.payments;
       if (!p) return '';
-      const row = (name, g) => `<tr><td data-label="Paid by">${name}</td><td class="c n" data-label="Orders">${g.orders}</td><td class="r" data-label="Total">${money(g.gross_cents)}</td><td class="r" data-label="Fee">${g.fee_cents ? '−' + money(g.fee_cents) : '-'}</td><td class="r" data-label="Net">${money(g.net_cents)}</td></tr>`;
-      const cardRows = (o.card_orders || []).map((c) => `<tr><td data-label="Order">#${c.id} · ${esc(c.customer_name || '')}<div class="muted">${esc(paymentLabel(c))}${c.payment_status === 'refunded' ? ' · Refunded' : ''}${c.square_card ? ' · ' + esc(c.square_card) : ''}</div><div class="muted" style="word-break:break-all">${esc(receiptPaymentRef(c))}</div></td><td class="r" data-label="Total">${money(c.total_cents)}</td><td class="r" data-label="Fee (est.)">${c.fee_cents ? '−' + money(c.fee_cents) : '-'}</td><td class="r" data-label="Net">${money(c.net_cents)}</td></tr>`).join('');
+      const row = (name, g) => `<tr><td data-label="Paid by">${name}</td><td class="c n" data-label="Orders">${g.orders}</td><td class="r" data-label="Order total">${money(g.gross_cents)}</td><td class="r" data-label="Fee">${g.fee_cents ? '−' + money(g.fee_cents) : '-'}</td><td class="r" data-label="Net">${money(g.net_cents)}</td></tr>`;
+      const cardRows = (o.card_orders || []).map((c) => `<tr><td data-label="Order">#${c.id} · ${esc(c.customer_name || '')}<div class="muted">${esc(paymentLabel(c))}${c.payment_status === 'refunded' ? ' · Refunded' : ''}${c.square_card ? ' · ' + esc(c.square_card) : ''}</div><div class="muted" style="word-break:break-all">${esc(receiptPaymentRef(c))}</div></td><td class="r" data-label="Order total">${money(c.total_cents)}</td><td class="r" data-label="Fee (est.)">${c.fee_cents ? '−' + money(c.fee_cents) : '-'}</td><td class="r" data-label="Net">${money(c.net_cents)}</td></tr>`).join('');
       return `<div class="paper"><div class="ptitle">How customers paid</div>
-          <table class="plain pay-split"><tr><th>Paid by</th><th class="c">Orders</th><th class="r">Total</th><th class="r">Fee (est.)</th><th class="r">Net</th></tr>
+          <table class="plain pay-split"><tr><th>Paid by</th><th class="c">Orders</th><th class="r">Order total</th><th class="r">Fee (est.)</th><th class="r">Net</th></tr>
           ${row('Cash', p.cash)}${row('Card in app', p.card_app)}${row('Card at booth', p.card_booth)}
-          <tr class="total"><td data-label="Paid by">Cards total</td><td class="c n" data-label="Orders">${p.card_app.orders + p.card_booth.orders}</td><td class="r" data-label="Total">${money(p.card_gross_cents)}</td><td class="r" data-label="Fee">${p.total_fee_cents ? '−' + money(p.total_fee_cents) : '-'}</td><td class="r" data-label="Net">${money(p.card_net_cents)}</td></tr></table>
+          <tr class="total"><td data-label="Paid by">Cards total</td><td class="c n" data-label="Orders">${p.card_app.orders + p.card_booth.orders}</td><td class="r" data-label="Order total">${money(p.card_gross_cents)}</td><td class="r" data-label="Fee">${p.total_fee_cents ? '−' + money(p.total_fee_cents) : '-'}</td><td class="r" data-label="Net">${money(p.card_net_cents)}</td></tr></table>
           ${p.refunded_cents ? `<p class="foot">Refunded to cards: ${money(p.refunded_cents)} on ${p.refunded_orders} order${p.refunded_orders === 1 ? '' : 's'}.</p>` : ''}
           ${cardRows ? `<table class="plain pay-split" style="margin-top:8px"><tr><th>Card orders</th><th class="r">Total</th><th class="r">Fee</th><th class="r">Net</th></tr>${cardRows}</table>` : ''}
           <p class="foot">${esc(p.fee_note)} Cash is handed to the driver and is not run through Square.</p></div>`;
     }
+
+    function breakdownPaper(o) {
+      const b = o.money_breakdown;
+      if (!b) return '';
+      const line = (label, cents, extra) => `<tr><td>${label}${extra ? `<div class="muted">${extra}</div>` : ''}</td><td class="r">${money(cents || 0)}</td></tr>`;
+      const tax = b.tax_cents ? line('Tax', b.tax_cents) : '';
+      const restaurantFood = (b.restaurant_food_owed_cents || 0) + (b.food_paid_at_counter_cents || 0);
+      const counterNote = b.food_paid_at_counter_cents && !b.restaurant_food_owed_cents ? 'paid at counter' : (b.food_paid_at_counter_cents ? `${money(b.restaurant_food_owed_cents)} owed · ${money(b.food_paid_at_counter_cents)} paid at counter` : 'owed to the restaurant');
+      return `<div class="paper"><div class="ptitle">Money breakdown</div>
+          <p class="foot">The food subtotal and the order total are different parts of the same ${b.orders === 1 ? 'order' : 'orders'}. Cancelled orders are not included.</p>
+          <table class="plain">
+            ${line('Food subtotal', b.food_subtotal_cents)}
+            ${line('Delivery fee', b.delivery_fee_cents)}
+            ${tax}
+            ${line('Tip', b.tip_cents)}
+            <tr class="total"><td>Order total</td><td class="r">${money(b.order_total_cents)}</td></tr>
+          </table>
+          <p class="foot">Order total = food subtotal + delivery fee${b.tax_cents ? ' + tax' : ''} + tip. This is what the customer paid.</p>
+          <table class="plain" style="margin-top:10px">
+            ${line('Restaurant share', b.restaurant_share_cents, `Food ${money(restaurantFood)} (${counterNote}) + restaurant tip share ${money(b.restaurant_tip_share_cents)}`)}
+            ${line('Business share', b.business_share_cents, `Delivery share ${money(b.business_delivery_share_cents)} + tip share ${money(b.business_tip_share_cents)}`)}
+            ${line('Driver earnings', b.driver_earnings_cents, `Delivery share ${money(b.driver_delivery_share_cents)} + tip share ${money(b.driver_tip_share_cents)}`)}
+          </table>
+          <p class="foot">Restaurant share + business share + driver earnings = order total${b.tax_cents ? ', except tax, which is listed separately' : ''}. These shares are for the orders in this breakdown, including orders not delivered yet. The Driver earnings card below counts delivered orders only.</p>
+        </div>`;
+    }
+
     async function loadOwed() {
       const o = await api(`/api/admin/owed${owedDay ? '?date=' + owedDay : ''}`);
       const days = o.all_days.filter((d) => d !== o.today);
@@ -1329,27 +1356,28 @@
         if (r.food_status === 'mixed') return `${money(r.owed_cents)} owed · ${money(r.paid_at_counter_cents)} paid at counter`;
         return money(r.owed_cents);
       };
-      const foodLabel = (r) => (r.food_status === 'paid_at_counter' || (r.paid_at_counter_cents && !r.owed_cents)) ? 'Paid at counter' : 'Food owed';
+      const foodLabel = (r) => (r.food_status === 'paid_at_counter' || (r.paid_at_counter_cents && !r.owed_cents)) ? 'Food subtotal · paid at counter' : 'Food owed';
       const split = `<div class="paper"><div class="ptitle">Owed to each vendor</div>
           <table class="plain owed-split"><tr><th>Vendor</th><th class="c">Orders</th><th class="r">Food owed</th><th class="r">Tip share</th><th class="r">Tax collected</th></tr>
           ${o.restaurants.map((r) => `<tr><td data-label="Vendor">${esc(r.name)}${r.fulfillment === 'in_person' ? ' <span class="muted">· in person</span>' : ''}</td><td class="c n" data-label="Orders">${r.orders}</td><td class="r" data-label="${foodLabel(r)}">${foodCell(r)}</td><td class="r" data-label="Tip share">${money(r.tip_share_cents)}</td><td class="r" data-label="Tax collected">${money(r.tax_cents || 0)}</td></tr>`).join('') || '<tr><td class="t" colspan="5">No restaurants yet.</td></tr>'}
-          <tr class="total"><td data-label="Vendor">Total owed to vendors</td><td class="c n" data-label="Orders">${totalOrders}</td><td class="r" data-label="Food owed">${money(o.total_owed_cents)}</td><td class="r" data-label="Tip share">${money(totalTips)}</td><td class="r" data-label="Tax collected">${money(o.tax_collected_cents || 0)}</td></tr></table>
+          <tr class="total"><td data-label="Vendor">Total owed to vendors</td><td class="c n" data-label="Orders">${totalOrders}</td><td class="r" data-label="${(o.total_paid_at_counter_cents && !o.total_owed_cents) ? 'Food subtotal · paid at counter' : 'Food owed'}">${(o.total_paid_at_counter_cents && !o.total_owed_cents) ? money(o.total_paid_at_counter_cents) : money(o.total_owed_cents)}</td><td class="r" data-label="Tip share">${money(totalTips)}</td><td class="r" data-label="Tax collected">${money(o.tax_collected_cents || 0)}</td></tr></table>
           <p class="foot">Food sales only. Delivery fees and tips are not included. Tip share is paid separately. In-person food is paid at the counter, not owed to the restaurant.</p></div>`;
       $('owed-body').innerHTML = split + o.restaurants.map((r) => `<div class="paper"><div class="ptitle">${esc(r.name)} · ${r.orders} orders</div>
           <table class="plain">${r.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="c n">${i.qty}</td><td class="r">${money(i.cents)}</td></tr>`).join('') || '<tr><td class="t" colspan="3">Nothing sold yet.</td></tr>'}
           ${cut && r.owed_cents ? `<tr><td>Owner cut ${cut}%</td><td></td><td class="r">−${money(r.owner_cut_cents)}</td></tr>` : ''}
-          ${r.paid_at_counter_cents ? `<tr class="total"><td colspan="2">Paid at counter</td><td class="r">${money(r.paid_at_counter_cents)}</td></tr>` : ''}
+          ${r.paid_at_counter_cents ? `<tr class="total"><td colspan="2">Food subtotal · paid at counter</td><td class="r">${money(r.paid_at_counter_cents)}</td></tr>` : ''}
           ${r.owed_cents || !r.paid_at_counter_cents ? `<tr class="total"><td colspan="2">Owed to vendor</td><td class="r">${money(r.owed_cents)}</td></tr>` : ''}
           </table>
           <p class="foot">${r.business_tip_cents ? `Tip share to the business: ${money(r.business_tip_cents)}. ` : ''}Their tip share (paid separately): ${money(r.tip_share_cents)}</p></div>`).join('')
         + `<div class="paper"><div class="ptitle" style="margin:0">Total owed to vendors: ${money(o.total_owed_cents)}</div>
           <p class="foot">Food sales only. Delivery fees and tips are not included.${o.total_paid_at_counter_cents ? ` Paid at counter: ${money(o.total_paid_at_counter_cents)}.` : ''}${o.business_tip_cents ? ` In-person tip share to the business: ${money(o.business_tip_cents)}.` : ''}</p></div>
+        ${breakdownPaper(o)}
         ${paymentsPaper(o)}
         <div class="paper"><div class="ptitle" style="margin:0">Tax collected: ${money(o.tax_collected_cents || 0)}</div>
           <p class="foot">Sales tax on orders that were not cancelled, listed per vendor above.</p></div>
         <div class="paper"><div class="ptitle" style="margin:0">Platform revenue: ${money(o.platform_revenue_cents)}</div>
           <p class="foot">${money(o.platform_delivery_cut_cents)} of each ${money(o.delivery_fee_cents)} delivery fee × ${o.delivered_orders} delivered order${o.delivered_orders===1?'':'s'}.</p></div>
-        <div class="paper"><div class="ptitle" style="margin:0">Driver payouts: ${money(o.driver_payout_cents)}</div>
+        <div class="paper"><div class="ptitle" style="margin:0">Driver earnings: ${money(o.driver_payout_cents)}</div>
           <p class="foot">${money(o.driver_delivery_share_cents)} of the fee plus their tip share, on those same delivered orders (${money(o.driver_fee_cents)} in fees, ${money(o.driver_tip_cents)} in tips).</p>
           <p class="foot">⚑ ${esc(o.assumption)}</p></div>`;
     }
