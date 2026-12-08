@@ -25,10 +25,10 @@
   <meta name="description" content="Restaurant staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t172" />
-  <link rel="stylesheet" href="/css/campside.css?v=t170" />
-  <link rel="stylesheet" href="/css/portal.css?v=t177" />
-  <link rel="stylesheet" href="/css/menu-import.css?v=t177" />
+  <link rel="stylesheet" href="/css/style.css?v=t178" />
+  <link rel="stylesheet" href="/css/campside.css?v=t178" />
+  <link rel="stylesheet" href="/css/portal.css?v=t178" />
+  <link rel="stylesheet" href="/css/menu-import.css?v=t178" />
 </head>
 <body class="portal">
   <main>
@@ -79,7 +79,7 @@
             <input class="desc" name="description" placeholder="Description (optional)" maxlength="200" autocomplete="off" />
           </form>
           <p id="menu-msg" class="center"></p>
-          <p class="muted photo-note">Add a photo of each dish so it shows on the menu. Photos are saved with the menu. On the free host they are wiped when the site sleeps or updates — the $7 plan keeps them.</p>
+          <p class="muted photo-note">Add a photo of each dish so it shows on the menu. Photos are saved with the menu.<span class="eph-only"> On the free host they are wiped when the site sleeps or updates — the $7 plan with a disk keeps them.</span></p>
         </section>
       </div>
       <div id="pane-settings" hidden>
@@ -132,8 +132,8 @@
     </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t177"></script>
-  <script src="/js/menu-import.js?v=t177"></script>
+  <script src="/js/common.js?v=t178"></script>
+  <script src="/js/menu-import.js?v=t178"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token');
@@ -615,7 +615,7 @@
       const ev = data.event_location;
       const start = locDraft || locSaved || (ev && Number.isFinite(ev.lat) ? { lat: ev.lat, lng: ev.lng } : null);
       try {
-        locMap = await makeMap('loc-map', start || { lat: 39.5, lng: -98.35 }, locSaved ? 17 : start ? 15 : 4);
+        locMap = await makeMap('loc-map', start || { lat: 39.6295, lng: -79.9559 }, locSaved ? 17 : start ? 15 : 14);
         placePin(locSaved, false);
         locMap.on('click', (e) => { locDraft = { lat: e.latlng.lat, lng: e.latlng.lng }; placePin(locDraft, true); paintLocStatus(); });
         setTimeout(() => locMap.invalidateSize(), 50);

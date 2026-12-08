@@ -105,7 +105,29 @@ const config = {
   // Opening hours ("6:00 AM–11:30 PM") use this zone, not the host clock.
   // Render's free plan often has no TZ (or UTC); the festival is Eastern unless
   // FESTIVAL_TZ is set.
-  tz: (process.env.FESTIVAL_TZ && String(process.env.FESTIVAL_TZ).trim()) || 'America/New_York',
+  // APP_TZ (or the older FESTIVAL_TZ) sets the zone every customer/driver/SMS time is shown in.
+  // Default America/New_York (Morgantown, WV). The host's own TZ is ignored on purpose:
+  // Render often runs in UTC, which made ETAs read "8:01 PM" at 3:01 PM ET.
+  tz: (() => {
+    const raw = String(process.env.APP_TZ || process.env.FESTIVAL_TZ || '').trim();
+    if (raw) { try { Intl.DateTimeFormat('en-US', { timeZone: raw }); return raw; } catch { /* bad zone: fall through */ } }
+    return 'America/New_York';
+  })(),
+
+  // Storage: is the database on a disk that survives deploys and restarts?
+  //   - PERSISTENT_DISK=1 says so outright (PERSISTENT_DISK=0 forces "not persistent"), or
+  //   - DB_PATH is an absolute path OUTSIDE the app folder (e.g. /var/data/app.db on a Render disk).
+  // Otherwise (the default ./data/app.db inside the app) every deploy wipes it, so the admin
+  // shows "this gets wiped" warnings.
+  persistentStorage: (() => {
+    const flag = String(process.env.PERSISTENT_DISK || '').trim();
+    if (/^(1|true|yes|on)$/i.test(flag)) return true;
+    if (/^(0|false|no|off)$/i.test(flag)) return false; // force the warnings on (tests / previews)
+    const raw = String(process.env.DB_PATH || '').trim();
+    if (!raw || !require('path').isAbsolute(raw)) return false;
+    const rel = require('path').relative(require('path').resolve(__dirname, '..'), require('path').resolve(raw));
+    return rel.startsWith('..') || require('path').isAbsolute(rel);
+  })(),
 
   // ETA estimate on the customer status page.
   // ASSUMPTION: average driver speed around the grounds (golf cart / truck on

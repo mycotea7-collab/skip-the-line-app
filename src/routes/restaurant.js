@@ -79,7 +79,7 @@ router.get('/:rid/dashboard', (req, res) => {
       orders: list.map((o) => ({
         id: o.id, status: o.status, items: o.items, notes: o.notes, customer_name: o.customer_name,
         customer_phone: o.customer_phone, address_line1: o.address_line1, city: o.city, zip: o.zip,
-        campsite: o.campsite, location_note: o.location_note, restaurant_name: o.restaurant_name || s.r.name,
+        campsite: o.campsite, location_note: o.location_note, restaurant_name: s.r.name || o.restaurant_name,
         subtotal_cents: o.subtotal_cents, tax_cents: o.tax_cents, tax_rate_percent: o.tax_rate_percent,
         delivery_fee_cents: o.delivery_fee_cents, tip_cents: o.tip_cents, tip_restaurant_cents: o.tip_restaurant_cents,
         total_cents: o.total_cents, payment_method: o.payment_method, payment_status: o.payment_status,

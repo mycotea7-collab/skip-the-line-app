@@ -181,8 +181,28 @@ function loadEvent(id) {
   }
 }
 
+/**
+ * The restaurant's CURRENT name (orders snapshot the name at order time, so a renamed
+ * "Demo Grill" -> "Gilligans" kept showing the old name). Falls back to the snapshot
+ * when the restaurant or event is gone. Event files are cached for 1 s so a list of
+ * 300 orders doesn't read the file 300 times.
+ */
+const nameCache = new Map();
+function currentRestaurantName(eventId, restaurantId, fallback = '') {
+  if (!eventId || !restaurantId) return fallback || '';
+  let hit = nameCache.get(eventId);
+  if (!hit || Date.now() - hit.at > 1000) {
+    hit = { at: Date.now(), ev: loadEvent(eventId) };
+    nameCache.set(eventId, hit);
+  }
+  const r = hit.ev && hit.ev.restaurants.find((x) => x.id === String(restaurantId));
+  const name = r && String(r.name || '').trim();
+  return name || fallback || '';
+}
+
 /** Save (create or replace) an event file. Throws with .errors if invalid. */
 function saveEvent(ev) {
+  nameCache.clear();
   const clean = { ...ev };
   delete clean._readme;
   const errors = validateEvent(clean);
@@ -227,7 +247,7 @@ function addSlot(eventId) {
   if (!ev) throw Object.assign(new Error('Event not found.'), { status: 404 });
   let n = ev.restaurants.length + 1;
   while (ev.restaurants.some((r) => r.id === `restaurant-${n}`)) n++;
-  const slot = { id: `restaurant-${n}`, name: '', logo_text: '', tagline: '', menu: [], window_offset: nextWindowOffset(ev.restaurants), fulfillment: 'in_person' };
+  const slot = { id: `restaurant-${n}`, name: '', logo_text: '', tagline: '', menu: [], window_offset: nextWindowOffset(ev.restaurants), fulfillment: 'partner' }; // Partner = has a kitchen screen (the admin can switch to I order in person)
   ev.restaurants.push(slot);
   saveEvent(ev);
   return slot;
@@ -361,6 +381,7 @@ module.exports = {
   listEvents,
   loadEvent,
   saveEvent,
+  currentRestaurantName,
   addSlot,
   updateRestaurant,
   getActiveEventId,

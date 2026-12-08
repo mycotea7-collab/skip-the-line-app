@@ -9,7 +9,8 @@
  *
  * Missing fulfillment on an older restaurant or order is treated as partner,
  * because those were all kitchen-portal restaurants. New admin-created slots
- * default to in_person (see events.addSlot). Restaurant signup sets partner.
+ * default to partner too (see events.addSlot), so they get a kitchen screen;
+ * the admin switches a counter-only vendor to in_person.
  */
 function normalizeFulfillment(value, fallback = 'partner') {
   const v = String(value || '').trim();

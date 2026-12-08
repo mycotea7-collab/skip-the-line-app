@@ -19,13 +19,14 @@
   <meta name="description" content="Checkout for your Skip the Line festival food order." />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t;var l=new URLSearchParams(location.search).get("look")||localStorage.getItem("stl-look");if(l&&/^[abcd]$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
   <link rel="stylesheet" href="/css/shop.css?v=t172" />
-  <link rel="stylesheet" href="/css/campside.css?v=t170" />
-  <link rel="stylesheet" href="/css/premium.css?v=t174" />
+  <link rel="stylesheet" href="/css/campside.css?v=t178" />
+  <link rel="stylesheet" href="/css/premium.css?v=t178" />
 </head>
 <body class="shop has-sticky cust">
   <header class="bar"><div class="wrap"><a class="back" id="back" href="/" aria-label="Back to menu">‹</a><span class="grow">Your order</span></div></header>
   <main class="wrap">
     <p class="error" id="cancelled" style="padding:12px 16px 0" hidden>Payment was cancelled. Your cart is still here.</p>
+    <div class="err-summary" id="err-summary" role="alert" hidden></div>
 
     <section class="blk">
       <div class="rline"><b id="rname"></b><a id="more" href="#">+ Add items</a></div>
@@ -41,8 +42,10 @@
 
     <section class="blk">
       <div class="sec-h">Your details</div>
-      <label>Name<input id="name" autocomplete="name" /></label>
-      <label>Phone<input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(555) 555-5555" required /></label>
+      <label>Name<input id="name" autocomplete="name" aria-describedby="name-err" /></label>
+      <p class="field-err" id="name-err" role="alert"></p>
+      <label>Phone<input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(555) 555-5555" required aria-describedby="phone-err" /></label>
+      <p class="field-err" id="phone-err" role="alert"></p>
       <label class="check"><input type="checkbox" id="sms" checked /> Text me updates</label>
       <label>Notes for kitchen / driver<textarea id="notes" rows="1" placeholder="optional"></textarea></label>
     </section>
@@ -61,7 +64,7 @@
         <label>Street address<input id="address_line1" autocomplete="address-line1" /></label>
         <div class="row2"><label>City<input id="city" autocomplete="address-level2" /></label><label>ZIP<input id="zip" inputmode="numeric" autocomplete="postal-code" /></label></div>
       </details>
-      <p class="error" id="loc-err"></p>
+      <p class="error field-err" id="loc-err" role="alert"></p>
     </section>
 
     <section class="blk" id="pay-sec" hidden>
@@ -104,9 +107,10 @@
     </section>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t177"></script>
+  <script src="/js/common.js?v=t178"></script>
   <script>
     const $ = (id) => document.getElementById(id);
+    const MORGANTOWN = { lat: 39.6295, lng: -79.9559 };
     const rid = param('r') || '';
     let cfg, restaurant, cart, quote, tipCents = 0, tipMode = 'none', custom = false, loc = null, map, marker;
     const menuUrl = `/menu.html?r=${encodeURIComponent(rid)}`;
@@ -213,6 +217,7 @@
       loc = { lat: +lat.toFixed(6), lng: +lng.toFixed(6), accuracy_m: accuracy ?? null, source };
       DeliveryLoc.save(loc);
       $('loc-err').textContent = '';
+      $('loc-sec').classList.remove('invalid');
       $('loc-fallback').hidden = true;
       $('gps-status').innerHTML = source === 'gps'
         ? `<span class="ok-text">✓ Location shared${accuracy > 0 ? ` (±${accuracy} m)` : ''}.</span> Your driver will come to this spot. Drag the pin if it's off.`
@@ -248,7 +253,8 @@
     async function initMap() {
       const area = restaurant.event_location;
       try {
-        map = await makeMap('map', area || { lat: 39.5, lng: -98.35 }, area ? 15 : 4);
+        // No event area set yet: start on Morgantown, WV (not the whole US).
+        map = await makeMap('map', area || MORGANTOWN, area ? 15 : 14);
         if (area && area.radius_km) L.circle([area.lat, area.lng], { radius: area.radius_km * 1000, color: '#d4af37', weight: 1, fillOpacity: 0.03 }).addTo(map);
         map.on('click', (e) => setLoc(e.latlng.lat, e.latlng.lng, null, 'pin'));
       } catch (e) { $('map').innerHTML = `<p class="muted center">${esc(e.message)} Use the Share my location button.</p>`; $('map-help').hidden = true; }
@@ -312,12 +318,45 @@
     }
     $('pay-opts').onchange = (e) => { if (e.target.name === 'paymethod') choosePay(e.target.value); };
 
+    // Check every field at once: each problem shows next to its field (red outline + message),
+    // a short list sits at the top, and the page scrolls to the first one.
+    function validateCheckout() {
+      const digits = $('phone').value.replace(/\D/g, '');
+      const problems = [];
+      const mark = (inputId, errId, msg, focusEl) => {
+        const inp = inputId && $(inputId);
+        if (inp) { inp.classList.toggle('invalid', Boolean(msg)); inp.setAttribute('aria-invalid', msg ? 'true' : 'false'); }
+        $(errId).textContent = msg || '';
+        if (msg) problems.push({ msg, el: focusEl || inp || $(errId) });
+      };
+      mark('name', 'name-err', $('name').value.trim().length < 2 ? 'Enter your name so the driver knows who to look for.' : '');
+      mark('phone', 'phone-err', !(digits.length === 10 || (digits.length === 11 && digits[0] === '1')) ? 'Enter a 10-digit phone number.' : '');
+      const noLoc = !loc;
+      $('loc-sec').classList.toggle('invalid', noLoc);
+      mark(null, 'loc-err', noLoc ? 'Share your location, or tap the map to drop a pin where you are.' : '', $('loc-sec'));
+      if (noLoc) $('loc-fallback').hidden = false;
+      const sum = $('err-summary');
+      sum.hidden = !problems.length;
+      sum.innerHTML = problems.length ? `<b>Fix ${problems.length === 1 ? 'this' : 'these ' + problems.length} to place your order:</b><ul>${problems.map((p) => `<li>${esc(p.msg)}</li>`).join('')}</ul>` : '';
+      if (problems.length) {
+        const first = problems[0].el;
+        first.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        if (first.focus && first.tagName === 'INPUT') setTimeout(() => first.focus({ preventScroll: true }), 300);
+        return false;
+      }
+      return true;
+    }
+    // Clear a field's message as soon as it is fixed.
+    ['name', 'phone'].forEach((id) => $(id).addEventListener('input', () => {
+      if (!$(id).classList.contains('invalid')) return;
+      const ok = id === 'name' ? $(id).value.trim().length >= 2 : [10, 11].includes($(id).value.replace(/\D/g, '').length);
+      if (ok) { $(id).classList.remove('invalid'); $(id + '-err').textContent = ''; }
+      if (!document.querySelector('.invalid')) $('err-summary').hidden = true;
+    }));
+
     async function submitOrder(via) {
       const btn = $('place');
-      const digits = $('phone').value.replace(/\D/g, '');
-      if ($('name').value.trim().length < 2) { $('place-err').textContent = 'Please enter your name.'; return; }
-      if (!(digits.length === 10 || (digits.length === 11 && digits[0] === '1'))) { $('place-err').textContent = 'Please enter a 10-digit phone number.'; return; }
-      if (!loc) { $('loc-err').textContent = 'Please share your location, or tap the map to drop a pin where you are.'; $('loc-fallback').hidden = false; $('loc-sec').scrollIntoView({ block: 'center' }); return; }
+      if (!validateCheckout()) return;
       $('place-err').textContent = '';
       btn.disabled = true; btn.textContent = payMethod === 'card' ? 'Charging...' : 'Placing...';
       try {

@@ -17,9 +17,15 @@ const { db } = require('./db');
 
 const live = () => Boolean(config.twilioSid && config.twilioToken && config.twilioFrom && !config.notifyDryRun);
 
-/** Format an ISO time as "7:45 PM" in the server's local time zone. */
+/** Format a time as "7:45 PM" in the app time zone (admin setting / APP_TZ, default America/New_York), never the host's (Render runs UTC). */
 function clock(isoString) {
-  return new Date(isoString).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  let tz = config.tz || 'America/New_York';
+  try { const live = require('./settings').live(); if (live && live.tz) tz = live.tz; } catch { /* settings not ready */ }
+  try {
+    return new Date(isoString).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz });
+  } catch {
+    return new Date(isoString).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
+  }
 }
 
 /**

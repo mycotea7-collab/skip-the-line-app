@@ -21,9 +21,9 @@
   <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Restaurant setup | Skip the Line</title>
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t172" />
-  <link rel="stylesheet" href="/css/campside.css?v=t170" />
-  <link rel="stylesheet" href="/css/portal.css?v=t177" />
+  <link rel="stylesheet" href="/css/style.css?v=t178" />
+  <link rel="stylesheet" href="/css/campside.css?v=t178" />
+  <link rel="stylesheet" href="/css/portal.css?v=t178" />
 </head>
 <body class="portal portal-setup">
   <header class="brand"></header>
@@ -52,7 +52,7 @@
         <button type="button" class="fill-photos" id="fill-photos">Fill missing photos</button>
         <p class="stock-msg" id="fill-msg" hidden></p>
         <div class="scroll" id="menu"></div>
-        <p class="muted photo-note">Add a photo of each dish so it shows on the menu. Photos are saved with the menu. On the free host they are wiped when the site sleeps or updates — the $7 plan keeps them.</p>
+        <p class="muted photo-note">Add a photo of each dish so it shows on the menu. Photos are saved with the menu.<span class="eph-only"> On the free host they are wiped when the site sleeps or updates — the $7 plan with a disk keeps them.</span></p>
         <h3>Add an item by hand</h3>
         <form id="add" class="row" style="flex-wrap:wrap">
           <label>Name<input name="name" required /></label><label>Price ($)<input name="price" inputmode="decimal" required /></label>
@@ -66,7 +66,7 @@
     </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t177"></script>
+  <script src="/js/common.js?v=t178"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token') || '';

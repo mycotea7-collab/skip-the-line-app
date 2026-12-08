@@ -1,4 +1,15 @@
-const APP_BUILD = 't177';
+const APP_BUILD = 't178';
+
+/* Every time on every page is shown in the app's time zone (Morgantown = America/New_York),
+ * not the phone's or the host's. The server sends the zone in /api/config (APP_TZ env or the
+ * admin Time zone setting); the last one seen is remembered so the first paint is right too. */
+let APP_TZ = (() => { try { return localStorage.getItem('stl-tz') || 'America/New_York'; } catch { return 'America/New_York'; } })();
+function setAppTz(tz) {
+  try { Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch { return; }
+  APP_TZ = tz;
+  try { localStorage.setItem('stl-tz', tz); } catch { /* private mode */ }
+}
+try { fetch('/api/config').then((r) => (r.ok ? r.json() : null)).then((c) => { if (c && c.tz) setAppTz(c.tz); if (c && c.storage_persistent) document.documentElement.classList.add('persistent'); }).catch(() => {}); } catch { /* old browser */ }
 /* common.js - helpers shared by all pages: brand header, money formatting,
  * API calls, cart storage. */
 
@@ -469,18 +480,24 @@ function pinIcon(label, kind = '') {
   return window.L.divIcon({ className: '', html: `<div class="pin ${kind}">${esc(label)}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] });
 }
 
-/** "h:mm AM" in the viewer's local time. */
+/** "h:mm AM" in the app time zone (America/New_York by default), whatever zone the phone is in. */
 function clock(iso) {
-  return iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+  if (!iso) return '';
+  try { return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: APP_TZ }); }
+  catch { return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }); }
 }
 
-/** "12:34" countdown text until iso (or "now"). */
+/** Whole minutes until iso, as plain words: "2 min", "1 h 5 min" (rounded up, so 2 seconds left reads "1 min"). */
+function minutesText(ms) {
+  const m = Math.max(1, Math.ceil(ms / 60000));
+  return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
+}
+
+/** "12 min" countdown text until iso (or "now"). */
 function countdown(iso) {
   const ms = Date.parse(iso) - Date.now();
-  if (!(ms > 0)) return '0:00';
-  const m = Math.floor(ms / 60000);
-  const s = Math.floor((ms % 60000) / 1000);
-  return `${m}:${String(s).padStart(2, '0')}`;
+  if (!(ms > 0)) return 'now';
+  return minutesText(ms);
 }
 
 /** Ask the phone for GPS. Resolves {lat,lng,accuracy_m}. */
@@ -539,13 +556,11 @@ function renderTimeStrip(id, w, opts = {}) {
     + box('Driver pickup', w.pickup_at, 'picked up');
 }
 
-/** "in 12:34" / "in 1:05:09" until iso, or the `done` text once it has passed. */
+/** "in 12 min" / "in 1 h 5 min" until iso, or the `done` text once it has passed. */
 function timeLeft(iso, done = 'now') {
   const ms = Date.parse(iso) - Date.now();
   if (!(ms > 0)) return done;
-  const t = Math.floor(ms / 1000), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
-  const pad = (n) => String(n).padStart(2, '0');
-  return 'in ' + (h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`);
+  return 'in ' + minutesText(ms);
 }
 
 // One ticker for every time strip on the page.
@@ -556,7 +571,8 @@ setInterval(() => {
 
 /** Current time with seconds, e.g. "5:42:07 PM". */
 function nowClock() {
-  return new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  try { return new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: APP_TZ }); }
+  catch { return new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' }); }
 }
 
 
@@ -571,10 +587,10 @@ function formatReceiptWhen(iso) {
   if (!iso) return '';
   try {
     return new Date(iso).toLocaleString('en-US', {
-      timeZone: 'America/New_York',
+      timeZone: APP_TZ,
       month: 'short', day: 'numeric', year: 'numeric',
       hour: 'numeric', minute: '2-digit',
-    }) + ' ET';
+    }) + (APP_TZ === 'America/New_York' ? ' ET' : '');
   } catch {
     return String(iso);
   }
