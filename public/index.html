@@ -17,13 +17,18 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
+  <script>
+    /* Catch Chrome/Android's install prompt early (it can fire before the page scripts run). */
+    window.__stlInstallPrompt = null;
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__stlInstallPrompt = e; window.dispatchEvent(new Event('stl-install-ready')); });
+  </script>
   <link rel="apple-touch-icon" href="/img/icon-180.png" />
   <title>Skip the Line | Festival food, brought to you</title>
   <meta name="description" content="Skip the Line: order from the festival's restaurants and have it brought to you. Flat $10 delivery, no account needed." />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t;var l=new URLSearchParams(location.search).get("look")||localStorage.getItem("stl-look");if(l&&/^[abcd]$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
   <link rel="stylesheet" href="/css/shop.css?v=t172" />
-  <link rel="stylesheet" href="/css/campside.css?v=t178" />
-  <link rel="stylesheet" href="/css/premium.css?v=t178" />
+  <link rel="stylesheet" href="/css/campside.css?v=t179" />
+  <link rel="stylesheet" href="/css/premium.css?v=t179" />
 </head>
 <body class="shop cust">
   <header class="bar"><div class="wrap"><a class="brand-name" href="/">Skip the Line</a><span class="fee" id="fee-pill">$10 flat delivery</span></div></header>
@@ -71,7 +76,29 @@
     <div class="allback" id="allback" hidden><button type="button" id="allback-btn"><span aria-hidden="true">‹</span> All restaurants</button></div>
     <h2 class="sec" id="sec-title">Who&rsquo;s cooking</h2>
     <div class="stores" id="list" aria-live="polite"></div>
+    <!-- Add to home screen (t179). Shown under the restaurants so they stay above the fold.
+         Android/Chrome: one tap opens the install prompt. iPhone/iPad: opens the Share steps. -->
+    <aside class="install-card" id="install-card" aria-label="Add SKIP THE LINE to your home screen" hidden>
+      <img class="install-icon" src="/img/icon-192.png" alt="" width="40" height="40" />
+      <div class="install-copy"><b>Get the app</b><span>Add SKIP THE LINE to your home screen</span></div>
+      <button type="button" class="install-go" id="install-go">Add</button>
+      <button type="button" class="install-x" id="install-x" aria-label="Not now">&#10005;</button>
+    </aside>
   </main>
+  <div class="install-sheet" id="install-sheet" role="dialog" aria-modal="true" aria-labelledby="install-sheet-h" hidden>
+    <div class="install-sheet-card">
+      <div class="install-sheet-top">
+        <img src="/img/icon-192.png" alt="" width="44" height="44" />
+        <div><h2 id="install-sheet-h">Add SKIP THE LINE to your Home Screen</h2><p>Opens like an app, straight to ordering.</p></div>
+      </div>
+      <ol class="install-steps">
+        <li><span class="install-step-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg></span><span>Tap <b>Share</b> at the bottom of Safari</span></li>
+        <li><span class="install-step-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg></span><span>Scroll down and tap <b>Add to Home Screen</b></span></li>
+        <li><span class="install-step-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span><span>Tap <b>Add</b> in the top corner</span></li>
+      </ol>
+      <button type="button" class="install-sheet-close" id="install-sheet-close">Got it</button>
+    </div>
+  </div>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <nav class="tabbar" aria-label="App">
     <a href="/" aria-current="page"><span class="ticon" aria-hidden="true">🍽</span>Order</a>
@@ -89,7 +116,7 @@
       <span id="cart-name">View cart</span><span class="count" id="cart-count">0</span><span id="cart-total">$0.00</span>
     </a>
   </div>
-  <script src="/js/common.js?v=t178"></script>
+  <script src="/js/common.js?v=t179"></script>
   <script>
     let all = [], eventId = null, feeText = '$10', openId = null, lastCartRid = null, lastSig = '';
     const menus = {};            // restaurant id -> full menu (loaded the first time its row opens)
@@ -291,6 +318,52 @@
     window.addEventListener('pageshow', (e) => { if (e.persisted) { dropCartCache(); paintLoc(); loadList(true); } });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { dropCartCache(); loadList(true); } });
     window.addEventListener('storage', () => { dropCartCache(); if (all.length) draw(); });
+  </script>
+  <script>
+    /* t179 "Add to home screen". Android/Chrome (and desktop Chrome/Edge): the captured
+     * beforeinstallprompt opens in one tap. iPhone/iPad: no prompt exists, so the button opens
+     * the Share -> Add to Home Screen steps. Hidden when already running as the installed app,
+     * after it gets installed, and for 14 days after the customer taps the X. */
+    (function () {
+      const card = document.getElementById('install-card');
+      const sheet = document.getElementById('install-sheet');
+      const KEY = 'stl-install-hidden-until';
+      const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;
+      const standalone = () => (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches)) || navigator.standalone === true;
+      const ua = navigator.userAgent || '';
+      const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const snoozed = () => { try { return Number(localStorage.getItem(KEY) || 0) > Date.now(); } catch { return false; } };
+      const snooze = () => { try { localStorage.setItem(KEY, String(Date.now() + FOURTEEN_DAYS)); } catch { /* private mode */ } };
+      let installed = false;
+      const update = () => {
+        const canPrompt = Boolean(window.__stlInstallPrompt);
+        card.hidden = installed || standalone() || snoozed() || !(canPrompt || ios);
+      };
+      const openSheet = () => { sheet.hidden = false; document.getElementById('install-sheet-close').focus(); };
+      const closeSheet = () => { sheet.hidden = true; };
+      document.getElementById('install-go').addEventListener('click', async () => {
+        const promptEvent = window.__stlInstallPrompt;
+        if (promptEvent) {
+          window.__stlInstallPrompt = null;
+          try {
+            promptEvent.prompt();
+            const choice = await promptEvent.userChoice;
+            if (choice && choice.outcome === 'accepted') installed = true;
+            else snooze(); // said no to the browser prompt: don't nag for 14 days
+          } catch { /* prompt already used */ }
+          update();
+          return;
+        }
+        openSheet(); // iPhone/iPad
+      });
+      document.getElementById('install-x').addEventListener('click', () => { snooze(); update(); });
+      document.getElementById('install-sheet-close').addEventListener('click', closeSheet);
+      sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheet.hidden) closeSheet(); });
+      window.addEventListener('stl-install-ready', update);
+      window.addEventListener('appinstalled', () => { installed = true; window.__stlInstallPrompt = null; update(); });
+      update();
+    })();
   </script>
 </body>
 </html>
