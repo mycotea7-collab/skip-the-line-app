@@ -49,6 +49,9 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), (req,
   }
 });
 
+// "Import menu from photo" takes photos, so it has its own bigger JSON limit and is mounted first.
+app.use('/api/restaurant/:rid/menu-import', require('./src/routes/menuImport'));
+
 app.use(express.json({ limit: '1mb' }));
 
 // --- API ---
