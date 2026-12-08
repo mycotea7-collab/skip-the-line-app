@@ -14,14 +14,14 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t181b" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t182" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Menu | Skip the Line</title>
   <meta name="description" content="Restaurant menu on Skip the Line: festival food, brought to you." />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t;var l=new URLSearchParams(location.search).get("look")||localStorage.getItem("stl-look");if(l&&/^[abcd]$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
-  <link rel="stylesheet" href="/css/shop.css?v=t181b" />
-  <link rel="stylesheet" href="/css/campside.css?v=t181b" />
-  <link rel="stylesheet" href="/css/premium.css?v=t181b" />
+  <link rel="stylesheet" href="/css/shop.css?v=t182" />
+  <link rel="stylesheet" href="/css/campside.css?v=t182" />
+  <link rel="stylesheet" href="/css/premium.css?v=t182" />
 </head>
 <body class="shop cust">
   <header class="bar"><div class="wrap"><a class="back" href="/" aria-label="Back to restaurants">‹</a><a class="brand-name" href="/">Skip the <b>Line</b></a><span class="fee" id="fee-pill">$10 flat delivery</span></div></header>
@@ -60,15 +60,16 @@
     <h2 id="s-name"></h2>
     <p class="sd" id="s-desc"></p>
     <div class="sp" id="s-price"></div>
-    <label for="s-note">Special requests</label>
-    <input id="s-note" type="text" maxlength="140" placeholder="no mayo, soda flavor..." aria-label="Special requests" autocomplete="off" />
+    <label for="s-note">Special requests <span class="opt">(optional)</span></label>
+    <textarea id="s-note" class="note-box" rows="3" maxlength="200" placeholder="e.g. no onions, extra sauce" aria-label="Special requests (optional)" autocomplete="off" enterkeyhint="done"></textarea>
+    <div class="note-count" id="s-note-count" aria-live="polite">0/200</div>
     <div class="row">
       <div class="qtybox"><button type="button" id="s-minus" aria-label="One less">−</button><span id="s-qty">1</span><button type="button" id="s-plus" aria-label="One more">+</button></div>
       <button class="btn grow" id="s-add" type="button">Add to cart</button>
     </div>
   </div>
 
-  <script src="/js/common.js?v=t181b"></script>
+  <script src="/js/common.js?v=t182"></script>
   <script>
     const rid = param('r') || '';
     const $ = (id) => document.getElementById(id);
@@ -86,10 +87,10 @@
         const sold = m.available === false;
         const q = qtyIn(m.id);
         const btn = sold ? '<span class="sold-pill">Sold out</span>' : open ? `<button class="add ${q ? 'qty' : ''}" type="button" tabindex="-1" aria-label="${q ? q + ' in cart. ' : ''}Add ${esc(m.name)}">${q ? q : '+'}</button>` : '';
-        const photo = m.image || photoOf(m);
+        const photo = photoOf(m); // t182: no photo = no image area (never a stock burger)
         const side = photo
           ? `<div class="side"><img class="thumb" src="${esc(photo)}" alt="" loading="lazy" /><span class="price-tag">${money(Math.round(m.price * 100))}</span>${btn}</div>`
-          : `<div class="side">${btn}</div>`;
+          : `<div class="side"><div class="thumb blank" aria-hidden="true"></div><span class="price-tag">${money(Math.round(m.price * 100))}</span>${btn}</div>`;
         return `<div class="item has-img ${open ? '' : 'off'} ${sold ? 'soldout' : ''}" ${sold ? 'aria-label="' + esc(m.name) + ', sold out"' : `data-item="${esc(m.id)}"`} ${open && !sold ? 'role="button" tabindex="0"' : ''}>
           <div class="txt"><div class="nm">${esc(m.name)}</div>${m.description ? `<p class="desc">${esc(m.description)}</p>` : ''}<div class="pr">${money(Math.round(m.price * 100))}</div></div>${side}</div>`;
       };
@@ -152,7 +153,7 @@
       $('s-credit').hidden = !cred;
       $('s-credit').textContent = cred || '';
       $('s-price').textContent = money(Math.round(m.price * 100));
-      $('s-note').value = '';
+      $('s-note').value = ''; paintNoteCount();
       paintSheet();
       $('scrim').classList.add('on'); $('sheet').classList.add('on'); $('sheet').setAttribute('aria-hidden', 'false');
       document.body.style.overflow = 'hidden';
@@ -172,7 +173,8 @@
     $('s-plus').onclick = () => { sheetQty = Math.min(99, sheetQty + 1); paintSheet(); };
     $('s-close').onclick = closeSheet; $('scrim').onclick = closeSheet;
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheetItem) closeSheet(); });
-    $('s-note').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('s-add').click(); } });
+    $('s-note').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('s-note').blur(); } });
+    const paintNoteCount = attachNoteCounter($('s-note'), $('s-note-count'));
     $('s-add').onclick = async () => {
       if (!sheetItem) return;
       // One restaurant per order: if another restaurant's cart has items, confirm before it is cleared.
@@ -187,7 +189,6 @@
       document.title = `${r.name} | Skip the Line`;
       $('name').textContent = r.name;
       $('logo').innerHTML = logoMono(r);
-      if (!r.image) { const img = document.createElement('img'); img.src = photoOf(r); img.alt = ''; $('logo').innerHTML = ''; $('logo').appendChild(img); }
       let fee = '$10';
       try { const cfg = await api('/api/config'); fee = cfg.delivery_fee_cents % 100 ? money(cfg.delivery_fee_cents) : '$' + cfg.delivery_fee_cents / 100; } catch {}
       $('fee-pill').textContent = `${fee} flat delivery`;
@@ -214,6 +215,9 @@
       const soldIds = new Set(r.menu.filter((m) => m.available === false).map((m) => m.id));
       if (cart.lines.some((l) => soldIds.has(l.id))) { cart.lines = cart.lines.filter((l) => !soldIds.has(l.id)); Cart.save(cart); }
       render();
+      // From the home page's "Special requests" link: open that item's sheet straight away.
+      const want = param('item');
+      if (want) { openSheet(want); setTimeout(() => $('s-note').focus(), 350); }
     }).catch((e) => {
       $('name').textContent = 'Restaurant not available';
       $('menu').innerHTML = `<p class="error" style="padding:16px">${esc(e.message)}</p><p style="padding:0 16px"><a href="/">Restaurants</a></p>`;

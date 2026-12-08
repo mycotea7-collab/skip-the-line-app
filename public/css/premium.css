@@ -928,3 +928,24 @@ html[data-theme="light"] body.track.cust .track-sub,
 html[data-theme="light"] body.track.cust .map-legend,
 html[data-theme="light"] body.track.cust .share-card,
 html[data-theme="light"] body.track.cust .copy-row input { color: #3A3A3A; }
+
+/* ---------- t182: items with no photo show a plain blank charcoal tile (never a stock burger) ---------- */
+body.cust .vitem .pic.blank { background: var(--surface-2); }
+html[data-theme="light"] body.cust .vitem .pic.blank { background: #E8E8E8; }
+
+/* ---------- t182: per-item "Special requests" box (look A) ---------- */
+body.cust .note-box, body.cust #lines textarea[data-edit-note], body.cust .sheet textarea {
+  display: block; width: 100%; box-sizing: border-box; min-height: 76px; margin: 6px 0 0; padding: 12px; resize: none;
+  background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); border-radius: 10px;
+  font: 400 16px/1.4 'Inter', system-ui, sans-serif; /* 16px: no iOS zoom */
+}
+body.cust #lines textarea[data-edit-note] { min-height: 58px; margin-top: 8px; }
+body.cust .note-box:focus, body.cust #lines textarea[data-edit-note]:focus { outline: 0; border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold-tint); }
+body.cust .note-box::placeholder, body.cust #lines textarea[data-edit-note]::placeholder { color: var(--muted); opacity: .9; }
+body.cust .note-count { margin: 4px 2px 0; text-align: right; font: 500 12px 'Inter', system-ui, sans-serif; color: var(--muted); }
+body.cust .note-count.near { color: var(--gold-light); font-weight: 700; }
+body.cust .sheet label .opt { color: var(--muted); font-weight: 400; }
+body.cust .vitem .vnote { display: inline-block; margin-top: 4px; font: 600 12px 'Inter', system-ui, sans-serif; color: var(--gold-light); text-decoration: none; }
+body.cust .vitem .pic { width: 100%; align-self: stretch; }
+body.cust .item .thumb.blank { display: block; background: var(--surface-2); border-radius: 0; }
+html[data-theme="light"] body.cust .item .thumb.blank { background: #E8E8E8; }

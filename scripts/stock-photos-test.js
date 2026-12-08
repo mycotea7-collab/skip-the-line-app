@@ -157,6 +157,16 @@ async function fake(url) {
   assert.strictEqual(stock.needsAttribution('CC0'), false);
   assert.strictEqual(stock.needsAttribution('CC BY 4.0'), true);
 
+  // t182: a search that finds nothing leaves the item BLANK. No default / guessed photo anywhere in the client or server.
+  const fs = require('fs'), path = require('path');
+  const none = await stock.search('zzqq no such food', { fetch: async () => ({ ok: true, json: async () => ({ results: [], query: { search: [] } }) }), unsplashKey: '', pexelsKey: '' });
+  assert.deepStrictEqual((none.results || []).length, 0, 'nothing found = no results, no default photo');
+  const common = fs.readFileSync(path.join(__dirname, '../public/js/common.js'), 'utf8');
+  assert.ok(!/STOCK_PHOTO\b|stockPhotoFor|burger\.jpg|lemonade\.jpg/.test(common), 'common.js has no stock-photo fallback table');
+  assert.ok(/function photoOf\(obj\) \{\s*return obj && typeof obj\.image === 'string' \? obj\.image : '';/.test(common), 'photoOf returns only the item\'s own image');
+  for (const f of ['src/stockPhotos.js', 'src/routes/stockPhotos.js', 'src/menuImport.js', 'src/events.js', 'src/demoSeed.js']) {
+    assert.ok(!/img\/stock\//.test(fs.readFileSync(path.join(__dirname, '..', f), 'utf8')), f + ' never assigns a default image');
+  }
   console.log('stock-photos-test: ok');
 })().catch((e) => {
   console.error(e);

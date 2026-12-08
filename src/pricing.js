@@ -19,10 +19,10 @@ const fulfillment = require('./fulfillment');
 
 const fail = (msg) => Object.assign(new Error(msg), { status: 400 });
 
-const NOTE_MAX = 140;
+const NOTE_MAX = 200;
 /** Trim and cap a per-item special-instructions note (empty string if none). */
 function cleanItemNote(value) {
-  return String(value == null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
+  return String(value == null ? '' : value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b-\u200f\u2028\u2029\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
 }
 
 /** Validate a tip in cents (integer, 0..MAX_TIP). Missing = no tip. */

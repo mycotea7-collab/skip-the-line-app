@@ -1,4 +1,4 @@
-const APP_BUILD = 't181';
+const APP_BUILD = 't182';
 
 /* Every time on every page is shown in the app's time zone (Morgantown = America/New_York),
  * not the phone's or the host's. The server sends the zone in /api/config (APP_TZ env or the
@@ -47,9 +47,15 @@ function param(name) {
   return new URLSearchParams(location.search).get(name);
 }
 
-const NOTE_MAX = 140;
+const NOTE_MAX = 200; // t182: special requests, up to 200 characters (same limit as the server)
 function cleanItemNote(value) {
-  return String(value == null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
+  return String(value == null ? '' : value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b-\u200f\u2028\u2029\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
+}
+/** A character counter ("12/200") that follows a note textarea. Call once per textarea. */
+function attachNoteCounter(el, counter) {
+  const paint = () => { counter.textContent = `${el.value.length}/${NOTE_MAX}`; counter.classList.toggle('near', el.value.length >= NOTE_MAX - 20); };
+  el.addEventListener('input', paint); paint();
+  return paint;
 }
 
 /* Cart: one cart per restaurant, stored in the browser (localStorage).
@@ -354,7 +360,7 @@ async function openStockPhotoPicker(opts) {
     const found = await searchStockPhotos(query);
     const hits = found.results || [];
     if (!hits.length) {
-      msg.textContent = 'No photos found.';
+      msg.textContent = 'No photo found. The item stays blank until you add your own photo.';
       return;
     }
     msg.hidden = true;
@@ -409,7 +415,7 @@ async function fillMissingStockPhotos(items, hooks) {
       // skip this item and keep going
     }
   }
-  if (hooks.onProgress) hooks.onProgress(todo.length, todo.length, filled ? `Added ${filled} photo${filled === 1 ? '' : 's'}.` : 'No photos found.');
+  if (hooks.onProgress) hooks.onProgress(todo.length, todo.length, filled ? `Added ${filled} photo${filled === 1 ? '' : 's'}.${filled < todo.length ? ' The rest stay blank.' : ''}` : 'No photos found. Those items stay blank.');
   return { filled, total: todo.length };
 }
 
@@ -863,26 +869,9 @@ async function ensureSingleRestaurant(rid, eventId, toName) {
   return ok;
 }
 
-/* Fallback food photos when a restaurant or item has no picture of its own (Unsplash, see /img/stock/CREDITS.txt). */
-const STOCK_PHOTO = {
-  burger: '/img/stock/burger.jpg',
-  taco: '/img/stock/tacos.jpg',
-  fries: '/img/stock/fries.jpg',
-  sandwich: '/img/stock/sandwich.jpg',
-  drink: '/img/stock/lemonade.jpg',
-  food: '/img/stock/burger.jpg',
-};
-function stockPhotoFor(name, cuisine) {
-  const s = `${name || ''} ${cuisine || ''}`.toLowerCase();
-  if (/taco|mexican/.test(s)) return STOCK_PHOTO.taco;
-  if (/sandwich|chicken/.test(s)) return STOCK_PHOTO.sandwich;
-  if (/fries|fry|potato|side/.test(s)) return STOCK_PHOTO.fries;
-  if (/lemon|drink|soda|cola|tea|juice|agua|beverage|limeade/.test(s)) return STOCK_PHOTO.drink;
-  if (/burger|grill|beef/.test(s)) return STOCK_PHOTO.burger;
-  return STOCK_PHOTO.food;
-}
-/** Photo for a restaurant or menu item: its own image, or a stock photo that matches the name / cuisine. */
+/* t182: NO stock-photo fallback. An item (or restaurant) with no picture of its own shows a plain blank tile,
+   never a guessed food photo (a drink must never show a burger). */
+/** The item's own photo URL, or '' when it has none (callers then show a blank look-A tile / no image area). */
 function photoOf(obj) {
-  if (obj && obj.image) return obj.image;
-  return stockPhotoFor(obj && obj.name, obj && obj.cuisine);
+  return obj && typeof obj.image === 'string' ? obj.image : '';
 }

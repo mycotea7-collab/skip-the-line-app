@@ -23,15 +23,15 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t181b" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t182" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Admin hub | Skip the Line</title>
   <meta name="description" content="Organizer staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t181b" />
-  <link rel="stylesheet" href="/css/campside.css?v=t181b" />
-  <link rel="stylesheet" href="/css/menu-import.css?v=t181b" />
+  <link rel="stylesheet" href="/css/style.css?v=t182" />
+  <link rel="stylesheet" href="/css/campside.css?v=t182" />
+  <link rel="stylesheet" href="/css/menu-import.css?v=t182" />
   <style>
     .pin-row { margin: 0 0 10px; } .pin-row .row-2 { margin: 6px 0; } .pin-row .flex { align-items: center; gap: 10px; flex-wrap: wrap; } .pin-row .pin-msg { font-size: .85rem; }
     .pills .s { display: none; }
@@ -142,7 +142,7 @@
           <div><label for="is-name">Name</label>
           <input id="is-name" maxlength="80" placeholder="Smash burger"></div>
           <div><label for="is-price">Price</label>
-          <input id="is-price" type="number" min="0" max="10000" step="0.01" inputmode="decimal" placeholder="8.50"></div>
+          <input id="is-price" type="text" inputmode="decimal" autocomplete="off" placeholder="2.00"></div>
         </div>
         <label for="is-cat">Category</label>
         <input id="is-cat" list="is-cats" maxlength="40" placeholder="Burgers">
@@ -156,6 +156,7 @@
           <button type="button" class="small secondary" id="is-remove-photo">Remove photo</button>
         </div>
         <label class="check"><input type="checkbox" id="is-sold"> Sold out</label>
+        <p id="is-msg" class="error" role="alert" hidden></p>
         <button type="button" class="done" id="is-done">Done</button>
         <button type="button" class="secondary" id="is-delete">Delete item</button>
       </div>
@@ -389,8 +390,8 @@
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <div id="print-area" hidden></div>
 
-  <script src="/js/common.js?v=t181b"></script>
-  <script src="/js/menu-import.js?v=t181b"></script>
+  <script src="/js/common.js?v=t182"></script>
+  <script src="/js/menu-import.js?v=t182"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     let state = { events: null, slots: [], map: null };
@@ -561,7 +562,7 @@
     const menuForSave = (d) => (d.menu || []).filter((m) => String(m.name || '').trim()).map((m) => ({
       id: m.id,
       name: String(m.name || '').trim(),
-      price: Number(m.price) || 0,
+      price: m.price,
       description: m.description || '',
       category: m.category || 'Menu',
       available: m.available !== false,
@@ -855,6 +856,7 @@
       if (!item) return;
       state.editingItem = { rid, index };
       $('item-sheet-title').textContent = item.name ? 'Edit item' : 'New item';
+      itemMsg && itemMsg('');
       $('is-name').value = item.name || '';
       $('is-price').value = item.price != null && item.price !== '' ? item.price : '';
       $('is-cat').value = item.category || '';
@@ -870,23 +872,19 @@
       $('is-name').focus();
     }
 
+    // "2", "2.00", "$2", "1,50" all work (same rules as the server).
+    const itemPrice = (v) => { const t = String(v == null ? '' : v).replace(/[$\s]/g, ''); if (!t) return NaN; const n = /^\d+,\d{1,2}$/.test(t) ? t.replace(',', '.') : t.replace(/,/g, ''); return /^\d*\.?\d+$|^\d+\.$/.test(n) ? Number(n) : NaN; };
+    function itemMsg(text) { const m = $('is-msg'); m.textContent = text || ''; m.hidden = !text; }
     function applyItemSheet() {
       const ed = state.editingItem;
       if (!ed) return false;
       const d = state.drafts[ed.rid];
       if (!d || !d.menu[ed.index]) return false;
       const name = $('is-name').value.trim();
-      if (!name) {
-        $('is-name').focus();
-        alert('Type an item name.');
-        return false;
-      }
-      const price = Number($('is-price').value);
-      if (!Number.isFinite(price) || price < 0 || price > 10000) {
-        $('is-price').focus();
-        alert('Enter a price, like 8.50.');
-        return false;
-      }
+      if (!name) { itemMsg('Type the item name, e.g. Pop.'); $('is-name').focus(); return false; }
+      const price = itemPrice($('is-price').value);
+      if (!(price >= 0 && price <= 10000)) { itemMsg(`Type a price for ${name}, like 2.00 (numbers only).`); $('is-price').focus(); return false; }
+      itemMsg('');
       const item = d.menu[ed.index];
       item.name = name;
       item.price = Math.round(price * 100) / 100;
@@ -897,9 +895,16 @@
       markDirty(ed.rid);
       return true;
     }
-
-    $('item-sheet-close').onclick = () => { applyItemSheet(); closeItemSheet(); };
-    $('item-scrim').onclick = () => { applyItemSheet(); closeItemSheet(); };
+    // Closing with X / outside: keep what is valid, and never silently lose a half-typed item.
+    // A brand-new empty item is simply cancelled; a half-filled one stays open with a clear message.
+    function closeItemSheetSafely() {
+      if (applyItemSheet()) { closeItemSheet(); return; }
+      const ed = state.editingItem; const d = ed && state.drafts[ed.rid]; const item = d && d.menu[ed.index];
+      const untouched = !$('is-name').value.trim() && !$('is-price').value.trim();
+      if (item && untouched && !String(item.name || '').trim()) { d.menu.splice(ed.index, 1); refreshMenuList(ed.rid); itemMsg(''); closeItemSheet(); }
+    }
+    $('item-sheet-close').onclick = closeItemSheetSafely;
+    $('item-scrim').onclick = closeItemSheetSafely;
     $('is-done').onclick = () => { if (applyItemSheet()) closeItemSheet(); };
     $('is-delete').onclick = () => {
       const ed = state.editingItem;
