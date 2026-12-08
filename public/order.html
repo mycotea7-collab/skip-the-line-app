@@ -142,9 +142,9 @@
         $('summary').innerHTML = ((o.items || []).map((i) =>
           `<div class="menu-item"><div>${i.qty} × ${esc(i.name)}${i.note ? `<small class="item-note">${esc(i.note)}</small>` : ''}</div></div>`
         ).join('') || '<p class="muted">No items</p>') +
-          `<table class="totals"><tr><td>Food</td><td>${money(o.subtotal_cents)}</td></tr><tr><td>Delivery</td><td>${money(o.delivery_fee_cents)}</td></tr>` +
+          `<table class="totals"><tr><td>Food subtotal</td><td>${money(o.subtotal_cents)}</td></tr><tr><td>Delivery fee</td><td>${money(o.delivery_fee_cents)}</td></tr>` +
           (o.tax_cents ? `<tr><td>${esc(taxLabel)}</td><td>${money(o.tax_cents)}</td></tr>` : '') +
-          `<tr><td>Tip</td><td>${o.tip_cents ? money(o.tip_cents) : 'No tip'}</td></tr><tr class="grand"><td>Total</td><td>${money(o.total_cents)}</td></tr></table>` +
+          `<tr><td>Tip</td><td>${o.tip_cents ? money(o.tip_cents) : 'No tip'}</td></tr><tr class="grand"><td>Order total</td><td>${money(o.total_cents)}</td></tr></table>` +
           `<p class="pay-note">${o.payment_method === 'pay_on_delivery' ? (o.payment_status === 'collected_on_delivery' ? 'Paid in cash on delivery' : 'Pay your driver in cash on delivery') : o.payment_status === 'refunded' ? 'Your card was refunded' : `Paid by card${o.payment_method === 'card_booth' ? ' at the booth' : ' in the app'}`}</p>`;
         syncLive(o);
         await drawMap(o);

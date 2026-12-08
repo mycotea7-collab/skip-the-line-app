@@ -645,21 +645,54 @@ router.get('/owed', (req, res) => {
   const business_tip_cents = list.reduce((n, r) => n + (r.business_tip_cents || 0), 0);
   const total_paid_at_counter_cents = list.reduce((n, r) => n + (r.paid_at_counter_cents || 0), 0);
   // Payments by method (Cash / Card in app / Card at booth) with Square's estimated fee and the net.
-  const payRows = db.prepare("SELECT id, customer_name, total_cents, payment_method, payment_status, status, square_payment_id, square_reference, square_card, square_fee_cents, refunded_cents, paid_at, created_at FROM orders WHERE event_id = ? AND IFNULL(payment_status,'') != 'awaiting_payment' ORDER BY id DESC").all(ev.id)
+  const payRows = db.prepare("SELECT id, customer_name, subtotal_cents, delivery_fee_cents, platform_delivery_cut_cents, tax_cents, tip_cents, tip_driver_cents, tip_restaurant_cents, tip_share_to, fulfillment, total_cents, payment_method, payment_status, status, square_payment_id, square_reference, square_card, square_fee_cents, refunded_cents, paid_at, created_at FROM orders WHERE event_id = ? AND IFNULL(payment_status,'') != 'awaiting_payment' ORDER BY id DESC").all(ev.id)
     .filter((o) => onDate(o.created_at));
   const grp = () => ({ orders: 0, gross_cents: 0, fee_cents: 0, net_cents: 0 });
   const payments = { cash: grp(), card_app: grp(), card_booth: grp(), refunded_cents: 0, refunded_orders: 0 };
   const cardOrders = [];
+  const breakdown = {
+    orders: 0,
+    food_subtotal_cents: 0,
+    delivery_fee_cents: 0,
+    tax_cents: 0,
+    tip_cents: 0,
+    order_total_cents: 0,
+    driver_delivery_share_cents: 0,
+    driver_tip_share_cents: 0,
+    business_delivery_share_cents: 0,
+    business_tip_share_cents: 0,
+    restaurant_tip_share_cents: 0,
+    restaurant_food_owed_cents: 0,
+    food_paid_at_counter_cents: 0,
+  };
+  const addBreakdown = (o) => {
+    breakdown.orders += 1;
+    breakdown.food_subtotal_cents += o.subtotal_cents || 0;
+    breakdown.delivery_fee_cents += o.delivery_fee_cents || 0;
+    breakdown.tax_cents += o.tax_cents || 0;
+    breakdown.tip_cents += o.tip_cents || 0;
+    breakdown.order_total_cents += o.total_cents || 0;
+    breakdown.driver_delivery_share_cents += orders.driverFeeCents(o);
+    breakdown.business_delivery_share_cents += orders.platformCutCents(o);
+    breakdown.driver_tip_share_cents += o.tip_driver_cents || 0;
+    const mode = fulfillmentMod.fulfillmentOf(o);
+    const shareTo = o.tip_share_to || fulfillmentMod.tipShareTo(mode);
+    if (shareTo === 'business') breakdown.business_tip_share_cents += o.tip_restaurant_cents || 0;
+    else breakdown.restaurant_tip_share_cents += o.tip_restaurant_cents || 0;
+    if (mode === 'in_person') breakdown.food_paid_at_counter_cents += o.subtotal_cents || 0;
+    else breakdown.restaurant_food_owed_cents += o.subtotal_cents || 0;
+  };
   payRows.forEach((o) => {
     if (o.payment_status === 'refunded') { payments.refunded_cents += o.refunded_cents || o.total_cents || 0; payments.refunded_orders += 1; }
     if (o.status === 'cancelled' && o.payment_status !== 'refunded') return;
     const g = o.payment_method === 'card_booth' ? payments.card_booth : ['square_card', 'stripe'].includes(o.payment_method) ? payments.card_app : payments.cash;
-    if (g === payments.cash) { if (o.status === 'cancelled') return; g.orders += 1; g.gross_cents += o.total_cents; g.net_cents += o.total_cents; return; }
+    if (g === payments.cash) { if (o.status === 'cancelled') return; g.orders += 1; g.gross_cents += o.total_cents; g.net_cents += o.total_cents; addBreakdown(o); return; }
     if (o.payment_status === 'refunded') { cardOrders.push({ ...o, fee_cents: o.square_fee_cents || 0, net_cents: -(o.square_fee_cents || 0) }); return; }
     if (o.payment_status !== 'paid') return;
     const fee = o.square_fee_cents != null ? o.square_fee_cents : square.estimateFeeCents(o.total_cents, g === payments.card_booth ? 'booth' : 'in_app');
     g.orders += 1; g.gross_cents += o.total_cents; g.fee_cents += fee; g.net_cents += o.total_cents - fee;
     cardOrders.push({ ...o, fee_cents: fee, net_cents: o.total_cents - fee });
+    addBreakdown(o);
   });
   payments.total_fee_cents = payments.card_app.fee_cents + payments.card_booth.fee_cents;
   payments.card_gross_cents = payments.card_app.gross_cents + payments.card_booth.gross_cents;
@@ -679,6 +712,12 @@ router.get('/owed', (req, res) => {
     driver_payout_cents: driver_fee_cents + driver_tip_cents,
     driver_fee_cents,
     driver_tip_cents,
+    money_breakdown: {
+      ...breakdown,
+      driver_earnings_cents: breakdown.driver_delivery_share_cents + breakdown.driver_tip_share_cents,
+      business_share_cents: breakdown.business_delivery_share_cents + breakdown.business_tip_share_cents,
+      restaurant_share_cents: breakdown.restaurant_food_owed_cents + breakdown.food_paid_at_counter_cents + breakdown.restaurant_tip_share_cents,
+    },
     assumption: `Partner restaurants get ${100 - cut}% of food sales${cut ? ` (owner keeps ${cut}%)` : ''}. Food for in-person orders is paid at the counter, not owed to the restaurant. Of each $${(live.delivery_fee_cents/100).toFixed(0)} delivery fee the platform keeps $${(feeCut/100).toFixed(0)} and the driver gets $${(feeShare/100).toFixed(0)}. In-app tips: partner ${live.tip_driver_percent}% driver / ${live.tip_restaurant_percent}% restaurant; in-person ${live.tip_in_person_driver_percent}% driver / ${live.tip_in_person_business_percent}% business.`,
     unassigned: dispatch.unassignedWaiting(ev.id),
   });

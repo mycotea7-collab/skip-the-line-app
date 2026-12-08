@@ -2121,3 +2121,9 @@ header.brand:has(.back) .pill { display: none; }
 .logo-url-row { display: flex; gap: 8px; margin: 8px 0 0; align-items: center; }
 .logo-url-row input, input.logo-url-input { flex: 1 1 auto; min-width: 0; font-size: 14px; }
 .logo-url-row button { flex: 0 0 auto; }
+
+/* Order card money label stays on one line on a phone. */
+.money-line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.money-line span { color: var(--muted); font-weight: 600; }
+.money-line b { font-weight: 800; }
+.money-bits { margin-top: 2px; font-size: .9rem; line-height: 1.35; }
