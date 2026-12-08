@@ -2,7 +2,7 @@
    never keeps an old driver screen. A copy of each page is kept only as an
    offline fallback (driver offline mode); icons may be cached too. API is
    always network. skipWaiting + clients.claim take over on this version. */
-const CACHE = 'stl-t179';
+const CACHE = 'stl-t179b';
 const APP_BUILD = 't179';
 
 self.addEventListener('install', (event) => {
