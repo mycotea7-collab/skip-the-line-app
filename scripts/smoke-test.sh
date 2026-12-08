@@ -9,6 +9,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PORT=${SMOKE_PORT:-3999}
+# This script uses PORT, PORT+1 and PORT+2. If an earlier run crashed (set -e) before it
+# killed its extra servers, one of them can still be listening; then a new server fails to
+# bind and curl talks to the OLD server, whose data was changed by later checks (e.g. the
+# menu-photo check replaces Demo Grill's menu, so "smash-burger" is not on it). Pick a base
+# port where all three are free.
+port_busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+while port_busy "$PORT" || port_busy "$((PORT+1))" || port_busy "$((PORT+2))"; do PORT=$((PORT+10)); done
 TMP=$(mktemp -d)
 mkdir -p "$TMP/events" && cp data/events/_template.json "$TMP/events/"
 export SEED_DEMO=0 PORT DB_PATH="$TMP/test.db" EVENTS_DIR="$TMP/events" ADMIN_PASSWORD=smoke-pass BASE_URL="http://localhost:$PORT" \
@@ -18,7 +25,7 @@ export SEED_DEMO=0 PORT DB_PATH="$TMP/test.db" EVENTS_DIR="$TMP/events" ADMIN_PA
 B="http://localhost:$PORT"; AUTH="-u admin:smoke-pass"; JSON="-H Content-Type:application/json"
 
 node server.js > "$TMP/server.log" 2>&1 & PID=$!
-trap 'kill $PID 2>/dev/null; rm -rf "$TMP"' EXIT
+trap 'kill $PID ${PID2:-} ${PID3:-} 2>/dev/null; rm -rf "$TMP" ${T2D:-} ${RPD:-}' EXIT
 for i in $(seq 1 50); do curl -s "$B/api/config" >/dev/null && break; sleep 0.1; done
 
 pass=0; fail=0
@@ -535,6 +542,7 @@ curl -s $RA $JSON -d '{"name":"Pat"}' $RU/api/admin/drivers >/dev/null
 RCODE=$(curl -s $RA $RU/api/admin/drivers | j 'o[0].code'); RTOK=$(curl -s $JSON -d "{\"code\":\"$RCODE\"}" $RU/api/login | j 'o.token'); RDID=$(curl -s $RA $RU/api/admin/drivers | j 'o[0].id')
 curl -s -H "X-Driver-Token:$RTOK" $JSON -d '{"available":false}' $RU/api/drivers/$RDID/availability >/dev/null
 RORD=$(curl -s $JSON -d '{"restaurant_id":"restaurant-1","items":[{"id":"smash-burger","qty":1}],"customer":{"name":"Reg","phone":"(555) 333-4444"},"delivery":{"campsite":"R-1"},"location":{"lat":40,"lng":-75,"source":"pin"}}' $RU/api/orders)
+echo "$RORD" | grep -q '"order_id"' || { echo "FAIL  driver pickup regression: could not place the order: $RORD"; exit 1; }
 ROID=$(echo "$RORD" | j 'o.order_id'); RCODE4=$(echo "$RORD" | j 'o.order.delivery_code'); RBATCH=$(echo "$RORD" | j 'o.window.batch_id')
 check "open-window order is already on the driver list (no wait for close or kitchen ready)" "$(curl -s -H "X-Driver-Token:$RTOK" $RU/api/drivers/$RDID/deliveries | j 'const d=o.deliveries.find(x=>x.id=='$ROID'); !!d+","+(d.batch_id=='$RBATCH')+","+(d.batch_status||"")')" "true,true,open"
 check "the driver list always draws the Picked up the food button, with a note if the kitchen is not ready" "$(grep -c 'You can still pick it up' public/driver.html),$(grep -c 'data-pick="\${bid}"' public/driver.html)" "1,1"
@@ -561,7 +569,7 @@ FULFILL_TEST=$(node scripts/fulfillment-test.js 2>/dev/null | tail -1)
 check "partner vs in-person fulfillment, tip snapshots, and counter pay" "$FULFILL_TEST" "fulfillment-test: ok"
 check "item photos are resized client-side to about 800 px JPEG" "$(grep -c 'const max = 800' public/js/common.js),$(grep -c "toDataURL('image/jpeg'" public/js/common.js)" "1,1"
 kill $PID3 2>/dev/null; rm -rf "$RPD"
-check "service worker is t177, network-first for html/js, skipWaiting + clients.claim, and pages show a Build label" "$(grep -c stl-t177 public/sw.js),$(grep -c skipWaiting public/sw.js),$(grep -c clients.claim public/sw.js),$(grep -c no-store public/sw.js),$(grep -c APP_BUILD public/js/common.js)" "1,2,2,1,2"
+check "service worker is t178, network-first for html/js, skipWaiting + clients.claim, and pages show a Build label" "$(grep -c stl-t178 public/sw.js),$(grep -c skipWaiting public/sw.js),$(grep -c clients.claim public/sw.js),$(grep -c no-store public/sw.js),$(grep -c APP_BUILD public/js/common.js)" "1,2,2,1,2"
 echo "== Default password + BASE_URL fallback (second server, nothing set)"
 P2=$((PORT+1)); T2D=$(mktemp -d); mkdir -p "$T2D/events"
 ( unset ADMIN_PASSWORD BASE_URL RENDER_EXTERNAL_URL SEED_DEMO; GOOGLE_SITE_VERIFICATION='<meta name="google-site-verification" content="smokeVerify_123" />' MAX_STOPS_PER_DRIVER=10 HOURLY_ORDER_CAP=20 PORT=$P2 DB_PATH="$T2D/t.db" EVENTS_DIR="$T2D/events" exec node server.js > "$T2D/log" 2>&1 ) & PID2=$!
@@ -579,7 +587,7 @@ check "adding a real menu item removes leftover unedited sample items" "$(curl -
 check "setup save keeps every item the owner typed (even one named like a sample, e.g. Fries) with its description" "$(curl -s $A2 $JSON -X PUT -d '{"replace":true,"menu":[{"name":"Fries","price":4.5,"description":"Salted"},{"name":"Burger","price":9}]}' $U2/api/restaurant/restaurant-1/menu | j 'o.menu.map(m=>m.name+"/"+m.description).join(",")+" stripped:"+o.stripped')" "Fries/Salted,Burger/ stripped:0"
 check "admin can rename a restaurant from Admin → Restaurants" "$(curl -s $A2 $JSON -X PUT -d '{"name":"Taco Stand"}' $U2/api/admin/events/this-weekend/slots/restaurant-2 | j 'o.name'),$(curl -s $U2/api/restaurants | j 'o.restaurants[1].name+"|"+o.restaurants[1].logo_text')" "Taco Stand,Taco Stand|TS"
 check "real name saved together with the stock tagline drops the tagline (home never shows 'rename me')" "$(curl -s $A2 $JSON -X PUT -d '{"name":"Disco Pizza","tagline":"Sample menu - rename me at /r"}' $U2/api/restaurant/restaurant-2/profile | j '"["+o.tagline+"]"'),$(curl -s $U2/api/restaurants | j 'o.restaurants.map(r=>r.name+"|"+r.tagline).join(";")' | grep -c 'rename me')" "[],0"
-check "home page: Restaurant owners / Drivers / Admin links" "$(curl -s http://localhost:$P2/ | grep -oE 'href="/r">Restaurant owners|href="/d">Drivers|href="/admin">Admin' | wc -l | tr -d ' ')" "3"
+check "home page: no Restaurant owners / Drivers / Admin links (staff use their own QR codes)" "$(curl -s http://localhost:$P2/ | grep -oE 'href="/r">Restaurant owners|href="/d">Drivers|href="/admin">Admin' | wc -l | tr -d ' ')" "0"
 check "Home link on staff pages" "$(for f in d admin-login driver r restaurant admin; do grep -cE 'href="/">‹ (Home|Back to customer view)' public/$f.html; done | tr '\n' ,)" "1,1,1,1,1,1,"
 echo "== Driver teams + smart split (second server: demo restaurants, drivers added with no team chosen)"
 SP=$(node scripts/team-split-test.js)
@@ -677,10 +685,10 @@ check "restaurant cannot change its own pickup schedule" "$(curl -s -o /dev/null
 check "admin can change default windows, max tip, zone, and ETA numbers" "$(curl -s $AUTH $JSON -X PUT -d '{"order_window_minutes":30,"prep_minutes":0,"max_tip":50,"zone_check":true,"delivery_zips":"26505","driver_speed_kmh":12,"stop_minutes":4,"owner_cut_percent":0}' $B/api/admin/settings | j '[o.order_window_minutes,o.prep_minutes,o.max_tip_cents,o.zone_check,o.delivery_zips.join(),o.driver_speed_kmh,o.stop_minutes].join()'),$(curl -s $B/api/config | j '[o.order_window_minutes,o.prep_minutes,o.max_tip_cents,o.zone_check].join()')" "30,0,5000,true,26505,12,4,30,0,5000,true"
 curl -s $AUTH $JSON -X PUT -d '{"order_window_minutes":60,"prep_minutes":30,"max_tip":100,"zone_check":false,"delivery_zips":"","driver_speed_kmh":15,"stop_minutes":3}' $B/api/admin/settings >/dev/null
 echo "== t162: partner vs I-order-in-person, tip splits, paid at counter, driver Order at counter"
-check "admin has a partner / in-person toggle at the top of each restaurant" "$(grep -c 'Partner (has portal)' public/admin.html),$(grep -c 'I order in person' public/admin.html),$(grep -c 'type-toggle' public/admin.html)" "2,2,4"
+check "admin has a partner / in-person toggle at the top of each restaurant" "$(grep -c 'Partner (has portal)' public/admin.html),$(grep -c 'I order in person' public/admin.html),$(grep -c 'type-toggle' public/admin.html)" "2,3,4"
 check "driver screen has an Order at counter step with the amount to pay" "$(grep -c 'Order at counter' public/driver.html),$(grep -c 'Pay ' public/driver.html),$(grep -c 'counter-box' public/driver.html),$(grep -c 'pay_at_counter_cents' public/driver.html)" "1,1,1,1"
-# Downtown Burgers was added by admin (no portal signup), so it stays in-person.
-check "admin-built restaurant without a kitchen signup stays in-person" "$(curl -s $AUTH $B/api/admin/events/$EVID/slots | j "o.find(x=>x.id==='$NBID').fulfillment")" "in_person"
+# Downtown Burgers was added by admin (no portal signup): t178 defaults new restaurants to partner (kitchen screen); admin can switch to in-person.
+check "admin-built restaurant without a kitchen signup defaults to partner (t178)" "$(curl -s $AUTH $B/api/admin/events/$EVID/slots | j "o.find(x=>x.id==='$NBID').fulfillment")" "partner"
 FLIP=$(curl -s $AUTH $JSON -X PUT -d '{"fulfillment":"partner"}' $B/api/admin/events/$EVID/slots/$NBID)
 check "admin can switch a restaurant to partner" "$(echo "$FLIP" | j 'o.fulfillment')" "partner"
 FLIP2=$(curl -s $AUTH $JSON -X PUT -d '{"fulfillment":"in_person"}' $B/api/admin/events/$EVID/slots/$NBID)
