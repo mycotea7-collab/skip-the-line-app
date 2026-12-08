@@ -81,7 +81,7 @@ function login(req, res) {
   if (!safeEqual(password, config.adminPassword)) {
     const left = lockout.fail('admin', req.ip, '');
     if (!left) return res.status(429).json({ error: lockout.check('admin', req.ip, '').message, locked: true, minutes: lockout.MINUTES });
-    return res.status(401).json({ error: 'Wrong password. It is the ADMIN_PASSWORD set in Render (Environment).' });
+    return res.status(401).json({ error: 'Wrong password.' });
   }
   lockout.success('admin', req.ip, '');
   learnBaseUrl(req);
