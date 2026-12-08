@@ -1,4 +1,4 @@
-const APP_BUILD = 't179';
+const APP_BUILD = 't180';
 
 /* Every time on every page is shown in the app's time zone (Morgantown = America/New_York),
  * not the phone's or the host's. The server sends the zone in /api/config (APP_TZ env or the
@@ -719,8 +719,21 @@ function printReceipts(list) {
 // Let Chrome offer "Add to Home screen" / Install app (HTTPS + this worker + the manifest).
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
+    // t180: when a NEW worker takes over a page that an older worker was controlling, reload once
+    // so the phone shows the newest page/scripts (e.g. the "Get the app" card) without a manual refresh.
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let reloadedForUpdate = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloadedForUpdate) return;
+      reloadedForUpdate = true;
+      window.location.reload();
+    });
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
-      .then((reg) => reg.update())
+      .then((reg) => {
+        reg.update();
+        // Check again when the customer comes back to the tab / installed app.
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+      })
       .catch(() => {});
   });
 }

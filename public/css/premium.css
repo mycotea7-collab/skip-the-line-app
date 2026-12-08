@@ -855,3 +855,16 @@ body.cust .install-sheet-close {
   width: 100%; min-height: 52px; border: 0; border-radius: 999px; background: var(--btn); color: var(--btn-ink);
   font: 700 16px 'Inter', system-ui, sans-serif; cursor: pointer;
 }
+
+/* ---------- t180: Android "Add to home screen" steps in the install sheet ---------- */
+body.cust .install-steps[hidden], body.cust .install-samsung[hidden], body.cust .install-sheet-now[hidden] { display: none; }
+body.cust .install-samsung {
+  margin: -6px 0 16px; padding: 10px 12px; border: 1px dashed var(--gold-line); border-radius: 12px;
+  font-size: 13.5px; line-height: 1.4; color: var(--muted);
+}
+body.cust .install-samsung b { color: var(--ink); }
+body.cust .install-sheet-now {
+  width: 100%; min-height: 52px; margin-bottom: 10px; border: 0; border-radius: 999px; background: var(--btn); color: var(--btn-ink);
+  font: 700 16px 'Inter', system-ui, sans-serif; cursor: pointer;
+}
+body.cust .install-sheet-now + .install-sheet-close { background: transparent; border: 1px solid var(--line); color: var(--ink); }

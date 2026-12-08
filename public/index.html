@@ -22,13 +22,13 @@
     window.__stlInstallPrompt = null;
     window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__stlInstallPrompt = e; window.dispatchEvent(new Event('stl-install-ready')); });
   </script>
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t179b" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t180" />
   <title>Skip the Line | Festival food, brought to you</title>
   <meta name="description" content="Skip the Line: order from the festival's restaurants and have it brought to you. Flat $10 delivery, no account needed." />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t;var l=new URLSearchParams(location.search).get("look")||localStorage.getItem("stl-look");if(l&&/^[abcd]$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
   <link rel="stylesheet" href="/css/shop.css?v=t172" />
-  <link rel="stylesheet" href="/css/campside.css?v=t179" />
-  <link rel="stylesheet" href="/css/premium.css?v=t179" />
+  <link rel="stylesheet" href="/css/campside.css?v=t180" />
+  <link rel="stylesheet" href="/css/premium.css?v=t180" />
 </head>
 <body class="shop cust">
   <header class="bar"><div class="wrap"><a class="brand-name" href="/">Skip the Line</a><span class="fee" id="fee-pill">$10 flat delivery</span></div></header>
@@ -79,7 +79,7 @@
     <!-- Add to home screen (t179). Shown under the restaurants so they stay above the fold.
          Android/Chrome: one tap opens the install prompt. iPhone/iPad: opens the Share steps. -->
     <aside class="install-card" id="install-card" aria-label="Add SKIP THE LINE to your home screen" hidden>
-      <img class="install-icon" src="/img/icon-192.png?v=t179b" alt="" width="40" height="40" />
+      <img class="install-icon" src="/img/icon-192.png?v=t180" alt="" width="40" height="40" />
       <div class="install-copy"><b>Get the app</b><span>Add SKIP THE LINE to your home screen</span></div>
       <button type="button" class="install-go" id="install-go">Add</button>
       <button type="button" class="install-x" id="install-x" aria-label="Not now">&#10005;</button>
@@ -88,14 +88,21 @@
   <div class="install-sheet" id="install-sheet" role="dialog" aria-modal="true" aria-labelledby="install-sheet-h" hidden>
     <div class="install-sheet-card">
       <div class="install-sheet-top">
-        <img src="/img/icon-192.png?v=t179b" alt="" width="44" height="44" />
+        <img src="/img/icon-192.png?v=t180" alt="" width="44" height="44" />
         <div><h2 id="install-sheet-h">Add SKIP THE LINE to your Home Screen</h2><p>Opens like an app, straight to ordering.</p></div>
       </div>
-      <ol class="install-steps">
+      <ol class="install-steps" id="install-steps-ios">
         <li><span class="install-step-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg></span><span>Tap <b>Share</b> at the bottom of Safari</span></li>
         <li><span class="install-step-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg></span><span>Scroll down and tap <b>Add to Home Screen</b></span></li>
         <li><span class="install-step-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span><span>Tap <b>Add</b> in the top corner</span></li>
       </ol>
+      <ol class="install-steps" id="install-steps-android" hidden>
+        <li><span class="install-step-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span><span>Tap the <b>three-dot menu &#8942;</b> at the top right of Chrome</span></li>
+        <li><span class="install-step-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></span><span>Tap <b>Install app</b> or <b>Add to Home screen</b></span></li>
+        <li><span class="install-step-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span><span>Tap <b>Install</b> or <b>Add</b></span></li>
+      </ol>
+      <p class="install-samsung" id="install-samsung" hidden><b>Samsung Internet:</b> tap the <b>menu (&#8801;)</b> at the bottom, then <b>Add page to</b>, then <b>Home screen</b>.</p>
+      <button type="button" class="install-sheet-now" id="install-sheet-now" hidden>Install now</button>
       <button type="button" class="install-sheet-close" id="install-sheet-close">Got it</button>
     </div>
   </div>
@@ -116,7 +123,7 @@
       <span id="cart-name">View cart</span><span class="count" id="cart-count">0</span><span id="cart-total">$0.00</span>
     </a>
   </div>
-  <script src="/js/common.js?v=t179"></script>
+  <script src="/js/common.js?v=t180"></script>
   <script>
     let all = [], eventId = null, feeText = '$10', openId = null, lastCartRid = null, lastSig = '';
     const menus = {};            // restaurant id -> full menu (loaded the first time its row opens)
@@ -320,48 +327,63 @@
     window.addEventListener('storage', () => { dropCartCache(); if (all.length) draw(); });
   </script>
   <script>
-    /* t179 "Add to home screen". Android/Chrome (and desktop Chrome/Edge): the captured
-     * beforeinstallprompt opens in one tap. iPhone/iPad: no prompt exists, so the button opens
-     * the Share -> Add to Home Screen steps. Hidden when already running as the installed app,
-     * after it gets installed, and for 14 days after the customer taps the X. */
+    /* t180 "Add to home screen". The card shows on every phone/tablet browser (Android, iPhone,
+     * iPad, other mobile) unless the app is already running installed or the customer closed it
+     * (X = hidden for 14 days). On desktop it only shows when the browser offers one-tap install.
+     * Tapping Add: one-tap install when Chrome's beforeinstallprompt is available; otherwise a
+     * steps sheet (iPhone: Share steps; Android: Chrome menu steps + a Samsung Internet line).
+     * If the prompt arrives while the steps sheet is open, the sheet offers "Install now". */
     (function () {
       const card = document.getElementById('install-card');
       const sheet = document.getElementById('install-sheet');
       const KEY = 'stl-install-hidden-until';
       const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;
-      const standalone = () => (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches)) || navigator.standalone === true;
+      const standalone = () => (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: minimal-ui)').matches)) || navigator.standalone === true;
       const ua = navigator.userAgent || '';
       const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const mobile = ios || /Android|Mobile|Silk|Kindle|Opera Mini/i.test(ua) || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) <= 820 && !/Windows NT|CrOS/.test(ua));
       const snoozed = () => { try { return Number(localStorage.getItem(KEY) || 0) > Date.now(); } catch { return false; } };
       const snooze = () => { try { localStorage.setItem(KEY, String(Date.now() + FOURTEEN_DAYS)); } catch { /* private mode */ } };
       let installed = false;
+      const setSteps = () => {
+        const canPrompt = Boolean(window.__stlInstallPrompt);
+        const androidSheet = !ios;
+        document.getElementById('install-steps-ios').hidden = androidSheet;
+        document.getElementById('install-steps-android').hidden = !androidSheet || canPrompt;
+        document.getElementById('install-samsung').hidden = !androidSheet || canPrompt;
+        document.getElementById('install-sheet-now').hidden = !(androidSheet && canPrompt);
+      };
       const update = () => {
         const canPrompt = Boolean(window.__stlInstallPrompt);
-        card.hidden = installed || standalone() || snoozed() || !(canPrompt || ios);
+        card.hidden = installed || standalone() || snoozed() || !(mobile || canPrompt);
+        if (!sheet.hidden) setSteps();
       };
-      const openSheet = () => { sheet.hidden = false; document.getElementById('install-sheet-close').focus(); };
+      const openSheet = () => { setSteps(); sheet.hidden = false; document.getElementById('install-sheet-close').focus(); };
       const closeSheet = () => { sheet.hidden = true; };
-      document.getElementById('install-go').addEventListener('click', async () => {
+      const runPrompt = async () => {
         const promptEvent = window.__stlInstallPrompt;
-        if (promptEvent) {
-          window.__stlInstallPrompt = null;
-          try {
-            promptEvent.prompt();
-            const choice = await promptEvent.userChoice;
-            if (choice && choice.outcome === 'accepted') installed = true;
-            else snooze(); // said no to the browser prompt: don't nag for 14 days
-          } catch { /* prompt already used */ }
-          update();
-          return;
-        }
-        openSheet(); // iPhone/iPad
+        if (!promptEvent) return false;
+        window.__stlInstallPrompt = null;
+        try {
+          promptEvent.prompt();
+          const choice = await promptEvent.userChoice;
+          if (choice && choice.outcome === 'accepted') installed = true;
+          else snooze(); // said no to the browser prompt: don't nag for 14 days
+        } catch { /* prompt already used */ }
+        update();
+        return true;
+      };
+      document.getElementById('install-go').addEventListener('click', async () => {
+        if (await runPrompt()) return;
+        openSheet(); // no one-tap prompt: show the steps for this phone
       });
+      document.getElementById('install-sheet-now').addEventListener('click', async () => { closeSheet(); await runPrompt(); });
       document.getElementById('install-x').addEventListener('click', () => { snooze(); update(); });
       document.getElementById('install-sheet-close').addEventListener('click', closeSheet);
       sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); });
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheet.hidden) closeSheet(); });
       window.addEventListener('stl-install-ready', update);
-      window.addEventListener('appinstalled', () => { installed = true; window.__stlInstallPrompt = null; update(); });
+      window.addEventListener('appinstalled', () => { installed = true; window.__stlInstallPrompt = null; closeSheet(); update(); });
       update();
     })();
   </script>
