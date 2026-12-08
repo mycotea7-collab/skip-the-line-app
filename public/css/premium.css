@@ -949,3 +949,19 @@ body.cust .vitem .vnote { display: inline-block; margin-top: 4px; font: 600 12px
 body.cust .vitem .pic { width: 100%; align-self: stretch; }
 body.cust .item .thumb.blank { display: block; background: var(--surface-2); border-radius: 0; }
 html[data-theme="light"] body.cust .item .thumb.blank { background: #E8E8E8; }
+
+/* ---------- t182b ---------- */
+/* Promo strip: plain look A (charcoal with a red edge), no photo. */
+body.cust .promo { background: linear-gradient(110deg, #1A1A1A 0%, #121212 60%, #2B0D10 100%); border: 1px solid #2C2C2C; border-left: 4px solid #E3262F; display: flex; align-items: center; }
+body.cust .promo::after { display: none; }
+body.cust .promo .price-badge { position: relative; top: auto; left: auto; margin-left: 12px; flex: 0 0 auto; }
+body.cust .promo .promo-copy { margin-left: auto; padding: 0 16px; text-align: right; color: #F2F2F2; font: 600 14px/1.3 var(--font-head); }
+html[data-theme="light"] body.cust .promo { background: linear-gradient(110deg, #FFFFFF 0%, #F4F4F4 60%, #FDE9EA 100%); border-color: #E2E2E2; border-left-color: #E3262F; }
+html[data-theme="light"] body.cust .promo .promo-copy { color: #161616; }
+@media (max-width: 380px) { body.cust .promo .promo-copy { font-size: 12px; padding: 0 10px; } }
+/* Long unbroken notes never overflow a card. */
+.note-text, .kitchen-note, .item-note, [data-note], .ordernote, .note-line { overflow-wrap: anywhere; word-break: break-word; }
+/* Light mode: the "Line" half of the wordmark was white on a light header. */
+html[data-theme="light"] body.cust .bar .brand-name b,
+html[data-theme="light"] body.cust header.brand .logo b { color: #161616; -webkit-text-fill-color: #161616; }
+.kds-mod, .stl-r-note, .req, .item-note, .pickup-items, .oc li, .menu-item, .totals td, .driver-card li, .dcard li, #lines .nm { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }

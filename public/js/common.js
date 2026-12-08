@@ -18,6 +18,11 @@ function money(cents) {
   return '$' + (cents / 100).toFixed(2);
 }
 
+/** A menu price for display: a $0 item reads "Free". */
+function menuPrice(cents) {
+  return Number(cents) === 0 ? 'Free' : money(cents);
+}
+
 /** Escape text before inserting into HTML (menus come from editable JSON). */
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -52,6 +57,28 @@ function cleanItemNote(value) {
   return String(value == null ? '' : value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b-\u200f\u2028\u2029\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
 }
 /** A character counter ("12/200") that follows a note textarea. Call once per textarea. */
+/**
+ * A price typed by a person, same rules as the server (src/events.js parsePrice):
+ * 2, "2", "$2", " $ 1.99 ", "1,50" (comma = decimal), "1,000.50". NaN for blank, text, negative or over $10,000.
+ */
+function parsePrice(v) {
+  if (typeof v === 'number') return v >= 0 && v <= 10000 ? v : NaN;
+  const t = String(v == null ? '' : v).replace(/[$\s]/g, '').replace(/^usd/i, '');
+  if (!t) return NaN;
+  const n = /^\d+,\d{1,2}$/.test(t) ? t.replace(',', '.') : t.replace(/,/g, '');
+  if (!/^\d*\.?\d+$|^\d+\.$/.test(n)) return NaN;
+  const x = Number(n);
+  return x >= 0 && x <= 10000 ? Math.round(x * 100) / 100 : NaN;
+}
+window.parsePrice = parsePrice;
+
+/** Obvious drink names default to Drinks (the owner can change it). Returns '' when nothing obvious. */
+const DRINK_WORDS = /\b(pop|soda|coke|cola|pepsi|sprite|fanta|tea|iced tea|lemonade|water|juice|coffee|latte|espresso|energy|drink|smoothie|beer|wine|milk|kombucha|slush)\b/i;
+function inferCategory(name) { return DRINK_WORDS.test(String(name || '')) ? 'Drinks' : ''; }
+window.inferCategory = inferCategory;
+const CATEGORY_CHOICES = ['Mains', 'Sides', 'Drinks', 'Desserts'];
+window.CATEGORY_CHOICES = CATEGORY_CHOICES;
+
 function attachNoteCounter(el, counter) {
   const paint = () => { counter.textContent = `${el.value.length}/${NOTE_MAX}`; counter.classList.toggle('near', el.value.length >= NOTE_MAX - 20); };
   el.addEventListener('input', paint); paint();

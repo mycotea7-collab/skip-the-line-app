@@ -122,7 +122,7 @@
     function dupe(r) { return existing.has(String(r.name).trim().toLowerCase()); }
 
     function renderReview() {
-      const list = rows.map((r, i) => `<div class="mi-row${dupe(r) ? ' mi-dupe' : ''}" data-i="${i}">
+      const list = rows.map((r, i) => `<div class="mi-row${dupe(r) ? ' mi-dupe' : ''}${r.bad || (String(r.price).trim() && isNaN(toPrice(r.price))) ? ' mi-bad' : ''}" data-i="${i}">
           <div class="mi-r1"><input class="mi-in mi-name" data-f="name" value="${esc(r.name)}" placeholder="Item name" maxlength="80" aria-label="Item name" autocomplete="off">
             <button type="button" class="mi-del" data-mi="del" data-i="${i}" aria-label="Delete ${esc(r.name || 'item')}">🗑</button></div>
           <div class="mi-r2"><label class="mi-price"><span>$</span><input class="mi-in" data-f="price" value="${esc(r.price)}" inputmode="decimal" placeholder="0.00" aria-label="Price in dollars" autocomplete="off"></label>
@@ -169,12 +169,23 @@
       finally { busy = false; render(); }
     }
 
-    const toPrice = (v) => { const n = Number(String(v).replace(/[^0-9.]/g, '')); return String(v).trim() !== '' && Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : NaN; };
+    // Same price rules as the portal and the server (parsePrice in common.js): 1,25 is $1.25, abc and -3 are invalid.
+    const toPrice = (v) => window.parsePrice(v);
 
     function save() {
-      const bads = rows.map((r, i) => (!String(r.name).trim() ? `Row ${i + 1} needs a name.` : isNaN(toPrice(r.price)) ? `“${r.name}” needs a price, like 12.50.` : ''));
-      const msg = bads.find(Boolean);
-      if (msg) { error = msg; render(); const at = bads.findIndex(Boolean); const el = root.querySelector(`.mi-row[data-i="${at}"] input`); if (el) el.focus(); return; }
+      const probs = [];
+      rows.forEach((r, i) => {
+        r.bad = false;
+        if (!String(r.name).trim()) { r.bad = true; probs.push(`Row ${i + 1} needs a name.`); }
+        else if (isNaN(toPrice(r.price))) { r.bad = true; probs.push(`“${r.name}” needs a price, like 12.50 (numbers only).`); }
+      });
+      if (probs.length) {
+        error = probs.length === 1 ? probs[0] : `${probs.length} items need fixing (marked in red). ${probs[0]}`;
+        render();
+        const at = rows.findIndex((r) => r.bad);
+        const el = root.querySelector(`.mi-row[data-i="${at}"] input`); if (el) el.focus();
+        return;
+      }
       const items = rows.map((r) => ({ name: r.name.trim(), price: toPrice(r.price), description: r.description.trim(), category: r.category.trim() || 'Menu' }));
       close();
       opt.onSave(items);
@@ -196,7 +207,7 @@
     });
     root.addEventListener('input', (e) => {
       const f = e.target.dataset.f, row = e.target.closest('.mi-row');
-      if (f && row) { rows[Number(row.dataset.i)][f] = e.target.value; if (f === 'name') row.classList.toggle('mi-dupe', dupe(rows[Number(row.dataset.i)])); }
+      if (f && row) { rows[Number(row.dataset.i)][f] = e.target.value; if (f === 'price') { const rw = rows[Number(row.dataset.i)]; row.classList.toggle('mi-bad', Boolean(String(rw.price).trim()) && isNaN(toPrice(rw.price))); rw.bad = false; } if (f === 'name') row.classList.toggle('mi-dupe', dupe(rows[Number(row.dataset.i)])); }
     });
     root.addEventListener('change', (e) => {
       if (e.target.id === 'mi-cam' || e.target.id === 'mi-files') { const l = e.target.files; if (l && l.length) addFiles(l); e.target.value = ''; }

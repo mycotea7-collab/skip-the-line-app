@@ -23,15 +23,15 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t182" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t182b" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Admin hub | Skip the Line</title>
   <meta name="description" content="Organizer staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t182" />
-  <link rel="stylesheet" href="/css/campside.css?v=t182" />
-  <link rel="stylesheet" href="/css/menu-import.css?v=t182" />
+  <link rel="stylesheet" href="/css/style.css?v=t182b" />
+  <link rel="stylesheet" href="/css/campside.css?v=t182b" />
+  <link rel="stylesheet" href="/css/menu-import.css?v=t182b" />
   <style>
     .pin-row { margin: 0 0 10px; } .pin-row .row-2 { margin: 6px 0; } .pin-row .flex { align-items: center; gap: 10px; flex-wrap: wrap; } .pin-row .pin-msg { font-size: .85rem; }
     .pills .s { display: none; }
@@ -390,8 +390,8 @@
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <div id="print-area" hidden></div>
 
-  <script src="/js/common.js?v=t182"></script>
-  <script src="/js/menu-import.js?v=t182"></script>
+  <script src="/js/common.js?v=t182b"></script>
+  <script src="/js/menu-import.js?v=t182b"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     let state = { events: null, slots: [], map: null };
@@ -619,10 +619,18 @@
           cur.lat = saved.lat; cur.lng = saved.lng;
           cur.hours_on = !!(saved.hours && saved.hours.opens);
           if (saved.fulfillment) cur.fulfillment = saved.fulfillment;
-          if (saved.menu) cur.menu = saved.menu.map((m) => ({ ...m, image_credit: m.image_credit ? { ...m.image_credit } : null }));
+          if (saved.menu) {
+            // Items with no name yet (a new item still open in the sheet) are never sent, so keep them here.
+            const pending = (cur.menu || []).filter((m) => !String(m.name || '').trim());
+            cur.menu = saved.menu.map((m) => ({ ...m, image_credit: m.image_credit ? { ...m.image_credit } : null })).concat(pending);
+            cur.sample_ids = saved.sample_ids || [];
+            const ed = state.editingItem;
+            if (ed && ed.rid === rid) { const k = cur.menu.findIndex((m) => m.id === ed.id); if (k >= 0) ed.index = k; }
+          }
           const card = cardOf(rid);
           if (card) card.classList.remove('is-dirty');
           updateSlotChrome(rid);
+          refreshMenuList(rid);
           saveMsg(rid, 'ok', 'Saved');
           setTimeout(() => {
             const el = cardOf(rid) && cardOf(rid).querySelector('.rest-save-msg');
@@ -687,9 +695,20 @@
       }).join('');
     }
 
+    // Sample items left over from the starter menu: shown as a bar with a button; nothing is ever removed automatically.
+    function sampleBarHtml(rid) {
+      const d = state.drafts[rid];
+      const ids = new Set((d && d.sample_ids) || []);
+      const names = ((d && d.menu) || []).filter((m) => ids.has(m.id)).map((m) => m.name);
+      if (!names.length) return '';
+      return `<span>${names.length} sample item${names.length === 1 ? '' : 's'} still on this menu (${esc(names.join(', '))}).</span>
+        <button type="button" class="small secondary" data-remove-samples="${esc(rid)}">Remove sample items</button>`;
+    }
     function refreshMenuList(rid) {
       const box = cardOf(rid) && cardOf(rid).querySelector('.menu-list');
       if (box) box.innerHTML = renderMenuRows(rid);
+      const bar = cardOf(rid) && cardOf(rid).querySelector('.sample-bar');
+      if (bar) { const h = sampleBarHtml(rid); bar.innerHTML = h; bar.hidden = !h; }
       updateSlotChrome(rid);
     }
 
@@ -779,6 +798,7 @@
             <button type="button" class="find-photo" data-import-photo="${esc(s.id)}">📷 Import menu from photo</button>
             <button type="button" class="find-photo fill-photos" data-fill-photos="${esc(s.id)}">Fill missing photos</button>
           </div>
+          <div class="sample-bar" ${sampleBarHtml(s.id) ? '' : 'hidden'}>${sampleBarHtml(s.id)}</div>
           <div class="menu-list">${renderMenuRows(s.id)}</div>
           <button type="button" class="small" data-add-item="${esc(s.id)}">+ Add item</button>
           ${fulfillment === 'partner' ? `<div class="kitchen-box">
@@ -813,7 +833,8 @@
       const ids = new Set(slots.map((s) => s.id));
       Object.keys(state.drafts).forEach((k) => { if (!ids.has(k)) { delete state.drafts[k]; delete state.slotDirty[k]; } });
       slots.forEach((s) => {
-        if ((state.slotDirty[s.id] || state.slotSaving[s.id]) && state.drafts[s.id]) {
+        const sheetHere = state.editingItem && state.editingItem.rid === s.id;
+        if ((state.slotDirty[s.id] || state.slotSaving[s.id] || sheetHere) && state.drafts[s.id]) {
           const d = state.drafts[s.id];
           d.code = s.code;
           d.setup_url = s.setup_url;
@@ -854,7 +875,8 @@
       if (!d) return;
       const item = d.menu[index];
       if (!item) return;
-      state.editingItem = { rid, index };
+      state.editingItem = { rid, index, id: item.id };
+      state.closeWarned = false;
       $('item-sheet-title').textContent = item.name ? 'Edit item' : 'New item';
       itemMsg && itemMsg('');
       $('is-name').value = item.name || '';
@@ -873,13 +895,18 @@
     }
 
     // "2", "2.00", "$2", "1,50" all work (same rules as the server).
-    const itemPrice = (v) => { const t = String(v == null ? '' : v).replace(/[$\s]/g, ''); if (!t) return NaN; const n = /^\d+,\d{1,2}$/.test(t) ? t.replace(',', '.') : t.replace(/,/g, ''); return /^\d*\.?\d+$|^\d+\.$/.test(n) ? Number(n) : NaN; };
+    const itemPrice = parsePrice;
     function itemMsg(text) { const m = $('is-msg'); m.textContent = text || ''; m.hidden = !text; }
     function applyItemSheet() {
       const ed = state.editingItem;
       if (!ed) return false;
       const d = state.drafts[ed.rid];
-      if (!d || !d.menu[ed.index]) return false;
+      if (!d) return false;
+      // The list may have been re-synced while the sheet was open: find the item again by id, or put it back.
+      let at = d.menu.findIndex((m) => m.id === ed.id);
+      if (at < 0 && d.menu[ed.index] && d.menu[ed.index].id === undefined) at = ed.index;
+      if (at < 0) { d.menu.push({ id: ed.id || newItemId(d.menu), name: '', price: '', description: '', category: 'Menu', available: true, image: '', image_credit: null }); at = d.menu.length - 1; }
+      ed.index = at;
       const name = $('is-name').value.trim();
       if (!name) { itemMsg('Type the item name, e.g. Pop.'); $('is-name').focus(); return false; }
       const price = itemPrice($('is-price').value);
@@ -897,32 +924,53 @@
     }
     // Closing with X / outside: keep what is valid, and never silently lose a half-typed item.
     // A brand-new empty item is simply cancelled; a half-filled one stays open with a clear message.
+    // First tap on X with something unfinished shows why; a second tap closes anyway (a new unfinished item is dropped).
+    function discardOpenItem() {
+      const ed = state.editingItem; const d = ed && state.drafts[ed.rid];
+      if (d) {
+        const at = d.menu.findIndex((m) => m.id === ed.id);
+        if (at >= 0 && !String(d.menu[at].name || '').trim()) d.menu.splice(at, 1);
+        refreshMenuList(ed.rid);
+      }
+      itemMsg(''); closeItemSheet();
+    }
     function closeItemSheetSafely() {
+      if (!state.editingItem) { closeItemSheet(); return; }
+      const untouched = !$('is-name').value.trim() && !$('is-price').value.trim() && !$('is-desc').value.trim();
+      if (untouched) { discardOpenItem(); return; }
       if (applyItemSheet()) { closeItemSheet(); return; }
-      const ed = state.editingItem; const d = ed && state.drafts[ed.rid]; const item = d && d.menu[ed.index];
-      const untouched = !$('is-name').value.trim() && !$('is-price').value.trim();
-      if (item && untouched && !String(item.name || '').trim()) { d.menu.splice(ed.index, 1); refreshMenuList(ed.rid); itemMsg(''); closeItemSheet(); }
+      if (state.closeWarned) { discardOpenItem(); return; }
+      state.closeWarned = true;
+      itemMsg(`${$('is-msg').textContent} Tap X again to discard this item.`);
     }
     $('item-sheet-close').onclick = closeItemSheetSafely;
     $('item-scrim').onclick = closeItemSheetSafely;
-    $('is-done').onclick = () => { if (applyItemSheet()) closeItemSheet(); };
+    $('is-done').onclick = () => {
+      if (!state.editingItem) { closeItemSheet(); return; }
+      if (!$('is-name').value.trim() && !$('is-price').value.trim() && !$('is-desc').value.trim()) { discardOpenItem(); return; }
+      if (applyItemSheet()) closeItemSheet();
+    };
+    ['is-name', 'is-price', 'is-desc', 'is-cat'].forEach((id) => $(id).addEventListener('input', () => { state.closeWarned = false; }));
     $('is-delete').onclick = () => {
       const ed = state.editingItem;
       if (!ed || !confirm('Delete this item?')) return;
       const d = state.drafts[ed.rid];
       if (!d) return;
-      d.menu.splice(ed.index, 1);
+      const at = d.menu.findIndex((m) => m.id === ed.id);
+      if (at >= 0) d.menu.splice(at, 1);
       refreshMenuList(ed.rid);
       markDirty(ed.rid);
       closeItemSheet();
     };
+    const syncEdIndex = (ed) => { const d = ed && state.drafts[ed.rid]; const k = d ? d.menu.findIndex((m) => m.id === ed.id) : -1; if (k >= 0) ed.index = k; return ed; };
     $('is-add-photo').onclick = () => {
       if (!state.editingItem) return;
+      syncEdIndex(state.editingItem);
       state.fileTarget = { kind: 'item', rid: state.editingItem.rid, index: state.editingItem.index };
       $('rest-file-item').click();
     };
     $('is-find-photo').onclick = () => {
-      const ed = state.editingItem;
+      const ed = syncEdIndex(state.editingItem);
       if (!ed) return;
       const q = $('is-name').value.trim() || 'food';
       openStockPhotoPicker({
@@ -941,7 +989,7 @@
       });
     };
     $('is-remove-photo').onclick = () => {
-      const ed = state.editingItem;
+      const ed = syncEdIndex(state.editingItem);
       if (!ed) return;
       const d = state.drafts[ed.rid];
       if (!d || !d.menu[ed.index]) return;
@@ -1055,6 +1103,27 @@
         saveRestaurant(saveBtn.dataset.save, { quiet: false });
         return;
       }
+      const rmS = e.target.closest('[data-remove-samples]');
+      if (rmS) {
+        const rid2 = rmS.dataset.removeSamples, d = state.drafts[rid2];
+        if (!d) return;
+        const ids = new Set(d.sample_ids || []);
+        const names = (d.menu || []).filter((m) => ids.has(m.id)).map((m) => m.name);
+        if (!names.length) return;
+        if (!confirm(`Remove ${names.length} sample item${names.length === 1 ? '' : 's'}: ${names.join(', ')}?\n\nOnly the untouched starter items are removed. Items you added or changed stay.`)) return;
+        (async () => {
+          try {
+            if (state.slotDirty[rid2]) { clearTimeout(state.saveTimers[rid2]); await saveRestaurant(rid2, { quiet: true }); }
+            const r = await api(`/api/admin/events/${encodeURIComponent(state.events.active_event_id)}/slots/${encodeURIComponent(rid2)}/remove-samples`, { method: 'POST', body: {} });
+            const pending = (d.menu || []).filter((m) => !String(m.name || '').trim());
+            d.menu = r.menu.map((m) => ({ ...m, image_credit: m.image_credit ? { ...m.image_credit } : null })).concat(pending);
+            d.sample_ids = r.sample_ids || [];
+            refreshMenuList(rid2);
+            saveMsg(rid2, 'ok', `Removed ${r.removed} sample item${r.removed === 1 ? '' : 's'}`);
+          } catch (x) { saveMsg(rid2, 'err', x.message || 'Could not remove the sample items.'); }
+        })();
+        return;
+      }
       const add = e.target.closest('[data-add-item]');
       if (add) {
         const d = state.drafts[add.dataset.addItem];
@@ -1062,6 +1131,7 @@
         d.menu = d.menu || [];
         d.menu.push({ id: newItemId(d.menu), name: '', price: '', description: '', category: 'Menu', available: true, image: '', image_credit: null });
         refreshMenuList(add.dataset.addItem);
+        markDirty(add.dataset.addItem); // so a re-sync can never drop the new item
         openItemSheet(add.dataset.addItem, d.menu.length - 1);
         return;
       }

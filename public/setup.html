@@ -18,13 +18,13 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t182" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t182b" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Restaurant setup | Skip the Line</title>
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t182" />
-  <link rel="stylesheet" href="/css/campside.css?v=t182" />
-  <link rel="stylesheet" href="/css/portal.css?v=t182" />
+  <link rel="stylesheet" href="/css/style.css?v=t182b" />
+  <link rel="stylesheet" href="/css/campside.css?v=t182b" />
+  <link rel="stylesheet" href="/css/portal.css?v=t182b" />
 </head>
 <body class="portal portal-setup">
   <header class="brand"></header>
@@ -67,13 +67,13 @@
     </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t182"></script>
+  <script src="/js/common.js?v=t182b"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token') || '';
     let menu = [], proposed = [], pin = {};
     // "2", "2.00", "$2", "1,50" all work (same rules as the server).
-    const toPrice = (v) => { const t = String(v == null ? '' : v).replace(/[$\s]/g, ''); if (!t) return NaN; const n = /^\d+,\d{1,2}$/.test(t) ? t.replace(',', '.') : t.replace(/,/g, ''); return /^\d*\.?\d+$|^\d+\.$/.test(n) ? Number(n) : NaN; };
+    const toPrice = parsePrice;
 
     function renderMenu() {
       $('count').textContent = `(${menu.length} item${menu.length === 1 ? '' : 's'})`;

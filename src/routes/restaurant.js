@@ -95,7 +95,7 @@ router.get('/:rid/dashboard', (req, res) => {
     .get(s.eventId, s.rid);
   res.json({
     event_id: s.eventId,
-    restaurant: { id: s.r.id, name: s.r.name, tagline: s.r.tagline || '', cuisine: s.r.cuisine || '', hourly_cap: batches.hourlyCap(s.r), window_offset: batches.windowOffset(s.r), hours: s.r.hours || null, hours_open: events.hoursState(s.r).open, logo_text: s.r.logo_text || '', listed: events.isListed(s.r), paused: Boolean(s.r.paused), menu: s.r.menu, image: s.r.image || '', lat: Number.isFinite(s.r.lat) ? s.r.lat : null, lng: Number.isFinite(s.r.lng) ? s.r.lng : null, demo: demoSeed.looksLikeDemo(s.r) },
+    restaurant: { id: s.r.id, name: s.r.name, tagline: s.r.tagline || '', cuisine: s.r.cuisine || '', hourly_cap: batches.hourlyCap(s.r), window_offset: batches.windowOffset(s.r), hours: s.r.hours || null, hours_open: events.hoursState(s.r).open, logo_text: s.r.logo_text || '', listed: events.isListed(s.r), paused: Boolean(s.r.paused), menu: s.r.menu, image: s.r.image || '', lat: Number.isFinite(s.r.lat) ? s.r.lat : null, lng: Number.isFinite(s.r.lng) ? s.r.lng : null, demo: demoSeed.looksLikeDemo(s.r), sample_ids: demoSeed.untouchedSampleIds(s.r, s.r.menu) },
     event_location: (events.loadEvent(s.eventId) || {}).location || null,
     window_minutes: batches.windowMinutes(s.r),
     prep_minutes: batches.prepMinutes(s.r),
@@ -166,18 +166,30 @@ router.post('/:rid/orders/:oid/cancel', (req, res) => {
   res.json(orders.setStatus(o.id, 'cancelled', 'by restaurant'));
 });
 
+/** Remove the untouched stock sample items (only those), after the owner confirmed in the page. */
+router.post('/:rid/menu/remove-samples', (req, res) => {
+  const s = scope(req, res);
+  if (!s) return;
+  try {
+    const { menu, removed } = demoSeed.menuWithoutSamples(s.r, s.r.menu || []);
+    const saved = removed ? events.updateRestaurant(s.eventId, s.rid, { menu, demo_seeded: false }) : s.r;
+    res.json({ removed, menu: saved.menu, listed: events.isListed(saved), sample_ids: demoSeed.untouchedSampleIds(saved, saved.menu) });
+  } catch (e) {
+    res.status(e.status || 400).json({ error: e.errors ? e.errors.join(' ') : e.message });
+  }
+});
+
 /** Edit the menu right from the dashboard (same rules as the setup page). */
 router.put('/:rid/menu', (req, res) => {
   const s = scope(req, res);
   if (!s) return;
   try {
-    const clean = events.normaliseMenu(req.body && req.body.menu);
-    // The setup screen sends the whole menu with replace:true - never drop anything the owner typed.
-    const menu = req.body && req.body.replace === true ? clean : demoSeed.menuWithoutLeftoverSamples(s.r, clean);
+    // Nothing is ever dropped implicitly: the menu saved is exactly the menu sent.
+    // Sample items go only through POST /menu/remove-samples.
+    const menu = events.normaliseMenu(req.body && req.body.menu);
     const fields = { menu };
-    if (menu.length !== (s.r.menu || []).length) fields.demo_seeded = false;
     const saved = events.updateRestaurant(s.eventId, s.rid, fields);
-    res.json({ menu: saved.menu, listed: events.isListed(saved), stripped: (req.body && req.body.menu && req.body.menu.length || 0) - menu.length });
+    res.json({ menu: saved.menu, listed: events.isListed(saved), sample_ids: demoSeed.untouchedSampleIds(saved, saved.menu) });
   } catch (e) {
     res.status(e.status || 400).json({ error: e.errors ? e.errors.join(' ') : e.message });
   }

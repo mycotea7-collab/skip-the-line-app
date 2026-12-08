@@ -14,14 +14,14 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t182" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t182b" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Menu | Skip the Line</title>
   <meta name="description" content="Restaurant menu on Skip the Line: festival food, brought to you." />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t;var l=new URLSearchParams(location.search).get("look")||localStorage.getItem("stl-look");if(l&&/^[abcd]$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
-  <link rel="stylesheet" href="/css/shop.css?v=t182" />
-  <link rel="stylesheet" href="/css/campside.css?v=t182" />
-  <link rel="stylesheet" href="/css/premium.css?v=t182" />
+  <link rel="stylesheet" href="/css/shop.css?v=t182b" />
+  <link rel="stylesheet" href="/css/campside.css?v=t182b" />
+  <link rel="stylesheet" href="/css/premium.css?v=t182b" />
 </head>
 <body class="shop cust">
   <header class="bar"><div class="wrap"><a class="back" href="/" aria-label="Back to restaurants">‹</a><a class="brand-name" href="/">Skip the <b>Line</b></a><span class="fee" id="fee-pill">$10 flat delivery</span></div></header>
@@ -69,7 +69,7 @@
     </div>
   </div>
 
-  <script src="/js/common.js?v=t182"></script>
+  <script src="/js/common.js?v=t182b"></script>
   <script>
     const rid = param('r') || '';
     const $ = (id) => document.getElementById(id);
@@ -89,10 +89,10 @@
         const btn = sold ? '<span class="sold-pill">Sold out</span>' : open ? `<button class="add ${q ? 'qty' : ''}" type="button" tabindex="-1" aria-label="${q ? q + ' in cart. ' : ''}Add ${esc(m.name)}">${q ? q : '+'}</button>` : '';
         const photo = photoOf(m); // t182: no photo = no image area (never a stock burger)
         const side = photo
-          ? `<div class="side"><img class="thumb" src="${esc(photo)}" alt="" loading="lazy" /><span class="price-tag">${money(Math.round(m.price * 100))}</span>${btn}</div>`
-          : `<div class="side"><div class="thumb blank" aria-hidden="true"></div><span class="price-tag">${money(Math.round(m.price * 100))}</span>${btn}</div>`;
+          ? `<div class="side"><img class="thumb" src="${esc(photo)}" alt="" loading="lazy" /><span class="price-tag">${menuPrice(Math.round(m.price * 100))}</span>${btn}</div>`
+          : `<div class="side"><div class="thumb blank" aria-hidden="true"></div><span class="price-tag">${menuPrice(Math.round(m.price * 100))}</span>${btn}</div>`;
         return `<div class="item has-img ${open ? '' : 'off'} ${sold ? 'soldout' : ''}" ${sold ? 'aria-label="' + esc(m.name) + ', sold out"' : `data-item="${esc(m.id)}"`} ${open && !sold ? 'role="button" tabindex="0"' : ''}>
-          <div class="txt"><div class="nm">${esc(m.name)}</div>${m.description ? `<p class="desc">${esc(m.description)}</p>` : ''}<div class="pr">${money(Math.round(m.price * 100))}</div></div>${side}</div>`;
+          <div class="txt"><div class="nm">${esc(m.name)}</div>${m.description ? `<p class="desc">${esc(m.description)}</p>` : ''}<div class="pr">${menuPrice(Math.round(m.price * 100))}</div></div>${side}</div>`;
       };
       $('menu').innerHTML = cats.map((c) => `<h2 class="cat ${cats.length > 1 ? '' : 'single'}" id="${slugOf(c)}">${esc(c)}</h2>`
         + restaurant.menu.filter((m) => catOf(m) === c).map(row).join('')).join('')
@@ -152,7 +152,7 @@
       const cred = m.image_credit && m.image_credit.required !== false && (m.image_credit.label || [m.image_credit.photographer, m.image_credit.source, m.image_credit.license].filter(Boolean).join(' · '));
       $('s-credit').hidden = !cred;
       $('s-credit').textContent = cred || '';
-      $('s-price').textContent = money(Math.round(m.price * 100));
+      $('s-price').textContent = menuPrice(Math.round(m.price * 100));
       $('s-note').value = ''; paintNoteCount();
       paintSheet();
       $('scrim').classList.add('on'); $('sheet').classList.add('on'); $('sheet').setAttribute('aria-hidden', 'false');
@@ -160,7 +160,7 @@
     }
     function paintSheet() {
       $('s-qty').textContent = sheetQty;
-      $('s-add').textContent = `Add to cart · ${money(Math.round(sheetItem.price * 100) * sheetQty)}`;
+      $('s-add').textContent = `Add to cart · ${menuPrice(Math.round(sheetItem.price * 100) * sheetQty)}`;
     }
     function closeSheet() {
       $('scrim').classList.remove('on'); $('sheet').classList.remove('on'); $('sheet').setAttribute('aria-hidden', 'true');

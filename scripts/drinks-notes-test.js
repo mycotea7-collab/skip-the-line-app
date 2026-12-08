@@ -148,7 +148,7 @@ const EXPECT = [2, 2.5, 2, 3, 1.5, 2.25, 4, 2];
         await p.fill('#add [name=name]', 'Pop'); await p.fill('#add [name=price]', 'two'); await p.click('#add .add-go'); await sleep(300);
         check(`phone ${w}px: bad price shows a plain message`, /price for Pop/.test(await p.textContent('#menu-msg')), true);
         // add Pop 2.00 under Drinks
-        await p.fill('#add [name=price]', '2.00'); await p.fill('#add [name=category]', 'Drinks'); await p.click('#add .add-go'); await sleep(1200);
+        await p.fill('#add [name=price]', '2.00'); await p.click('#cat-chips [data-cat="Drinks"]'); await p.click('#add .add-go'); await sleep(1200);
         const pops = (await menuOf('restaurant-1')).filter((m) => m.name === 'Pop' && m.category === 'Drinks' && m.price === 2);
         check(`phone ${w}px: "Pop" 2.00 under Drinks is added and saved`, pops.length >= 1, true);
         check(`phone ${w}px: success message shown, form cleared`, [/Added Pop/.test(await p.textContent('#menu-msg')), await p.inputValue('#add [name=name]')], [true, '']);

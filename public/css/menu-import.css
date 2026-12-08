@@ -53,3 +53,5 @@ body.mi-open { overflow: hidden; }
 .mi-sheet .mi-desc { font-size: 15px; font-weight: 400; color: #E8E8E8; }
 .mi-sheet .mi-warn { margin: 0; color: #F0C14A; font-size: .85rem; font-weight: 600; }
 @media (min-width: 640px) { .mi-sheet { background: rgba(0, 0, 0, .7); } .mi-sheet::before { display: none; } .mi-sheet .mi-body, .mi-sheet .mi-head { max-width: 560px; margin-left: auto; margin-right: auto; background-color: #121212; } .mi-sheet .mi-body { min-height: calc(100vh - 70px); } }
+.mi-sheet .mi-row.mi-bad { border-color: #E3262F; box-shadow: 0 0 0 1px #E3262F inset; }
+.mi-sheet .mi-row.mi-bad .mi-price .mi-in { border-color: #E3262F; }

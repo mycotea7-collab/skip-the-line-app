@@ -257,7 +257,8 @@ body.portal .mrow [data-price], body.portal .mrow [data-sp] { grid-area: price; 
 body.portal .mrow .stockbtn { grid-area: stock; min-height: 44px; border-radius: 10px; font-size: .85rem; font-weight: 700; background: var(--ok-tint); color: var(--ok); border: 1px solid rgba(61, 204, 122, .45); }
 body.portal .mrow .stockbtn.out { background: var(--red-tint); color: var(--red-light); border-color: var(--red-line); }
 body.portal .mrow .x { grid-area: del; width: 40px; min-height: 44px; padding: 0; background: transparent; color: var(--muted); border: 0; font-size: 1.1rem; }
-body.portal .mrow.setup-row [data-sp] { grid-column: 2 / 4; }
+body.portal .mrow.setup-row [data-sp] { grid-column: 2; }
+body.portal .mrow .wiz-cat { grid-area: stock; min-height: 44px; font-size: 16px; min-width: 0; width: 100%; }
 body.portal .mrow.setup-row [data-sdel] { grid-area: del; }
 body.portal .mrow .desc { grid-area: desc; color: #ddd; min-height: 42px; font-size: .9rem; }
 body.portal .mrow .photo-actions { grid-area: pa; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -380,7 +381,7 @@ body.portal > header.brand { position: relative; z-index: 1; }
 /* ---------- t182: "Add an item" form: its own clean phone layout (the shared .mrow grid squeezed the name box to ~64px) ---------- */
 body.portal .add-jump { margin: 0 0 12px; min-height: 52px; }
 body.portal form.addrow {
-  display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: "title title" "name name" "price cat" "desc desc" "go go";
+  display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: "title title" "name name" "price price" "cat cat" "desc desc" "go go";
   gap: 10px; margin: 12px 0 0; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
 }
 body.portal form.addrow .add-title { grid-area: title; margin: 0; font-size: 1rem; }
@@ -391,3 +392,13 @@ body.portal form.addrow .f-cat { grid-area: cat; } body.portal form.addrow .f-de
 body.portal form.addrow input { width: 100%; min-width: 0; min-height: 48px; font-size: 16px; box-sizing: border-box; }
 body.portal form.addrow .add-go { grid-area: go; width: 100%; min-height: 54px; padding: 0 16px; font-size: 1.05rem; font-weight: 800; }
 body.portal #menu-msg { scroll-margin-bottom: 110px; }
+
+/* ---------- t182b: category chips ---------- */
+body.portal form.addrow .f-cat { grid-area: cat; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+body.portal form.addrow .f-cat .lbl { font-size: .8rem; color: var(--muted); font-weight: 600; }
+body.portal .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+body.portal .chips .chip { min-height: 44px; padding: 0 16px; border-radius: 999px; background: var(--surface-2, #242424); color: #F2F2F2; border: 1px solid var(--line, #2C2C2C); font-size: 1rem; font-weight: 600; width: auto; }
+body.portal .chips .chip.on { background: #E3262F; border-color: #E3262F; color: #fff; }
+body.portal form.addrow #cat-other[hidden] { display: none; }
+body.portal .sample-bar { margin: 0 0 12px; }
+body.portal .sample-bar button { min-height: 44px; }

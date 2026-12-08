@@ -295,11 +295,23 @@ function parsePrice(v) {
   return /^-?\d*\.?\d+$|^-?\d+\.$/.test(norm) ? Number(norm) : NaN;
 }
 
-function normaliseMenu(menu) {
+let stockIdSet = null;
+const randSuffix = () => Math.random().toString(36).slice(2, 6).padEnd(4, '0');
+
+/**
+ * Items the owner types get their own unique id. An id is never a stock sample id ("lemonade", "fries"...),
+ * so "Lemonade" typed by an owner can never be mistaken for the leftover sample. { stable: true } is for the seed data only.
+ */
+function normaliseMenu(menu, opts = {}) {
   if (!Array.isArray(menu)) throw Object.assign(new Error('menu must be a list.'), { status: 400 });
   const used = new Set();
+  const stock = opts.stable ? new Set() : (stockIdSet || (stockIdSet = require('./demoSeed').stockIds()));
   return menu.map((i) => {
     let id = typeof i.id === 'string' && i.id.trim() ? i.id.trim().slice(0, 60) : slug(i.name);
+    if (!(typeof i.id === 'string' && i.id.trim()) && !opts.stable) {
+      // New item: a readable id plus a short random tail when the plain one is a stock id or already used.
+      if (stock.has(id) || used.has(id)) id = `${id.slice(0, 34)}-${randSuffix()}`;
+    }
     while (used.has(id)) id += '-2';
     used.add(id);
     return {
