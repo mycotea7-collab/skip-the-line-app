@@ -886,3 +886,45 @@ body.cust .get-app-link {
   display: block; width: 100%; margin-top: 10px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--gold-line);
   border-radius: 10px; background: transparent; color: var(--gold-light); font: 600 14px 'Inter', system-ui, sans-serif; cursor: pointer;
 }
+
+/* ---------- t181b: install card under "Who's cooking"; quieter bottom login box ---------- */
+body.cust .install-card { margin: 10px 12px 12px; }
+body.cust.shop main.wrap { padding-bottom: 20px; }
+body.cust .home-foot-links { margin-top: 8px; }
+body.cust .staff-logins a::after { color: var(--muted); }
+body.cust .get-app-link {
+  min-height: 44px; margin-top: 6px; border: 0; border-radius: 0; background: transparent;
+  color: var(--gold-light); font-weight: 600; text-decoration: underline; text-underline-offset: 3px;
+}
+
+/* ---------- t181b: light theme contrast on the customer pages ----------
+   Several look A rules hard-code white / near-white text (#fff, #E6E6E6, #EDEDED) for the charcoal
+   background. In light mode that text sits on white and is nearly invisible. Only light mode changes. */
+html[data-theme="light"] body.cust h2.sec,
+html[data-theme="light"] body.cust .store .name,
+html[data-theme="light"] body.cust .where h2 { color: var(--ink); }
+html[data-theme="light"] body.cust .where-lead,
+html[data-theme="light"] body.cust .where .stub p.where-status,
+html[data-theme="light"] body.cust .where-status:not(.ok):not(.error),
+html[data-theme="light"] body.cust .store .meta .cu,
+html[data-theme="light"] body.cust .blk.loc #gps-status,
+html[data-theme="light"] body.cust .blk.loc label { color: #3A3A3A; }
+html[data-theme="light"] body.cust .where-fallback,
+html[data-theme="light"] body.cust .where .stub p.where-fallback { color: var(--ink); }
+html[data-theme="light"] body.cust .where-fallback b { color: var(--ink); }
+html[data-theme="light"] body.cust .where .btn.line,
+html[data-theme="light"] body.cust .blk.loc .gps-btn.line { color: var(--ink); }
+/* Order placed / tracking pages */
+html[data-theme="light"] body.cust .placed h1,
+html[data-theme="light"] body.cust .done-code b,
+html[data-theme="light"] body.cust .done-link button,
+html[data-theme="light"] body.track.cust .share-card b,
+html[data-theme="light"] body.track.cust .copy-row button { color: var(--ink); }
+html[data-theme="light"] body.cust .done-sub,
+html[data-theme="light"] body.cust .done-eta,
+html[data-theme="light"] body.cust .done-link input,
+html[data-theme="light"] body.cust .done-code,
+html[data-theme="light"] body.track.cust .track-sub,
+html[data-theme="light"] body.track.cust .map-legend,
+html[data-theme="light"] body.track.cust .share-card,
+html[data-theme="light"] body.track.cust .copy-row input { color: #3A3A3A; }
