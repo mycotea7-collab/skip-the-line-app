@@ -22,13 +22,13 @@
     window.__stlInstallPrompt = null;
     window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__stlInstallPrompt = e; window.dispatchEvent(new Event('stl-install-ready')); });
   </script>
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t180" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t181" />
   <title>Skip the Line | Festival food, brought to you</title>
   <meta name="description" content="Skip the Line: order from the festival's restaurants and have it brought to you. Flat $10 delivery, no account needed." />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t;var l=new URLSearchParams(location.search).get("look")||localStorage.getItem("stl-look");if(l&&/^[abcd]$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
-  <link rel="stylesheet" href="/css/shop.css?v=t172" />
-  <link rel="stylesheet" href="/css/campside.css?v=t180" />
-  <link rel="stylesheet" href="/css/premium.css?v=t180" />
+  <link rel="stylesheet" href="/css/shop.css?v=t181" />
+  <link rel="stylesheet" href="/css/campside.css?v=t181" />
+  <link rel="stylesheet" href="/css/premium.css?v=t181" />
 </head>
 <body class="shop cust">
   <header class="bar"><div class="wrap"><a class="brand-name" href="/">Skip the Line</a><span class="fee" id="fee-pill">$10 flat delivery</span></div></header>
@@ -79,7 +79,7 @@
     <!-- Add to home screen (t179). Shown under the restaurants so they stay above the fold.
          Android/Chrome: one tap opens the install prompt. iPhone/iPad: opens the Share steps. -->
     <aside class="install-card" id="install-card" aria-label="Add SKIP THE LINE to your home screen" hidden>
-      <img class="install-icon" src="/img/icon-192.png?v=t180" alt="" width="40" height="40" />
+      <img class="install-icon" src="/img/icon-192.png?v=t181" alt="" width="40" height="40" />
       <div class="install-copy"><b>Get the app</b><span>Add SKIP THE LINE to your home screen</span></div>
       <button type="button" class="install-go" id="install-go">Add</button>
       <button type="button" class="install-x" id="install-x" aria-label="Not now">&#10005;</button>
@@ -88,7 +88,7 @@
   <div class="install-sheet" id="install-sheet" role="dialog" aria-modal="true" aria-labelledby="install-sheet-h" hidden>
     <div class="install-sheet-card">
       <div class="install-sheet-top">
-        <img src="/img/icon-192.png?v=t180" alt="" width="44" height="44" />
+        <img src="/img/icon-192.png?v=t181" alt="" width="44" height="44" />
         <div><h2 id="install-sheet-h">Add SKIP THE LINE to your Home Screen</h2><p>Opens like an app, straight to ordering.</p></div>
       </div>
       <ol class="install-steps" id="install-steps-ios">
@@ -106,6 +106,15 @@
       <button type="button" class="install-sheet-close" id="install-sheet-close">Got it</button>
     </div>
   </div>
+  <!-- t181: staff logins + a permanent "Get the app" link, at the very bottom so the customer flow stays clean. -->
+  <section class="home-foot-links" aria-label="Staff logins and app">
+    <nav class="staff-logins" aria-label="Staff logins">
+      <a href="/r"><span>For restaurants:</span> <b>Restaurant login</b></a>
+      <a href="/d"><span>For drivers:</span> <b>Driver login</b></a>
+      <a href="/admin/login"><b>Admin</b></a>
+    </nav>
+    <button type="button" class="get-app-link" id="get-app-link">&#8681; Get the app: add SKIP THE LINE to your home screen</button>
+  </section>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <nav class="tabbar" aria-label="App">
     <a href="/" aria-current="page"><span class="ticon" aria-hidden="true">🍽</span>Order</a>
@@ -123,7 +132,7 @@
       <span id="cart-name">View cart</span><span class="count" id="cart-count">0</span><span id="cart-total">$0.00</span>
     </a>
   </div>
-  <script src="/js/common.js?v=t180"></script>
+  <script src="/js/common.js?v=t181"></script>
   <script>
     let all = [], eventId = null, feeText = '$10', openId = null, lastCartRid = null, lastSig = '';
     const menus = {};            // restaurant id -> full menu (loaded the first time its row opens)
@@ -341,7 +350,8 @@
       const standalone = () => (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: minimal-ui)').matches)) || navigator.standalone === true;
       const ua = navigator.userAgent || '';
       const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-      const mobile = ios || /Android|Mobile|Silk|Kindle|Opera Mini/i.test(ua) || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) <= 820 && !/Windows NT|CrOS/.test(ua));
+      // t181: no device detection. Chrome's "Desktop site" on Android sends a desktop UA and can report a
+      // 980px screen, which hid the card. The card now shows in every browser that isn't the installed app.
       const snoozed = () => { try { return Number(localStorage.getItem(KEY) || 0) > Date.now(); } catch { return false; } };
       const snooze = () => { try { localStorage.setItem(KEY, String(Date.now() + FOURTEEN_DAYS)); } catch { /* private mode */ } };
       let installed = false;
@@ -355,7 +365,7 @@
       };
       const update = () => {
         const canPrompt = Boolean(window.__stlInstallPrompt);
-        card.hidden = installed || standalone() || snoozed() || !(mobile || canPrompt);
+        card.hidden = installed || standalone() || snoozed();
         if (!sheet.hidden) setSteps();
       };
       const openSheet = () => { setSteps(); sheet.hidden = false; document.getElementById('install-sheet-close').focus(); };
@@ -379,6 +389,11 @@
       });
       document.getElementById('install-sheet-now').addEventListener('click', async () => { closeSheet(); await runPrompt(); });
       document.getElementById('install-x').addEventListener('click', () => { snooze(); update(); });
+      // Permanent footer link: works even when the card was closed (snoozed) or the browser is the installed app.
+      document.getElementById('get-app-link').addEventListener('click', async () => {
+        if (await runPrompt()) return;
+        openSheet();
+      });
       document.getElementById('install-sheet-close').addEventListener('click', closeSheet);
       sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); });
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheet.hidden) closeSheet(); });

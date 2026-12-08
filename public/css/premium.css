@@ -868,3 +868,21 @@ body.cust .install-sheet-now {
   font: 700 16px 'Inter', system-ui, sans-serif; cursor: pointer;
 }
 body.cust .install-sheet-now + .install-sheet-close { background: transparent; border: 1px solid var(--line); color: var(--ink); }
+
+/* ---------- t181: homepage bottom links (staff logins + permanent Get the app) ---------- */
+body.cust .home-foot-links {
+  margin: 28px 16px 0; padding: 14px 12px; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--surface); font-family: 'Inter', system-ui, sans-serif;
+}
+body.cust .staff-logins { display: grid; gap: 6px; }
+body.cust .staff-logins a {
+  display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: 10px;
+  background: var(--surface-2); color: var(--ink); text-decoration: none; font-size: 14px;
+}
+body.cust .staff-logins a span { color: var(--muted); }
+body.cust .staff-logins a b { color: var(--ink); font-weight: 700; }
+body.cust .staff-logins a::after { content: '›'; margin-left: auto; color: var(--gold-light); font-size: 18px; }
+body.cust .get-app-link {
+  display: block; width: 100%; margin-top: 10px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--gold-line);
+  border-radius: 10px; background: transparent; color: var(--gold-light); font: 600 14px 'Inter', system-ui, sans-serif; cursor: pointer;
+}
