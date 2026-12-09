@@ -171,7 +171,7 @@ const FRIES = { id: 'plainfries', name: 'Fries', price: 4, category: 'Sides' };
     check('every display escapes option labels', [
       /esc\(x\.label \|\| x\.name\)/.test(src('restaurant.html')), /esc\(x\.label \|\| x\.name\)/.test(src('driver.html')), /esc\(x\.label \|\| x\.name\)/.test(src('order.html')),
       /esc\(x\.text \|\| 'Choice no longer offered'\)/.test(src('checkout.html')), /esc\(x\.label \|\| x\.name\)/.test(src('js/common.js')), /i\.options\.map\(\(x\) => x\.label \|\| x\.name\)/.test(src('admin.html')) && /esc\(i\.qty \+ '× ' \+ i\.name \+/.test(src('admin.html'))], [true, true, true, true, true, true]);
-    check('build is t183b (sw cache + label)', [/const CACHE = 'stl-t183b';/.test(src('sw.js')), /APP_BUILD = 't183b'/.test(src('js/common.js'))], [true, true]);
+    check('build is t183c (sw cache + label)', [/const CACHE = 'stl-t183c';/.test(src('sw.js')), /APP_BUILD = 't183c'/.test(src('js/common.js'))], [true, true]);
 
     // ---------- browser ----------
     if (!chromium || !exe) { console.log('SKIP  browser checks (no Playwright/Chrome)'); }
@@ -289,19 +289,46 @@ const FRIES = { id: 'plainfries', name: 'Fries', price: 4, category: 'Sides' };
         lines: [...document.querySelectorAll('#lines .item')].map((it) => ({ name: it.querySelector('.nm').childNodes[0].textContent, stale: it.classList.contains('stale'), flag: it.querySelector('.line-stale b') ? it.querySelector('.line-stale b').textContent : '', reason: it.querySelector('.line-stale span') ? it.querySelector('.line-stale span').textContent : '', edit: (it.querySelector('.line-edit') || {}).textContent || '', remove: Boolean(it.querySelector('.line-remove')), price: it.querySelector('.pr').textContent })),
         sub: document.getElementById('t-sub').textContent, total: document.getElementById('t-total').textContent, placeDisabled: document.getElementById('place').disabled, err: document.getElementById('place-err').textContent,
       }));
-      check('t183b #1: checkout still shows every line; the two stale ones are flagged "No longer available: choose again"', ck.lines.map((l) => [l.name, l.stale, l.flag]), [['Smash Burger', true, 'No longer available: choose again'], ['Smash Burger', false, ''], ['Item no longer on the menu', true, 'No longer available: choose again']]);
+      check('t183b #1: checkout still shows every line; the two stale ones are flagged "No longer available: choose again"', ck.lines.map((l) => [l.name, l.stale, l.flag]), [['Smash Burger', true, 'No longer available: choose again'], ['Smash Burger', false, ''], ['Item no longer on the menu', true, 'No longer on the menu, remove it to continue.']]);
       check('t183b #1: flagged lines say why, offer Edit (Choose again) when the item exists, and Remove', ck.lines.map((l) => [l.reason, l.edit, l.remove, l.price]), [['"Bacon" is sold out.', 'Choose again', true, '$13.50'], ['', 'Edit', false, '$10.00'], ['This item is no longer on the menu.', '', true, '—']]);
       check('t183b #1: totals count only the good line ($10.00 food) and Place order is disabled with a message', [ck.sub, ck.placeDisabled, /2 items in your cart are no longer available/.test(ck.err)], ['$10.00', true, true]);
       // remove the deleted pop line, then fix the bacon line via Choose again
       await bp.click('#lines .item:nth-child(3) .line-remove'); await sleep(600);
       await bp.click('#lines .item:nth-child(1) .line-edit'); await bp.waitForSelector('#sheet.on'); await sleep(300);
-      // the sold-out Bacon stays ticked but can still be unticked; Add then saves the line without it
-      await bp.evaluate(() => { const i = document.querySelector('input[data-k="addons:bacon"]'); i.checked = false; i.dispatchEvent(new Event('change', { bubbles: true })); });
+      // t183c: Choose again drops the sold-out Bacon by itself; the sold-out choice is disabled and a notice explains why
+      const again = await bp.evaluate(() => { const i = document.querySelector('input[data-k="addons:bacon"]'); const d = document.getElementById('s-dropped'); return { baconOn: i.checked, baconDisabled: i.disabled, notice: d.hidden ? '' : d.textContent, add: document.getElementById('s-add').textContent }; });
+      check('t183c: Choose again opens with the sold-out Bacon unticked and disabled, with a notice', [again.baconOn, again.baconDisabled, /sold out or no longer offered, so we removed it/.test(again.notice), again.add.startsWith('Update cart')], [false, true, true, true]);
       await bp.click('#s-add'); await bp.waitForURL(/checkout\.html/); await bp.waitForSelector('#lines .item'); await sleep(800);
       const ck2 = await bp.evaluate(() => ({ n: document.querySelectorAll('#lines .item').length, stale: document.querySelectorAll('#lines .item.stale').length, placeDisabled: document.getElementById('place').disabled, sub: document.getElementById('t-sub').textContent, cart: JSON.parse(localStorage.getItem('cart-restaurant-1')).lines.length }));
-      check('t183b #1: after Remove + Choose again (unticking the sold-out Bacon) nothing is flagged, totals are right ($12 + $10) and Place order works again', ck2, { n: 2, stale: 0, placeDisabled: false, sub: '$22.00', cart: 2 });
+      check('t183b #1: after Remove + Choose again (sold-out Bacon dropped) nothing is flagged, totals are right ($12 + $10) and Place order works again', ck2, { n: 2, stale: 0, placeDisabled: false, sub: '$22.00', cart: 2 });
       check('t183b browser: no page errors', berrs, []);
       await bctx.close();
+      await saveMenu(menu);
+
+      // ---------- t183c: Choose again when a REQUIRED pick (Size) was sold out ----------
+      const cctx = await br.newContext(phone);
+      const cp = await cctx.newPage();
+      const cerrs = []; cp.on('pageerror', (e) => cerrs.push(String(e)));
+      await cp.goto(`${B}/menu.html?r=restaurant-1&item=burger`); await cp.waitForSelector('#sheet.on');
+      await cp.click('input[data-k="size:double"]'); await cp.click('#s-add'); await sleep(300);
+      await cp.goto(`${B}/menu.html?r=restaurant-1&item=plainfries`); await cp.waitForSelector('#sheet.on'); await cp.click('#s-add'); await sleep(300);
+      const sizeOut = menu.map((m) => (m.id === 'burger' ? { ...m, option_groups: m.option_groups.map((g) => ({ ...g, options: g.options.map((o) => (o.id === 'double' ? { ...o, available: false } : o)) })) } : m.id === 'plainfries' ? { ...m, available: false } : m));
+      await saveMenu(sizeOut);
+      await cp.goto(`${B}/checkout.html?r=restaurant-1`); await cp.waitForSelector('#lines .item'); await sleep(800);
+      const flags = await cp.evaluate(() => [...document.querySelectorAll('#lines .item')].map((it) => [it.querySelector('.nm').childNodes[0].textContent, it.querySelector('.line-stale b') ? it.querySelector('.line-stale b').textContent : '', (it.querySelector('.line-edit') || {}).textContent || '', Boolean(it.querySelector('.line-remove'))]));
+      check('t183c: stale line with options says "choose again" + Choose again; stale plain item says "remove it to continue" and only offers Remove', flags,
+        [['Smash Burger', 'No longer available: choose again', 'Choose again', true], ['Fries', 'No longer available, remove it to continue.', '', true]]);
+      await cp.click('#lines .line-edit'); await cp.waitForSelector('#sheet.on'); await sleep(300);
+      const cs = await cp.evaluate(() => ({ double: document.querySelector('input[data-k="size:double"]').checked, doubleDisabled: document.querySelector('input[data-k="size:double"]').disabled, badge: document.querySelector('.og[data-g="size"] .og-badge').textContent }));
+      check('t183c: Choose again drops the sold-out required Size pick: unticked, disabled, badge "Required" (not Done)', cs, { double: false, doubleDisabled: true, badge: 'Required' });
+      await cp.click('#s-add'); await sleep(600);
+      const blocked = await cp.evaluate(() => ({ open: document.getElementById('sheet').classList.contains('on'), flag: document.querySelector('.og[data-g="size"]').classList.contains('flag') }));
+      check('t183c: Update without a new size is blocked and flags the Size group', blocked, { open: true, flag: true });
+      await cp.click('input[data-k="size:single"]'); await cp.click('#s-add'); await cp.waitForURL(/checkout\.html/); await cp.waitForSelector('#lines .item'); await sleep(800);
+      const fixed = await cp.evaluate(() => ({ stale: document.querySelectorAll('#lines .item.stale').length, opts: (document.querySelector('#lines .item .line-opts') || {}).textContent || '', cart: JSON.parse(localStorage.getItem('cart-restaurant-1')).lines.map((l) => l.opts) }));
+      check('t183c: after picking Single the burger line is fixed (Fries still flagged, removable)', [fixed.opts, fixed.cart[0], fixed.stale], ['Single', ['size:single'], 1]);
+      check('t183c browser: no page errors', cerrs, []);
+      await cctx.close();
       await saveMenu(menu);
 
       // admin item sheet: Options button opens the same editor; saved with the item

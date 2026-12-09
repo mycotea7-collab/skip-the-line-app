@@ -59,3 +59,17 @@ body .oe-sheet .oe-price input:focus { box-shadow: none; }
 body .oe-sheet .oe-upto { font-size: 15px; letter-spacing: 0; }
 body .oe-sheet .oe-upto select { width: auto; min-width: 90px; }
 body .oe-sheet .oe-x { padding: 0; min-height: 48px; }
+
+/* t183c: iPhone WebKit draws <select> with the page's colour scheme. In light theme that made the "Up to" select
+   white with white text. Force a dark control with white text in both themes, with our own arrow. */
+body .oe-sheet { color-scheme: dark; }
+body .oe-sheet .oe-upto select, body .oe-sheet select {
+  color-scheme: dark;
+  -webkit-appearance: none; appearance: none;
+  background-color: #121212; color: #fff; -webkit-text-fill-color: #fff;
+  border: 1px solid #444;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23FFFFFF' stroke-width='1.8'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; background-size: 12px 8px;
+}
+body .oe-sheet select option { background-color: #1A1A1A; color: #fff; }

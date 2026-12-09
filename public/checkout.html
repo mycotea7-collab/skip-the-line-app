@@ -14,14 +14,14 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t183b" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t183c" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Checkout | Skip the Line</title>
   <meta name="description" content="Checkout for your Skip the Line festival food order." />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t;var l=new URLSearchParams(location.search).get("look")||localStorage.getItem("stl-look");if(l&&/^[abcd]$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
-  <link rel="stylesheet" href="/css/shop.css?v=t183b" />
-  <link rel="stylesheet" href="/css/campside.css?v=t183b" />
-  <link rel="stylesheet" href="/css/premium.css?v=t183b" />
+  <link rel="stylesheet" href="/css/shop.css?v=t183c" />
+  <link rel="stylesheet" href="/css/campside.css?v=t183c" />
+  <link rel="stylesheet" href="/css/premium.css?v=t183c" />
 </head>
 <body class="shop has-sticky cust">
   <header class="bar"><div class="wrap"><a class="back" id="back" href="/" aria-label="Back to menu">‹</a><span class="grow">Your order</span></div></header>
@@ -108,7 +108,7 @@
     </section>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t183b"></script>
+  <script src="/js/common.js?v=t183c"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const MORGANTOWN = { lat: 39.6295, lng: -79.9559 };
@@ -163,8 +163,11 @@
         const unit = m ? Opt.unitCents(m, l.opts) : 0;
         const price = bad && !m ? '<span class="stale-price">—</span>' : `<span class="${bad ? 'stale-price' : ''}">${menuPrice(unit * l.qty)}</span>`;
         const name = m ? m.name : 'Item no longer on the menu';
-        const flag = bad ? `<div class="line-stale" role="status"><b>No longer available: choose again</b><span>${esc(bad)}</span></div>` : '';
         const editHref = m && !Opt.unavailable(m) ? `<a class="line-edit" href="${esc(menuUrl + (menuUrl.includes('?') ? '&' : '?') + 'edit=' + idx)}">${bad ? 'Choose again' : 'Edit'}</a>` : '';
+        // Plain items (no options to change) or items that are gone / unavailable can only be removed, so don't say "choose again".
+        const canChoose = Boolean(editHref && bad);
+        const flagTitle = canChoose ? 'No longer available: choose again' : m ? 'No longer available, remove it to continue.' : 'No longer on the menu, remove it to continue.';
+        const flag = bad ? `<div class="line-stale" role="status"><b>${flagTitle}</b><span>${esc(bad)}</span></div>` : '';
         const remove = bad ? `<button type="button" class="line-remove" data-remove="${idx}">Remove</button>` : '';
         const stepper = bad
           ? `<div class="stepper-qty off" aria-label="Quantity ${l.qty}"><span>${l.qty}</span></div>`
@@ -181,7 +184,8 @@
       const btn = $('place');
       if (n || quote.all_unavailable) {
         btn.disabled = true;
-        $('place-err').textContent = n ? `${n} item${n === 1 ? '' : 's'} in your cart ${n === 1 ? 'is' : 'are'} no longer available. Choose again or remove ${n === 1 ? 'it' : 'them'} to place your order.` : 'Nothing in your cart can be ordered right now.';
+        const anyChoose = cart.lines.some((l, i) => stale[i] && menuById().get(l.id) && !Opt.unavailable(menuById().get(l.id)));
+        $('place-err').textContent = n ? `${n} item${n === 1 ? '' : 's'} in your cart ${n === 1 ? 'is' : 'are'} no longer available. ${anyChoose ? 'Choose again or remove' : 'Remove'} ${n === 1 ? 'it' : 'them'} to place your order.` : 'Nothing in your cart can be ordered right now.';
       } else if (btn.disabled && /no longer available|can be ordered/.test($('place-err').textContent)) {
         btn.disabled = false; $('place-err').textContent = '';
       }
