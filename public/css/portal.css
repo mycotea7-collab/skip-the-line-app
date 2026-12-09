@@ -402,3 +402,10 @@ body.portal .chips .chip.on { background: #E3262F; border-color: #E3262F; color:
 body.portal form.addrow #cat-other[hidden] { display: none; }
 body.portal .sample-bar { margin: 0 0 12px; }
 body.portal .sample-bar button { min-height: 44px; }
+
+/* ---------- t182d: wizard rows: category on its own full-width line so "Drinks"/"Desserts" never clip ---------- */
+body.portal .mrow.setup-row { grid-template-columns: 64px minmax(0, 1fr) 40px !important; grid-template-areas: "img name name" "img price del" "img cat del" "desc desc desc" "pa pa pa" "cr cr cr" !important; }
+body.portal .mrow.setup-row .photo-preview, body.portal .mrow.setup-row .photo-empty { width: 64px; height: 64px; }
+body.portal .mrow.setup-row [data-sp] { grid-column: auto; grid-area: price; }
+body.portal .mrow.setup-row .wiz-cat { grid-area: cat; width: 100%; }
+body.portal .mrow.setup-row [data-sdel] { grid-area: del; align-self: center; }

@@ -23,15 +23,15 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t182c" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t182d" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Admin hub | Skip the Line</title>
   <meta name="description" content="Organizer staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t182c" />
-  <link rel="stylesheet" href="/css/campside.css?v=t182c" />
-  <link rel="stylesheet" href="/css/menu-import.css?v=t182c" />
+  <link rel="stylesheet" href="/css/style.css?v=t182d" />
+  <link rel="stylesheet" href="/css/campside.css?v=t182d" />
+  <link rel="stylesheet" href="/css/menu-import.css?v=t182d" />
   <style>
     .pin-row { margin: 0 0 10px; } .pin-row .row-2 { margin: 6px 0; } .pin-row .flex { align-items: center; gap: 10px; flex-wrap: wrap; } .pin-row .pin-msg { font-size: .85rem; }
     .pills .s { display: none; }
@@ -390,8 +390,8 @@
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <div id="print-area" hidden></div>
 
-  <script src="/js/common.js?v=t182c"></script>
-  <script src="/js/menu-import.js?v=t182c"></script>
+  <script src="/js/common.js?v=t182d"></script>
+  <script src="/js/menu-import.js?v=t182d"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     let state = { events: null, slots: [], map: null };
@@ -685,7 +685,7 @@
           <button type="button" class="menu-row" data-edit-item="${i}">
             ${thumb}
             <div><div class="nm">${esc(m.name || 'Untitled')}</div>${sold}${m.description ? `<div class="muted">${esc(m.description)}</div>` : ''}</div>
-            <div class="price">${m.price != null && m.price !== '' ? ('$' + Number(m.price).toFixed(2)) : ''}</div>
+            <div class="price">${m.price != null && m.price !== '' ? menuPrice(Math.round(Number(m.price) * 100)) : ''}</div>
           </button>
           <div class="row-actions">
             <button type="button" class="small secondary" data-move="${i}" data-dir="-1" aria-label="Move up">▲</button>

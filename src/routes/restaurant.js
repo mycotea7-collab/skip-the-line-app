@@ -187,6 +187,19 @@ router.put('/:rid/menu', (req, res) => {
     // Nothing is ever dropped implicitly: the menu saved is exactly the menu sent.
     // Sample items go only through POST /menu/remove-samples.
     const menu = events.normaliseMenu(req.body && req.body.menu);
+    // The first-run wizard sends replace:true (it replaces the whole menu). If that would drop real items that are not
+    // untouched samples and that are not in the new list, refuse unless the owner explicitly confirmed (confirm_drop:true).
+    if (req.body && req.body.replace === true && req.body.confirm_drop !== true) {
+      const sent = new Set(menu.map((m) => m.id));
+      const samples = new Set(demoSeed.untouchedSampleIds(s.r, s.r.menu || []));
+      const dropped = (s.r.menu || []).filter((m) => !sent.has(m.id) && !samples.has(m.id));
+      if (dropped.length) {
+        return res.status(409).json({
+          error: `Saving would remove ${dropped.length} item${dropped.length === 1 ? '' : 's'} that ${dropped.length === 1 ? 'is' : 'are'} on your menu now: ${dropped.map((m) => m.name).join(', ')}. Confirm to remove ${dropped.length === 1 ? 'it' : 'them'}, or add ${dropped.length === 1 ? 'it' : 'them'} back.`,
+          code: 'confirm_drop', dropped: dropped.map((m) => ({ id: m.id, name: m.name })),
+        });
+      }
+    }
     const fields = { menu };
     const saved = events.updateRestaurant(s.eventId, s.rid, fields);
     res.json({ menu: saved.menu, listed: events.isListed(saved), sample_ids: demoSeed.untouchedSampleIds(saved, saved.menu) });

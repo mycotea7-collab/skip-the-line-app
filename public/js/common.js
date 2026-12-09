@@ -43,7 +43,7 @@ async function api(url, options = {}) {
   if (res.status === 401 && String(url).startsWith('/api/admin/') && !location.pathname.startsWith('/admin/login')) {
     location.href = `/admin/login?next=${encodeURIComponent(location.pathname + location.search)}`;
   }
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { status: res.status, data });
   return data;
 }
 
@@ -685,9 +685,10 @@ function receiptWindowLine(o) {
 }
 
 function receiptItemPrice(i) {
-  if (i.line_total_cents != null) return money(i.line_total_cents);
-  if (i.unit_price_cents != null) return money(i.unit_price_cents * (i.qty || 1));
-  if (i.price != null) return '$' + (Number(i.price) * (i.qty || 1)).toFixed(2);
+  // A $0 item reads "Free" here too (same as the customer menu).
+  if (i.line_total_cents != null) return menuPrice(i.line_total_cents);
+  if (i.unit_price_cents != null) return menuPrice(i.unit_price_cents * (i.qty || 1));
+  if (i.price != null) return menuPrice(Math.round(Number(i.price) * (i.qty || 1) * 100));
   return '';
 }
 

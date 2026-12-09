@@ -20,16 +20,16 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t182c" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t182d" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Vendor portal | Skip the Line</title>
   <meta name="description" content="Restaurant staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t182c" />
-  <link rel="stylesheet" href="/css/campside.css?v=t182c" />
-  <link rel="stylesheet" href="/css/portal.css?v=t182c" />
-  <link rel="stylesheet" href="/css/menu-import.css?v=t182c" />
+  <link rel="stylesheet" href="/css/style.css?v=t182d" />
+  <link rel="stylesheet" href="/css/campside.css?v=t182d" />
+  <link rel="stylesheet" href="/css/portal.css?v=t182d" />
+  <link rel="stylesheet" href="/css/menu-import.css?v=t182d" />
 </head>
 <body class="portal">
   <main>
@@ -147,8 +147,8 @@
     </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t182c"></script>
-  <script src="/js/menu-import.js?v=t182c"></script>
+  <script src="/js/common.js?v=t182d"></script>
+  <script src="/js/menu-import.js?v=t182d"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token');
@@ -885,17 +885,33 @@
       if (!items.length) { $('wiz-msg').textContent = 'Add at least one item and price'; return; }
       if (bads.length) { $('wiz-msg').textContent = 'Each item needs a name and a price'; return; }
       // Saving here replaces the menu. Never drop existing real items without a clear yes.
+      // The menu may have changed on the server since this page loaded (another device, admin), so ask the server now.
       const keep = new Set(items.map((m) => m.id).filter(Boolean));
-      const samples = new Set((data && data.restaurant && data.restaurant.sample_ids) || []);
-      const dropped = ((data && data.restaurant && data.restaurant.menu) || []).filter((m) => !keep.has(m.id) && !samples.has(m.id));
-      if (dropped.length && !confirm(`Saving here replaces your menu. These ${dropped.length} existing item${dropped.length === 1 ? '' : 's'} will be removed: ${dropped.map((m) => m.name).join(', ')}.\n\nRemove them?`)) {
-        $('wiz-msg').textContent = 'Nothing was changed. Add those items back, or tap Save again and confirm.';
-        return;
+      let cur = (data && data.restaurant) || {};
+      try { const fresh = await rapi(`${base()}/dashboard`); if (fresh && fresh.restaurant) { cur = fresh.restaurant; data = fresh; } } catch (x) { /* offline: fall back to what we loaded */ }
+      const samples = new Set(cur.sample_ids || []);
+      const dropped = (cur.menu || []).filter((m) => !keep.has(m.id) && !samples.has(m.id));
+      let confirmed = false;
+      const askDrop = (list) => confirm(`Saving here replaces your menu. These ${list.length} existing item${list.length === 1 ? '' : 's'} will be removed: ${list.map((m) => m.name).join(', ')}.\n\nRemove them?`);
+      if (dropped.length) {
+        confirmed = askDrop(dropped);
+        if (!confirmed) { $('wiz-msg').textContent = 'Nothing was changed. Add those items back, or tap Save again and confirm.'; return; }
       }
       $('wiz-finish').disabled = true; $('wiz-msg').textContent = '';
       try {
         await rapi(`${base()}/profile`, { method: 'PUT', body: setupImage ? { name, image: setupImage } : { name } });
-        await rapi(`${base()}/menu`, { method: 'PUT', body: { replace: true, menu: items.map((m) => ({ ...(m.id ? { id: m.id } : {}), available: m.available !== false, name: m.name.trim(), price: toPrice(m.price), description: (m.description || '').trim(), category: m.category || inferCategory(m.name) || 'Mains', image: m.image || '', image_credit: m.image_credit || undefined })) } });
+        const wizMenu = items.map((m) => ({ ...(m.id ? { id: m.id } : {}), available: m.available !== false, name: m.name.trim(), price: toPrice(m.price), description: (m.description || '').trim(), category: m.category || inferCategory(m.name) || 'Mains', image: m.image || '', image_credit: m.image_credit || undefined }));
+        try {
+          await rapi(`${base()}/menu`, { method: 'PUT', body: { replace: true, confirm_drop: confirmed, menu: wizMenu } });
+        } catch (x) {
+          // Server saw real items that would be removed (added after our check): ask, then retry only if the owner says yes.
+          if (x && x.data && x.data.code === 'confirm_drop' && !confirmed && askDrop(x.data.dropped || [])) {
+            confirmed = true;
+            await rapi(`${base()}/menu`, { method: 'PUT', body: { replace: true, confirm_drop: true, menu: wizMenu } });
+          } else if (x && x.data && x.data.code === 'confirm_drop') {
+            throw new Error('Nothing was changed. Add those items back, or tap Save again and confirm.');
+          } else throw x;
+        }
         setupOpen = false; setupSkipped = true;
         setupVisible(false);
         tab('orders');

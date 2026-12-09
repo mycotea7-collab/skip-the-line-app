@@ -235,6 +235,69 @@ const names = (m) => m.map((x) => x.name);
         await ctx.close();
       }
 
+      // ---------- t182d: stale wizard, server refusal, Free on receipts/admin, wizard category width ----------
+      {
+        const A2 = { Authorization: AUTH };
+        const setMenu = (rid, menu, name) => api('PUT', `/api/admin/events/this-weekend/slots/${rid}`, { ...(name ? { name } : {}), menu }, A2);
+        const samplesOnly = [{ id: 'taco-trio', name: 'Taco Trio', price: 11, category: 'Mains' }, { id: 'burrito', name: 'Burrito', price: 12, category: 'Mains' }];
+        // server: replace:true dropping a real item is refused unless confirm_drop
+        await setMenu('restaurant-2', [...samplesOnly, { id: 'item-1', name: 'Slice', price: 4, category: 'Mains' }], 'Demo Tacos');
+        const r1 = await api('PUT', `${R('restaurant-2')}/menu`, { replace: true, menu: [{ name: 'Coke', price: 2, category: 'Drinks' }] }, T2);
+        check('server: replace:true that would drop a real item ("Slice") is refused with 409 and names it', [r1.s, r1.j.code, r1.j.dropped.map((d) => d.name), /Slice/.test(r1.j.error || '')], [409, 'confirm_drop', ['Slice'], true]);
+        check('...and nothing changed on the server', names((await dash('restaurant-2', T2)).menu), ['Taco Trio', 'Burrito', 'Slice']);
+        const r2 = await api('PUT', `${R('restaurant-2')}/menu`, { replace: true, confirm_drop: true, menu: [{ name: 'Coke', price: 2, category: 'Drinks' }] }, T2);
+        check('server: with confirm_drop:true the replace goes through', [r2.s, names(r2.j.menu)], [200, ['Coke']]);
+        await setMenu('restaurant-2', samplesOnly, 'Demo Tacos');
+        const r3 = await api('PUT', `${R('restaurant-2')}/menu`, { replace: true, menu: [{ name: 'Coke', price: 2, category: 'Drinks' }] }, T2);
+        check('server: replacing a menu that is only untouched samples needs no confirm', [r3.s, names(r3.j.menu)], [200, ['Coke']]);
+        const r4 = await api('PUT', `${R('restaurant-2')}/menu`, { menu: [] }, T2);
+        check('server: a normal save (no replace flag) is not blocked', r4.s, 200);
+
+        if (chromium && exe) {
+          // stale open wizard: open wizard, admin adds Slice, then save the wizard
+          await setMenu('restaurant-2', samplesOnly, 'Demo Tacos');
+          const ctx = await br.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+          const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+          const asked = []; let answer = false; p.on('dialog', (dlg) => { asked.push(dlg.message()); answer ? dlg.accept() : dlg.dismiss(); });
+          await p.goto(`${B}/restaurant.html?r=restaurant-2&token=${tok2}`); await p.waitForSelector('#wizard:not([hidden])');
+          await p.fill('#wiz-name', 'Taco Town');
+          await p.fill('#wiz-menu [data-sn="0"]', 'Coke'); await p.fill('#wiz-menu [data-sp="0"]', '$2');
+          await p.fill('#wiz-menu [data-sn="1"]', 'Nachos'); await p.fill('#wiz-menu [data-sp="1"]', '6');
+          // another device (admin) adds a real item while the wizard is open
+          await setMenu('restaurant-2', [...samplesOnly, { id: 'item-1', name: 'Slice', price: 4, category: 'Mains' }]);
+          answer = false;
+          await p.click('#wiz-finish'); await sleep(1500);
+          check('stale wizard: saving asks first and names "Slice" (it used to vanish silently); Cancel keeps it', [asked.length, /Slice/.test(asked[0] || ''), names((await dash('restaurant-2', T2)).menu).includes('Slice')], [1, true, true]);
+          answer = true;
+          await p.click('#wiz-finish'); await sleep(1800);
+          check('stale wizard: after OK the wizard menu is saved', names((await dash('restaurant-2', T2)).menu), ['Coke', 'Nachos']);
+
+          // category dropdown width
+          await setMenu('restaurant-2', samplesOnly, 'Demo Tacos');
+          for (const w of [360, 390, 412]) {
+            await p.setViewportSize({ width: w, height: 844 });
+            await p.goto(`${B}/restaurant.html?r=restaurant-2&token=${tok2}`); await p.waitForSelector('#wizard:not([hidden])');
+            await p.fill('#wiz-menu [data-sn="0"]', 'Coke');
+            const m = await p.evaluate(() => {
+              const s = document.querySelector('#wiz-menu [data-sc]'); const cs = getComputedStyle(s);
+              const c = document.createElement('canvas').getContext('2d'); c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+              return { val: s.value, w: s.getBoundingClientRect().width, text: c.measureText('Desserts').width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 26 };
+            });
+            check(`wizard ${w}px: the category dropdown is wide enough for "Desserts" (no "Drink…")`, [m.val, m.w >= m.text], ['Drinks', true]);
+          }
+          check('wizard: no page errors', errs, []);
+          await ctx.close();
+
+          // Free on receipt
+          await setMenu('restaurant-1', [{ id: 'freebie', name: 'Free Sticker', price: 0, category: 'Mains' }, { id: 'cola', name: 'Cola', price: 2, category: 'Drinks' }], 'Disco Pizza');
+          const ctx2 = await br.newContext({ viewport: { width: 390, height: 844 } }); const p2 = await ctx2.newPage();
+          await p2.goto(B + '/');
+          const rec = await p2.evaluate(() => receiptHtml({ id: 1, customer_name: 'Dana', items: [{ name: 'Free Sticker', qty: 1, line_total_cents: 0 }, { name: 'Cola', qty: 2, line_total_cents: 400 }, { name: 'Freebie 2', qty: 3, unit_price_cents: 0 }, { name: 'Old', qty: 1, price: 0 }], subtotal_cents: 400, total_cents: 400 }));
+          const amts = [...rec.matchAll(/class="stl-r-amt">([^<]*)</g)].map((m) => m[1]);
+          check('receipt: a $0 item reads "Free" (line total, unit price and plain price forms); paid items keep $4.00', amts.slice(0, 4), ['Free', '$4.00', 'Free', 'Free']);
+          await ctx2.close();
+        }
+      }
       // ---------- 6-9) notes wrap, promo strip, light logo, Free ----------
       {
         await api('PUT', '/api/admin/events/this-weekend/slots/restaurant-1', { menu: [{ id: 'freebie', name: 'Free Sticker', price: 0, category: 'Mains' }, { id: 'cola', name: 'Cola', price: 2, category: 'Drinks' }] }, A);

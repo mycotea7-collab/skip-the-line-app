@@ -71,7 +71,7 @@ const EXPECT = [2, 2.5, 2, 3, 1.5, 2.25, 4, 2];
     // first-run wizard save (replace:true): items that carry their ids keep them, and keep their category
     const wiz = await api('PUT', '/api/restaurant/restaurant-1/menu', { replace: true, menu: m1.map((m) => ({ id: m.id, name: m.name, price: m.price, category: m.category, description: m.description || '' })) }, T1);
     check('wizard save with ids: ids and the Drinks category survive', [wiz.s, wiz.j.menu.map((m) => m.id).join()], [200, m1.map((m) => m.id).join()]);
-    const wizNoIds = await api('PUT', '/api/restaurant/restaurant-1/menu', { replace: true, menu: [{ name: 'Pop', price: '2.00', category: 'Drinks' }, { name: 'Pop', price: '2.50', category: 'Drinks' }] }, T1);
+    const wizNoIds = await api('PUT', '/api/restaurant/restaurant-1/menu', { replace: true, confirm_drop: true, menu: [{ name: 'Pop', price: '2.00', category: 'Drinks' }, { name: 'Pop', price: '2.50', category: 'Drinks' }] }, T1);
     check('two drinks with the same name get different ids (no clash)', [wizNoIds.s, new Set(wizNoIds.j.menu.map((m) => m.id)).size], [200, 2]);
 
     // setup page (QR token)
@@ -89,7 +89,7 @@ const EXPECT = [2, 2.5, 2, 3, 1.5, 2.25, 4, 2];
     check('admin: bad price message is plain', [adBad.s, /"Fresca" needs a price/.test(adBad.j.error)], [400, true]);
 
     // ---------- B) notes: API ----------
-    await api('PUT', '/api/restaurant/restaurant-1/menu', { replace: true, menu: [{ id: 'pizza', name: 'Cheese Pizza', price: 5, category: 'Mains' }, { id: 'pop', name: 'Pop', price: 2, category: 'Drinks' }] }, T1);
+    await api('PUT', '/api/restaurant/restaurant-1/menu', { replace: true, confirm_drop: true, menu: [{ id: 'pizza', name: 'Cheese Pizza', price: 5, category: 'Mains' }, { id: 'pop', name: 'Pop', price: 2, category: 'Drinks' }] }, T1);
     await api('PUT', '/api/restaurant/restaurant-1/profile', { hourly_cap: 20 }, T1);
     await api('POST', '/api/restaurant/restaurant-1/window/open', undefined, T1);
     const q = await api('POST', '/api/quote', { restaurant_id: 'restaurant-1', items: [{ id: 'pizza', qty: 1, note: 'no onions' }, { id: 'pizza', qty: 1, note: 'extra sauce' }, { id: 'pizza', qty: 2, note: 'no  onions ' }, { id: 'pizza', qty: 1 }] });
@@ -216,7 +216,7 @@ const EXPECT = [2, 2.5, 2, 3, 1.5, 2.25, 4, 2];
       }
       // ---------- C) blank tile on the home page + menu ----------
       {
-        await api('PUT', '/api/restaurant/restaurant-1/menu', { replace: true, menu: [{ id: 'pop', name: 'Pop', price: 2, category: 'Drinks' }, { id: 'burger', name: 'Cheeseburger', price: 9, category: 'Mains' }, { id: 'pic', name: 'With photo', price: 5, category: 'Mains', image: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' }] }, T1);
+        await api('PUT', '/api/restaurant/restaurant-1/menu', { replace: true, confirm_drop: true, menu: [{ id: 'pop', name: 'Pop', price: 2, category: 'Drinks' }, { id: 'burger', name: 'Cheeseburger', price: 9, category: 'Mains' }, { id: 'pic', name: 'With photo', price: 5, category: 'Mains', image: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' }] }, T1);
         const ctx6 = await br.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
         const p = await ctx6.newPage();
         await p.goto(B + '/'); await p.waitForSelector('.vend'); await p.click('.vend .store'); await p.waitForSelector('.vitem'); await sleep(400);
