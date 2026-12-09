@@ -63,8 +63,9 @@
     const close = () => { root.remove(); document.body.style.overflow = prevOverflow; };
     const groupHtml = (g, gi) => {
       const n = g.options.length;
+      const upToN = g.upTo > 0 && g.upTo < n ? g.upTo : 0; // a limit that covers every choice left is the same as "any"
       const upTo = g.many ? `<label class="oe-upto">Up to <select data-upto="${gi}" aria-label="How many can they pick">
-          <option value="0" ${!g.upTo ? 'selected' : ''}>any</option>${Array.from({ length: Math.max(0, n - 1) }, (_, k) => k + 1).filter((k) => k >= 2).map((k) => `<option value="${k}" ${g.upTo === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>` : '';
+          <option value="0" ${!upToN ? 'selected' : ''}>any</option>${Array.from({ length: Math.max(0, n - 1) }, (_, k) => k + 1).filter((k) => k >= 2).map((k) => `<option value="${k}" ${upToN === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>` : '';
       return `<section class="oe-group" data-gi="${gi}">
         <div class="oe-ghead">
           <input class="oe-title" data-gname="${gi}" value="${esc(g.name)}" placeholder="Title, e.g. Choose a size" maxlength="60" aria-label="Group title" />
@@ -79,7 +80,7 @@
           <button type="button" data-many="${gi}:1" class="${g.many ? 'on' : ''}" aria-pressed="${g.many}">Pick several</button>
         </div>
         ${upTo}
-        <div class="oe-hint">${g.required ? 'Customers must choose' : 'Customers can skip this'}${g.many ? (g.upTo ? ` · up to ${g.upTo}` : ' · as many as they like') : ' · one choice'}</div>
+        <div class="oe-hint">${g.required ? 'Customers must choose' : 'Customers can skip this'}${g.many ? (upToN ? ` · up to ${upToN}` : ' · as many as they like') : ' · one choice'}</div>
         <div class="oe-opts">${g.options.map((o, oi) => `<div class="oe-opt ${o.available === false ? 'off' : ''}">
           <input class="oe-oname" data-oname="${gi}:${oi}" value="${esc(o.name)}" placeholder="Choice, e.g. Bacon" maxlength="60" aria-label="Choice name" />
           <label class="oe-price"><span>+$</span><input data-oprice="${gi}:${oi}" value="${esc(o.price)}" placeholder="0.00" inputmode="decimal" aria-label="Extra price (blank = free)" /></label>

@@ -1,4 +1,4 @@
-const APP_BUILD = 't183';
+const APP_BUILD = 't183b';
 
 /* Every time on every page is shown in the app's time zone (Morgantown = America/New_York),
  * not the phone's or the host's. The server sends the zone in /api/config (APP_TZ env or the
@@ -107,9 +107,9 @@ const Opt = {
   unitCents(m, keys) {
     return Math.round(((m && m.price) || 0) * 100) + this.tidy(m, keys).reduce((s, k) => s + Math.round(this.find(m, k).o.price * 100), 0);
   },
-  /** Same wording as the server (src/options.js labelFor): "Size: Large", "No onions", "+ Bacon". */
+  /** Same wording as the server (src/options.js labelFor): "Large", "Coke", "No onions", "+ Bacon". */
   label(g, o) {
-    if (g.max === 1 && (g.required || /size|flavor|flavour|choose|pick|type/i.test(g.name))) return `${g.name}: ${o.name}`;
+    if (g.max === 1) return o.name;
     if (/^(no|without|hold|light|easy|extra)\b/i.test(o.name)) return o.name;
     return `+ ${o.name}`;
   },
@@ -119,6 +119,14 @@ const Opt = {
     const set = new Set(this.tidy(m, keys));
     return this.groups(m).find((g) => g.options.filter((o) => set.has(`${g.id}:${o.id}`)).length < (g.min || 0)) || null;
   },
+  /** Same rule as the server (pricing.itemUnavailable): sold out, or a required group with too few choices left in stock. */
+  unavailable(m) {
+    if (!m) return true;
+    if (m.available === false) return true;
+    return this.groups(m).some((g) => (g.min || 0) > 0 && g.options.filter((o) => o.available !== false).length < g.min);
+  },
+  /** Option labels with their extra price for cart sub-lines: [{ text: 'Bacon', price_cents: 150 }]. */
+  priced(m, keys) { return this.tidy(m, keys).map((k) => { const f = this.find(m, k); return { text: this.label(f.g, f.o), price_cents: Math.round(f.o.price * 100) }; }); },
   rule(g) {
     if (g.max === 1) return g.required ? 'Select 1' : 'Choose up to 1';
     if (g.min > 1 && g.min === g.max) return `Select ${g.min}`;

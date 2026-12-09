@@ -83,7 +83,7 @@ const FRIES = { id: 'plainfries', name: 'Fries', price: 4, category: 'Sides' };
     const quote = (items, tip = 0) => api('POST', '/api/quote', { restaurant_id: 'restaurant-1', items: items.map((i) => ({ ...i, restaurant_id: 'restaurant-1' })), tip_cents: tip });
     const q1 = await quote([{ id: 'burger', qty: 2, options: ['size:double', 'addons:bacon', 'remove:onions'], note: 'well done' }]);
     check('price = base + options: (10 + 2 + 1.50 + 0) x 2 = $27.00', [q1.s, q1.j.items[0].unit_price_cents, q1.j.items[0].line_total_cents, q1.j.subtotal_cents], [200, 1350, 2700, 2700]);
-    check('options are labelled for tickets: "Size: Double", "+ Bacon", "No onions"', q1.j.items[0].options.map((o) => o.label), ['Size: Double', '+ Bacon', 'No onions']);
+    check('options are labelled short, like the big delivery apps: "Double", "+ Bacon", "No onions"', q1.j.items[0].options.map((o) => o.label), ['Double', '+ Bacon', 'No onions']);
     check('the $10 delivery fee is unchanged by options', q1.j.delivery_fee_cents, 1000);
     const tip = Math.round(2700 * 0.2);
     const q1t = await quote([{ id: 'burger', qty: 2, options: ['size:double', 'addons:bacon', 'remove:onions'] }], tip);
@@ -119,25 +119,41 @@ const FRIES = { id: 'plainfries', name: 'Fries', price: 4, category: 'Sides' };
       { id: 'plainfries', qty: 3 },
     ]);
     check('same picks in any order merge; different options or notes stay separate', lines.j.items.map((i) => [i.qty, i.unit_price_cents, (i.options || []).map((o) => o.label).join(','), i.note || '']),
-      [[2, 1150, 'Size: Single,+ Bacon', ''], [1, 1200, 'Size: Double', ''], [1, 1200, 'Size: Double', 'no bun'], [3, 400, '', '']]);
+      [[2, 1150, 'Single,+ Bacon', ''], [1, 1200, 'Double', ''], [1, 1200, 'Double', 'no bun'], [3, 400, '', '']]);
     check('item with no options: unchanged line (no options field, base price)', [lines.j.items[3].options, lines.j.items[3].unit_price_cents], [undefined, 400]);
     const popQ = await quote([{ id: 'pop', qty: 2, options: ['choose-a-flavor:dr-pepper'] }]);
-    check('pop flavor: "Choose a flavor: Dr Pepper", free, $4.00', [popQ.j.items[0].options[0].label, popQ.j.subtotal_cents], ['Choose a flavor: Dr Pepper', 400]);
+    check('pop flavor: just "Dr Pepper" (no "Choose a flavor:" prefix), free, $4.00', [popQ.j.items[0].options[0].label, popQ.j.subtotal_cents], ['Dr Pepper', 400]);
 
     // ---------- orders carry the options everywhere ----------
     const placed = await api('POST', '/api/orders', { restaurant_id: 'restaurant-1', items: [{ id: 'burger', qty: 1, options: ['size:double', 'addons:bacon', 'remove:onions', 'remove:evil'], note: '<b>sauce</b> on the side', unit_price_cents: 1 }, { id: 'pop', qty: 1, options: ['choose-a-flavor:sprite'] }], customer: { name: 'Dana', phone: '(555) 010-4411' }, delivery: { campsite: 'B-12' }, location: LOC, tip_cents: 0, payment_method: 'pay_on_delivery' });
     check('order with options is placed and priced by the server ($13.50 + $2.00)', [placed.s, placed.j.order && placed.j.order.subtotal_cents], [201, 1550]);
     const oid = placed.j.order_id, otok = placed.j.token;
     const tr = (await api('GET', `/api/orders/${oid}?token=${otok}`)).j;
-    check('tracking: items carry option labels', tr.items[0].options.map((o) => o.label), ['Size: Double', '+ Bacon', 'No onions', '+ ' + EVIL]);
+    check('tracking: items carry option labels', tr.items[0].options.map((o) => o.label), ['Double', '+ Bacon', 'No onions', '+ ' + EVIL]);
     const dash = (await api('GET', '/api/restaurant/restaurant-1/dashboard', undefined, T1)).j;
     const kOrder = dash.slots.flatMap((s) => s.orders).find((o) => o.id === oid);
     check('kitchen: order items carry options and the note', [kOrder.items[0].options.length, kOrder.items[0].note], [4, '<b>sauce</b> on the side']);
     const prep = dash.slots.flatMap((s) => s.prep_list || []).map((r) => r.name);
-    check('prep list: the same item with options is its own row', prep.some((n) => n.startsWith('Smash Burger · Size: Double, + Bacon, No onions')), true);
+    check('prep list: the same item with options is its own row', prep.some((n) => n.startsWith('Smash Burger · Double, + Bacon, No onions')), true);
     const adminOrders = await api('GET', '/api/admin/orders', undefined, { Authorization: AUTH });
     const aOrder = (Array.isArray(adminOrders.j) ? adminOrders.j : adminOrders.j.orders || []).find((o) => o.id === oid);
     check('admin orders: items carry options', Boolean(aOrder && aOrder.items[0].options.length === 4), true);
+
+    // ---------- t183b #5: merged quantity capped at 99 ----------
+    const cap = await quote([{ id: 'plainfries', qty: 99 }, { id: 'plainfries', qty: 99 }]);
+    check('t183b #5: two lines of 99 merge to 99, not 198', [cap.s, cap.j.items.length, cap.j.items[0].qty, cap.j.subtotal_cents], [200, 1, 99, 39600]);
+
+    // ---------- t183b #1: preview quote reports stale lines instead of failing ----------
+    const cur = await menuOf('restaurant-1');
+    const staleM = cur.filter((m) => m.id !== 'pop').map((m) => (m.id === 'plainfries' ? { ...m, available: false } : m));
+    await api('PUT', '/api/restaurant/restaurant-1/menu', { replace: true, confirm_drop: true, menu: staleM }, T1);
+    const pv = await api('POST', '/api/quote', { restaurant_id: 'restaurant-1', preview: true, items: [{ id: 'burger', qty: 1, options: ['size:double'] }, { id: 'plainfries', qty: 2 }, { id: 'pop', qty: 1, options: ['choose-a-flavor:coke'] }], tip_cents: 0 });
+    check('t183b #1: preview quote: good line priced, plain sold-out item and deleted item reported per line', [pv.s, pv.j.line_problems, pv.j.subtotal_cents, pv.j.items.map((i) => i.id)], [200, ['', 'Fries is sold out.', 'This item is no longer on the menu.'], 1200, ['burger']]);
+    const strict = await quote([{ id: 'plainfries', qty: 2 }]);
+    check('t183b #1: without preview (placing an order) a sold-out item is still refused', strict.s, 400);
+    const allBad = await api('POST', '/api/quote', { restaurant_id: 'restaurant-1', preview: true, items: [{ id: 'plainfries', qty: 2 }], tip_cents: 0 });
+    check('t183b #1: preview with every line stale: 200, all_unavailable', [allBad.s, allBad.j.all_unavailable, allBad.j.subtotal_cents], [200, true, 0]);
+    await api('PUT', '/api/restaurant/restaurant-1/menu', { replace: true, confirm_drop: true, menu: cur }, T1);
 
     // ---------- admin save keeps options ----------
     const aslots = (await api('GET', '/api/admin/events/this-weekend/slots', undefined, { Authorization: AUTH })).j;
@@ -154,8 +170,8 @@ const FRIES = { id: 'plainfries', name: 'Fries', price: 4, category: 'Sides' };
     const src = (f) => fs.readFileSync(path.join(__dirname, '../public', f), 'utf8');
     check('every display escapes option labels', [
       /esc\(x\.label \|\| x\.name\)/.test(src('restaurant.html')), /esc\(x\.label \|\| x\.name\)/.test(src('driver.html')), /esc\(x\.label \|\| x\.name\)/.test(src('order.html')),
-      /esc\(x\.label \|\| x\.name\)/.test(src('checkout.html')), /esc\(x\.label \|\| x\.name\)/.test(src('js/common.js')), /i\.options\.map\(\(x\) => x\.label \|\| x\.name\)/.test(src('admin.html')) && /esc\(i\.qty \+ '× ' \+ i\.name \+/.test(src('admin.html'))], [true, true, true, true, true, true]);
-    check('build is t183 (sw cache + label)', [/const CACHE = 'stl-t183';/.test(src('sw.js')), /APP_BUILD = 't183'/.test(src('js/common.js'))], [true, true]);
+      /esc\(x\.text \|\| 'Choice no longer offered'\)/.test(src('checkout.html')), /esc\(x\.label \|\| x\.name\)/.test(src('js/common.js')), /i\.options\.map\(\(x\) => x\.label \|\| x\.name\)/.test(src('admin.html')) && /esc\(i\.qty \+ '× ' \+ i\.name \+/.test(src('admin.html'))], [true, true, true, true, true, true]);
+    check('build is t183b (sw cache + label)', [/const CACHE = 'stl-t183b';/.test(src('sw.js')), /APP_BUILD = 't183b'/.test(src('js/common.js'))], [true, true]);
 
     // ---------- browser ----------
     if (!chromium || !exe) { console.log('SKIP  browser checks (no Playwright/Chrome)'); }
@@ -172,12 +188,12 @@ const FRIES = { id: 'plainfries', name: 'Fries', price: 4, category: 'Sides' };
         soldDisabled: document.querySelector('input[data-k="size:triple"]').disabled,
         add: document.getElementById('s-add').textContent,
         si: document.getElementById('s-note-title').textContent,
-        blank: !document.getElementById('s-blank').hidden,
+        blank: document.getElementById('s-photo').hidden && !document.querySelector('#sheet .photo.blank'),
         evil: document.querySelectorAll('#s-groups img').length,
       }));
-      check('sheet: groups with Required/Optional badges and the rule text', sheet.groups, [['Size', 'Select 1', 'Required', 'radio'], ['Add-ons', 'Choose up to 2', 'Optional', 'checkbox'], ['Remove ingredients', 'Choose any', 'Optional', 'checkbox']]);
+      check('sheet: groups with Required/Optional badges and the rule text', sheet.groups, [['Size', 'Select 1', 'Required', 'radio'], ['Add-ons', 'Choose up to 2 · 0 of 2 chosen', 'Optional', 'checkbox'], ['Remove ingredients', 'Choose any · 0 of 3 chosen', 'Optional', 'checkbox']]);
       check('sheet: "+$X.XX" price deltas, free shows nothing, sold-out choice disabled', [sheet.prices.slice(0, 6), sheet.soldDisabled], [['', '+$2.00', 'Sold out', '+$1.50', '+$1.00', '+$1.25'], true]);
-      check('sheet: Add to cart shows the base total; Special instructions box; blank photo tile; option names escaped', [sheet.add, sheet.si, sheet.blank, sheet.evil], ['Add to cart · $10.00', 'Special instructions', true, 0]);
+      check('sheet: Add to cart shows the base total; Special instructions box; no photo = no photo tile at all (collapsed); option names escaped', [sheet.add, sheet.si, sheet.blank, sheet.evil], ['Add to cart · $10.00', 'Special instructions', true, 0]);
       // Required missing: tap Add -> nothing added, Size highlighted
       await pg.click('input[data-k="addons:bacon"]');
       await pg.click('#s-add'); await sleep(500);
@@ -198,13 +214,13 @@ const FRIES = { id: 'plainfries', name: 'Fries', price: 4, category: 'Sides' };
       await pg.click('input[data-k="size:single"]'); await pg.click('#s-add'); await sleep(300);
       await pg.goto(`${B}/checkout.html?r=restaurant-1`); await pg.waitForSelector('#lines .item'); await sleep(600);
       const co = await pg.evaluate(() => [...document.querySelectorAll('#lines .item')].map((it) => [it.querySelector('.line-opts') ? it.querySelector('.line-opts').textContent : '', it.querySelector('.pr').textContent, Boolean(it.querySelector('.line-edit'))]));
-      check('checkout: options on a grey sub-line, separate lines, Edit link, server prices', co, [['Size: Double · + Bacon · Extra cheese · No onions', '$29.00', true], ['Size: Single', '$10.00', true]]);
+      check('checkout: options on a grey sub-line, separate lines, Edit link, server prices', co, [['Double +$2.00+ Bacon +$1.50Extra cheese +$1.00No onions', '$29.00', true], ['Single', '$10.00', true]]);
       // edit line 2 -> double -> merges? no, different from line 1 (no add-ons) -> stays separate, price updates
       await pg.click('#lines .item:nth-child(2) .line-edit'); await pg.waitForSelector('#sheet.on'); await sleep(300);
       check('edit: sheet opens with the current picks and says Update cart', [await pg.evaluate(() => document.querySelector('input[data-k="size:single"]').checked), (await pg.textContent('#s-add')).startsWith('Update cart')], [true, true]);
       await pg.click('input[data-k="size:double"]'); await pg.click('#s-add'); await pg.waitForURL(/checkout\.html/); await pg.waitForSelector('#lines .item'); await sleep(600);
       const co2 = await pg.evaluate(() => [...document.querySelectorAll('#lines .item')].map((it) => [(it.querySelector('.line-opts') || {}).textContent, it.querySelector('.pr').textContent]));
-      check('edit: the line now reads Size: Double at $12.00', co2[1], ['Size: Double', '$12.00']);
+      check('edit: the line now reads Size: Double at $12.00', co2[1], ['Double +$2.00', '$12.00']);
       // pop with required flavor from the home page + opens the sheet
       await pg.goto(`${B}/menu.html?r=restaurant-1&item=pop`); await pg.waitForSelector('#sheet.on');
       const pop = await pg.evaluate(() => [...document.querySelectorAll('#s-groups .og-name')].map((x) => x.textContent));
@@ -214,10 +230,10 @@ const FRIES = { id: 'plainfries', name: 'Fries', price: 4, category: 'Sides' };
       // kitchen ticket shows the options, escaped
       const k = await ctx.newPage(); await k.goto(`${B}/restaurant.html?r=restaurant-1&token=${tok1}`); await k.waitForSelector('.kds-ticket'); await sleep(500);
       const kt = await k.evaluate((id) => { const t = document.querySelector(`.kds-ticket[data-oid="${id}"]`); return t ? { opts: [...t.querySelectorAll('.kds-opt')].map((x) => x.textContent), imgs: t.querySelectorAll('img').length, pwned: Boolean(window.__pwned) } : null; }, oid);
-      check('kitchen ticket: each option on its own line, escaped (no injected img)', kt, { opts: ['Size: Double', '+ Bacon', 'No onions', '+ ' + EVIL, 'Choose a flavor: Sprite'], imgs: 0, pwned: false });
+      check('kitchen ticket: each option on its own line, escaped (no injected img)', kt, { opts: ['Double', '+ Bacon', 'No onions', '+ ' + EVIL, 'Sprite'], imgs: 0, pwned: false });
       const o = await ctx.newPage(); await o.goto(`${B}/order.html?id=${oid}&token=${otok}`); await sleep(1500);
       const ot = await o.evaluate(() => ({ opts: [...document.querySelectorAll('#summary .item-opts')].map((x) => x.textContent), pwned: Boolean(window.__pwned) }));
-      check('tracking page: options sub-line, escaped', [ot.opts[0], ot.pwned], [`Size: Double · + Bacon · No onions · + ${EVIL}`, false]);
+      check('tracking page: options sub-line, escaped', [ot.opts[0], ot.pwned], [`Double · + Bacon · No onions · + ${EVIL}`, false]);
 
       // portal Options editor: quick templates, save
       await k.click('#tab-menu'); await sleep(400);
@@ -237,6 +253,56 @@ const FRIES = { id: 'plainfries', name: 'Fries', price: 4, category: 'Sides' };
       await k.fill('.oe-group[data-gi="0"] [data-oprice="0:1"]', 'abc'); await k.click('[data-oe-save]'); await sleep(200);
       check('editor: a bad price is caught with a plain message and nothing closes', [await k.isVisible('.oe-sheet'), /type an extra price/.test(await k.textContent('.oe-msg'))], [true, true]);
       await ctx.close();
+
+      // ---------- t183b ----------
+      const bctx = await br.newContext(phone);
+      const bp = await bctx.newPage();
+      const berrs = []; bp.on('pageerror', (e) => berrs.push(String(e)));
+      const saveMenu = async (menu) => api('PUT', '/api/restaurant/restaurant-1/menu', { replace: true, confirm_drop: true, menu }, T1);
+      const withPop = (soldAll) => menu.map((m) => (m.id === 'pop' ? { ...m, option_groups: m.option_groups.map((g) => ({ ...g, options: g.options.map((o) => ({ ...o, available: !soldAll })) })) } : m));
+
+      // 2) a required group with every choice sold out: the item is unavailable (menu tile, sheet, server)
+      await saveMenu(withPop(true));
+      const popOrder = await api('POST', '/api/orders', { restaurant_id: 'restaurant-1', items: [{ id: 'pop', qty: 1, options: ['choose-a-flavor:coke'] }], customer: { name: 'Dana', phone: '(555) 010-4411' }, delivery: { campsite: 'B-1' }, location: LOC, tip_cents: 0, payment_method: 'pay_on_delivery' });
+      check('t183b #2: server refuses an item whose required group has every choice sold out', [popOrder.s, /unavailable/.test(popOrder.j.error || '')], [400, true]);
+      const popQuote = await quote([{ id: 'pop', qty: 1 }]);
+      check('t183b #2: quote refuses it too, even with no options sent', popQuote.s, 400);
+      await bp.goto(`${B}/menu.html?r=restaurant-1`); await bp.waitForSelector('.item'); await sleep(300);
+      const tile = await bp.evaluate(() => { const it = [...document.querySelectorAll('#menu .item')].find((x) => x.querySelector('.nm').textContent === 'Pop'); return { pill: (it.querySelector('.sold-pill') || {}).textContent, plus: Boolean(it.querySelector('button.add')), clickable: it.hasAttribute('data-item') }; });
+      check('t183b #2: menu tile says Sold out, no + button', tile, { pill: 'Sold out', plus: false, clickable: false });
+      await bp.goto(`${B}/menu.html?r=restaurant-1&item=pop`); await sleep(500);
+      const sh = await bp.evaluate(() => ({ open: document.getElementById('sheet').classList.contains('on'), msg: document.getElementById('s-unavail').hidden ? '' : document.getElementById('s-unavail').textContent, add: document.getElementById('s-add').textContent, disabled: document.getElementById('s-add').disabled }));
+      check('t183b #2: the sheet says sold out and Add is disabled', sh, { open: true, msg: 'Sold out right now. Check back later.', add: 'Sold out', disabled: true });
+      await saveMenu(menu);
+
+      // 1) stale cart options: owner sells out Bacon and deletes the Pop item while they sit in the customer's cart
+      await bp.goto(`${B}/menu.html?r=restaurant-1&item=burger`); await bp.waitForSelector('#sheet.on');
+      await bp.click('input[data-k="size:double"]'); await bp.click('input[data-k="addons:bacon"]'); await bp.click('#s-add'); await sleep(300);
+      await bp.goto(`${B}/menu.html?r=restaurant-1&item=burger`); await bp.waitForSelector('#sheet.on');
+      await bp.click('input[data-k="size:single"]'); await bp.click('#s-add'); await sleep(300);
+      await bp.goto(`${B}/menu.html?r=restaurant-1&item=pop`); await bp.waitForSelector('#sheet.on');
+      await bp.click('input[data-k="choose-a-flavor:sprite"]'); await bp.click('#s-add'); await sleep(300);
+      const staleMenu = menu.filter((m) => m.id !== 'pop').map((m) => (m.id === 'burger' ? { ...m, option_groups: m.option_groups.map((g) => ({ ...g, options: g.options.map((o) => (o.id === 'bacon' ? { ...o, available: false } : o)) })) } : m));
+      await saveMenu(staleMenu);
+      await bp.goto(`${B}/checkout.html?r=restaurant-1`); await bp.waitForSelector('#lines .item'); await sleep(800);
+      const ck = await bp.evaluate(() => ({
+        lines: [...document.querySelectorAll('#lines .item')].map((it) => ({ name: it.querySelector('.nm').childNodes[0].textContent, stale: it.classList.contains('stale'), flag: it.querySelector('.line-stale b') ? it.querySelector('.line-stale b').textContent : '', reason: it.querySelector('.line-stale span') ? it.querySelector('.line-stale span').textContent : '', edit: (it.querySelector('.line-edit') || {}).textContent || '', remove: Boolean(it.querySelector('.line-remove')), price: it.querySelector('.pr').textContent })),
+        sub: document.getElementById('t-sub').textContent, total: document.getElementById('t-total').textContent, placeDisabled: document.getElementById('place').disabled, err: document.getElementById('place-err').textContent,
+      }));
+      check('t183b #1: checkout still shows every line; the two stale ones are flagged "No longer available: choose again"', ck.lines.map((l) => [l.name, l.stale, l.flag]), [['Smash Burger', true, 'No longer available: choose again'], ['Smash Burger', false, ''], ['Item no longer on the menu', true, 'No longer available: choose again']]);
+      check('t183b #1: flagged lines say why, offer Edit (Choose again) when the item exists, and Remove', ck.lines.map((l) => [l.reason, l.edit, l.remove, l.price]), [['"Bacon" is sold out.', 'Choose again', true, '$13.50'], ['', 'Edit', false, '$10.00'], ['This item is no longer on the menu.', '', true, '—']]);
+      check('t183b #1: totals count only the good line ($10.00 food) and Place order is disabled with a message', [ck.sub, ck.placeDisabled, /2 items in your cart are no longer available/.test(ck.err)], ['$10.00', true, true]);
+      // remove the deleted pop line, then fix the bacon line via Choose again
+      await bp.click('#lines .item:nth-child(3) .line-remove'); await sleep(600);
+      await bp.click('#lines .item:nth-child(1) .line-edit'); await bp.waitForSelector('#sheet.on'); await sleep(300);
+      // the sold-out Bacon stays ticked but can still be unticked; Add then saves the line without it
+      await bp.evaluate(() => { const i = document.querySelector('input[data-k="addons:bacon"]'); i.checked = false; i.dispatchEvent(new Event('change', { bubbles: true })); });
+      await bp.click('#s-add'); await bp.waitForURL(/checkout\.html/); await bp.waitForSelector('#lines .item'); await sleep(800);
+      const ck2 = await bp.evaluate(() => ({ n: document.querySelectorAll('#lines .item').length, stale: document.querySelectorAll('#lines .item.stale').length, placeDisabled: document.getElementById('place').disabled, sub: document.getElementById('t-sub').textContent, cart: JSON.parse(localStorage.getItem('cart-restaurant-1')).lines.length }));
+      check('t183b #1: after Remove + Choose again (unticking the sold-out Bacon) nothing is flagged, totals are right ($12 + $10) and Place order works again', ck2, { n: 2, stale: 0, placeDisabled: false, sub: '$22.00', cart: 2 });
+      check('t183b browser: no page errors', berrs, []);
+      await bctx.close();
+      await saveMenu(menu);
 
       // admin item sheet: Options button opens the same editor; saved with the item
       const actx = await br.newContext(phone);

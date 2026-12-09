@@ -67,9 +67,9 @@ function validateGroups(groups, who, errors) {
   });
 }
 
-/** How a picked option reads on tickets and receipts: "Size: Large", "No onions", "+ Bacon". */
+/** How a picked option reads on tickets, the cart and receipts, short like the big delivery apps: "Large", "Coke", "No onions", "+ Bacon". */
 function labelFor(group, option) {
-  if (group.max === 1 && (group.required || /size|flavor|flavour|choose|pick|type/i.test(group.name))) return `${group.name}: ${option.name}`;
+  if (group.max === 1) return option.name;
   if (/^(no|without|hold|light|easy|extra)\b/i.test(option.name)) return option.name;
   return `+ ${option.name}`;
 }
@@ -80,6 +80,8 @@ function labelFor(group, option) {
  */
 function resolve(item, picks) {
   const groups = Array.isArray(item.option_groups) ? item.option_groups : [];
+  // A required group whose choices are all sold out: nobody can satisfy it, so the item is unavailable.
+  if (groups.some((g) => (g.min || 0) > 0 && g.options.filter((o) => o.available !== false).length < g.min)) throw fail(`"${item.name}" is unavailable right now.`);
   const list = picks === undefined || picks === null ? [] : picks;
   if (!Array.isArray(list)) throw fail(`Options for "${item.name}" must be a list.`);
   if (list.length > 200) throw fail(`Too many options for "${item.name}".`);

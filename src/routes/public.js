@@ -20,7 +20,8 @@ const settings = require('../settings');
 const { db } = require('../db');
 const events = require('../events');
 const batches = require('../batches');
-const { priceCart } = require('../pricing');
+const pricing = require('../pricing');
+const { priceCart } = pricing;
 const { checkZone } = require('../zones');
 const { validateLocation } = require('../geo');
 const { computeEta } = require('../eta');
@@ -141,6 +142,15 @@ router.post('/quote', (req, res, next) => {
     if (mixedRestaurants(req.body)) return res.status(400).json({ error: ONE_RESTAURANT_MSG, code: 'ONE_RESTAURANT' });
     const r = events.getActiveRestaurant(req.body.restaurant_id);
     if (!r || !events.isListed(r)) return res.status(404).json({ error: 'Restaurant not open.' });
+    // t183b: checkout asks with preview:true. Lines whose item or option sold out / was deleted are reported (line_problems)
+    // instead of failing the whole quote, so checkout can keep showing them flagged "No longer available".
+    if (req.body.preview === true && Array.isArray(req.body.items)) {
+      const byId = new Map(r.menu.map((m) => [m.id, m]));
+      const line_problems = req.body.items.map((l) => pricing.lineProblem(byId, l));
+      const good = req.body.items.filter((_, i) => !line_problems[i]);
+      const priced = pricing.priceCart(r, good, req.body.tip_cents, { allowEmpty: true });
+      return res.json({ ...priced, line_problems, all_unavailable: good.length === 0 });
+    }
     res.json(priceCart(r, req.body.items, req.body.tip_cents));
   } catch (e) {
     next(e);

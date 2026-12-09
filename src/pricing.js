@@ -57,8 +57,11 @@ function splitTip(tipCents, restaurant) {
  * @returns {{items, subtotal_cents, delivery_fee_cents, tax_cents, tip_cents, tip_driver_cents, tip_restaurant_cents, total_cents}}
  * @throws Error with .status = 400 on bad input
  */
-function priceCart(restaurant, cartItems, tipCents = 0) {
-  if (!Array.isArray(cartItems) || cartItems.length === 0) throw fail('Cart is empty.');
+function priceCart(restaurant, cartItems, tipCents = 0, { allowEmpty = false } = {}) {
+  if (!Array.isArray(cartItems) || cartItems.length === 0) {
+    if (!allowEmpty) throw fail('Cart is empty.');
+    cartItems = [];
+  }
   if (cartItems.length > 50) throw fail('Too many different items in one order.');
   const tip = parseTipCents(tipCents);
 
@@ -76,7 +79,7 @@ function priceCart(restaurant, cartItems, tipCents = 0) {
     const picked = options.resolve(item, line && line.options);
     const key = item.id + '\n' + picked.keys.join('|') + '\n' + note;
     const prev = merged.get(key);
-    if (prev) prev.qty += qty;
+    if (prev) prev.qty = Math.min(99, prev.qty + qty); // merged lines are capped at 99 too
     else merged.set(key, { id: item.id, note, qty, picked });
   }
 
@@ -108,4 +111,35 @@ function priceCart(restaurant, cartItems, tipCents = 0) {
   };
 }
 
-module.exports = { priceCart, parseTipCents, splitTip, cleanItemNote, NOTE_MAX };
+/** A required group with no choice left in stock (every choice sold out) makes the whole item unavailable. */
+function itemUnavailable(item) {
+  if (!item) return true;
+  if (item.available === false) return true;
+  return (item.option_groups || []).some((g) => (g.min || 0) > 0 && g.options.filter((o) => o.available !== false).length < g.min);
+}
+
+/**
+ * Why a cart line can't be ordered right now (t183b): the item is gone / sold out, or a picked option is gone / sold out.
+ * Returns '' when the line is fine. Used by the quote's "preview" mode so checkout can keep showing stale lines.
+ */
+function lineProblem(menuById, line) {
+  const item = menuById.get(String(line && line.id));
+  if (!item) return 'This item is no longer on the menu.';
+  if (item.available === false) return `${item.name} is sold out.`;
+  if (itemUnavailable(item)) return `${item.name} is unavailable right now.`;
+  const groups = item.option_groups || [];
+  const list = line.options === undefined || line.options === null ? [] : line.options;
+  if (!Array.isArray(list)) return 'Choose again.';
+  for (const k of list) {
+    const [gid, oid] = String(k).split(':');
+    const g = groups.find((x) => x.id === gid);
+    const o = g && g.options.find((x) => x.id === oid);
+    if (!g || !o) return 'One of your choices is no longer offered.';
+    if (o.available === false) return `"${o.name}" is sold out.`;
+  }
+  // The restaurant changed the rules (e.g. made a group required): the picks no longer work.
+  try { options.resolve(item, list); } catch (e) { return 'Your choices need updating.'; }
+  return '';
+}
+
+module.exports = { itemUnavailable, lineProblem, priceCart, parseTipCents, splitTip, cleanItemNote, NOTE_MAX };

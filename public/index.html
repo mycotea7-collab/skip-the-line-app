@@ -23,14 +23,14 @@
     window.__stlInstallPrompt = null;
     window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__stlInstallPrompt = e; window.dispatchEvent(new Event('stl-install-ready')); });
   </script>
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t183" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t183b" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Skip the Line | Festival food, brought to you</title>
   <meta name="description" content="Skip the Line: order from the festival's restaurants and have it brought to you. Flat $10 delivery, no account needed." />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t;var l=new URLSearchParams(location.search).get("look")||localStorage.getItem("stl-look");if(l&&/^[abcd]$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
-  <link rel="stylesheet" href="/css/shop.css?v=t183" />
-  <link rel="stylesheet" href="/css/campside.css?v=t183" />
-  <link rel="stylesheet" href="/css/premium.css?v=t183" />
+  <link rel="stylesheet" href="/css/shop.css?v=t183b" />
+  <link rel="stylesheet" href="/css/campside.css?v=t183b" />
+  <link rel="stylesheet" href="/css/premium.css?v=t183b" />
 </head>
 <body class="shop cust">
   <header class="bar"><div class="wrap"><a class="brand-name" href="/">Skip the Line</a><span class="fee" id="fee-pill">$10 flat delivery</span></div></header>
@@ -81,7 +81,7 @@
          so it stays on the first screen however many restaurants there are.
          Android/Chrome: one tap opens the install prompt. iPhone/iPad: opens the Share steps. -->
     <aside class="install-card" id="install-card" aria-label="Add SKIP THE LINE to your home screen" hidden>
-      <img class="install-icon" src="/img/icon-192.png?v=t183" alt="" width="40" height="40" />
+      <img class="install-icon" src="/img/icon-192.png?v=t183b" alt="" width="40" height="40" />
       <div class="install-copy"><b>Get the app</b><span>Add SKIP THE LINE to your home screen</span></div>
       <button type="button" class="install-go" id="install-go">Add</button>
       <button type="button" class="install-x" id="install-x" aria-label="Not now">&#10005;</button>
@@ -91,7 +91,7 @@
   <div class="install-sheet" id="install-sheet" role="dialog" aria-modal="true" aria-labelledby="install-sheet-h" hidden>
     <div class="install-sheet-card">
       <div class="install-sheet-top">
-        <img src="/img/icon-192.png?v=t183" alt="" width="44" height="44" />
+        <img src="/img/icon-192.png?v=t183b" alt="" width="44" height="44" />
         <div><h2 id="install-sheet-h">Add SKIP THE LINE to your Home Screen</h2><p>Opens like an app, straight to ordering.</p></div>
       </div>
       <ol class="install-steps" id="install-steps-ios">
@@ -135,7 +135,7 @@
       <span id="cart-name">View cart</span><span class="count" id="cart-count">0</span><span id="cart-total">$0.00</span>
     </a>
   </div>
-  <script src="/js/common.js?v=t183"></script>
+  <script src="/js/common.js?v=t183b"></script>
   <script>
     let all = [], eventId = null, feeText = '$10', openId = null, lastCartRid = null, lastSig = '';
     const menus = {};            // restaurant id -> full menu (loaded the first time its row opens)
@@ -163,7 +163,7 @@
       const note = !r.listed ? '' : r.paused ? '<p class="note">Browse the menu and check back soon.</p>'
         : !ok ? '<p class="note">Not taking orders yet. Browse the menu in the meantime.</p>' : '';
       return note + m.menu.map((it) => {
-        const sold = it.available === false;
+        const sold = Opt.unavailable(it); // sold out, or a required option group with nothing left in stock
         const q = cart.lines.filter((l) => l.id === it.id).reduce((n, l) => n + l.qty, 0);
         const ctl = sold ? '<span class="sold-pill">Sold out</span>' : !ok ? '' : q
           ? `<div class="qty"><button type="button" data-d="-1" data-i="${esc(it.id)}" aria-label="One less ${esc(it.name)}">−</button><output>${q}</output><button type="button" class="add" data-d="1" data-i="${esc(it.id)}" aria-label="One more ${esc(it.name)}">+</button></div>`
@@ -237,9 +237,7 @@
         const m = await api(`/api/restaurants/${encodeURIComponent(r.id)}`);
         menus[r.id] = m;
         // An item that sold out since it was added can't stay in the cart (same rule as the menu page).
-        const sold = new Set(m.menu.filter((it) => it.available === false).map((it) => it.id));
-        const cart = cartOf(r.id);
-        if (cart.lines.some((l) => sold.has(l.id))) { cart.lines = cart.lines.filter((l) => !sold.has(l.id)); Cart.save(cart); }
+        // t183b: stale lines stay in the cart; checkout flags them "No longer available: choose again".
       } catch (e) { menus[r.id] = { menu: [] }; }
     }
 
@@ -258,7 +256,12 @@
         // t183: an item with options opens its sheet so the customer can choose (like the big delivery apps), instead of a quick add.
         if (d > 0 && Opt.groups(mi).length) { location.href = `/menu.html?r=${encodeURIComponent(r.id)}&item=${encodeURIComponent(id)}`; return; }
         if (d > 0) Cart.add(cart, id, '', 1);
-        else { const i = cart.lines.map((l) => l.id).lastIndexOf(id); if (i >= 0) Cart.adjust(cart, i, -1); }
+        else {
+          // − on an item with options: if it is in the cart more than one way (different options / notes), the cart shows each line so the customer picks which to remove.
+          const mine = cart.lines.map((l, i) => (l.id === id ? i : -1)).filter((i) => i >= 0);
+          if (Opt.groups(mi).length && mine.length > 1) { location.href = `/checkout.html?r=${encodeURIComponent(r.id)}`; return; }
+          if (mine.length) Cart.adjust(cart, mine[mine.length - 1], -1);
+        }
         Cart.save(cart); lastCartRid = r.id; draw();
         const again = document.querySelector(`.vend[data-r="${CSS.escape(r.id)}"] button[data-i="${CSS.escape(id)}"]${d > 0 ? '.add' : ''}`); // keep focus for keyboards
         if (again) again.focus();
