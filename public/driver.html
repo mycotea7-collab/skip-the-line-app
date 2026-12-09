@@ -22,14 +22,14 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t182d" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t183" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Driver | Skip the Line</title>
   <meta name="description" content="Driver staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t182d" />
-  <link rel="stylesheet" href="/css/campside.css?v=t182d" />
+  <link rel="stylesheet" href="/css/style.css?v=t183" />
+  <link rel="stylesheet" href="/css/campside.css?v=t183" />
 </head>
 <body>
   <main>
@@ -70,7 +70,7 @@
     <a class="link" href="/">‹ Home</a>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t182d"></script>
+  <script src="/js/common.js?v=t183"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token'); // the driver's own login (QR code or typed code)
@@ -239,13 +239,13 @@
       if (!os.length || os[0].fulfillment !== 'in_person') return kitchenNote(os[0]);
       const by = new Map();
       os.forEach((o) => (o.items || []).forEach((i) => {
-        const key = i.name + '\n' + (i.note || '');
-        const prev = by.get(key) || { name: i.name, note: i.note || '', qty: 0 };
+        const key = i.name + '\n' + (i.option_keys || []).join('|') + '\n' + (i.note || '');
+        const prev = by.get(key) || { name: i.name, note: i.note || '', options: i.options || [], qty: 0 };
         prev.qty += i.qty;
         by.set(key, prev);
       }));
       const pay = os.reduce((n, o) => n + counterPay(o), 0);
-      const items = [...by.values()].map((i) => `<li>${i.qty}× ${esc(i.name)}${i.note ? ` <em class="item-note">${esc(i.note)}</em>` : ''}</li>`).join('');
+      const items = [...by.values()].map((i) => `<li>${i.qty}× ${esc(i.name)}${(i.options || []).length ? ` <span class="item-opts">${i.options.map((x) => esc(x.label || x.name)).join(' · ')}</span>` : ''}${i.note ? ` <em class="item-note">${esc(i.note)}</em>` : ''}</li>`).join('');
       return `<div class="counter-box">
         <h3>Order at counter</h3>
         <ul class="pickup-items">${items}</ul>
@@ -273,8 +273,8 @@
       if (!o.batch_id) return kitchenNote(o);
       return `${counterBox([o])}<div class="pickup-actions"><button class="block big-go" data-pick="${o.batch_id}">Picked up the food</button><button type="button" class="block secondary print-rcpt" data-print-batch="${o.batch_id}">Print receipts</button></div>`;
     }
-    const items = (o) => o.items.map((i) => `${i.qty}× ${esc(i.name)}${i.note ? ` <em class="item-note">(${esc(i.note)})</em>` : ''}`).join(', ');
-    const itemList = (o) => (o.items || []).map((i) => `<li>${i.qty}× ${esc(i.name)}${i.note ? ` <em class="item-note">${esc(i.note)}</em>` : ''}</li>`).join('');
+    const items = (o) => o.items.map((i) => `${i.qty}× ${esc(i.name)}${(i.options || []).length ? ` <span class="item-opts">${i.options.map((x) => esc(x.label || x.name)).join(' · ')}</span>` : ''}${i.note ? ` <em class="item-note">(${esc(i.note)})</em>` : ''}`).join(', ');
+    const itemList = (o) => (o.items || []).map((i) => `<li>${i.qty}× ${esc(i.name)}${(i.options || []).length ? ` <span class="item-opts">${i.options.map((x) => esc(x.label || x.name)).join(' · ')}</span>` : ''}${i.note ? ` <em class="item-note">${esc(i.note)}</em>` : ''}</li>`).join('');
     // "10:30" (no AM/PM, drivers know the hour) and "12 min" / "1h 16m"
     const clockShort = (iso) => clock(iso).replace(/\s?[AP]M$/i, '');
     function minsLeft(iso) {

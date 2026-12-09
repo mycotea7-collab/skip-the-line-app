@@ -115,7 +115,7 @@ const EXPECT = [2, 2.5, 2, 3, 1.5, 2.25, 4, 2];
     const src = (f) => fs.readFileSync(path.join(__dirname, '../public', f), 'utf8');
     check('kitchen, driver, tracking, receipts and admin all print the item note through esc()', [
       /esc\(i\.note\)/.test(src('restaurant.html')), /esc\(i\.note\)/.test(src('driver.html')), /esc\(i\.note\)/.test(src('order.html')),
-      /esc\(i\.note\)/.test(src('js/common.js')), /esc\([^)]*i\.note\)/.test(src('admin.html')),
+      /esc\(i\.note\)/.test(src('js/common.js')), /esc\([^)]*i\.note\)|esc\(i\.qty \+ '× ' \+ i\.name \+[^\n]*\(i\.note \? ': ' \+ i\.note : ''\)\)/.test(src('admin.html')), // t183: options + note in one escaped string
     ], [true, true, true, true, true]);
 
     // ---------- C) photo fallback is gone (static) ----------

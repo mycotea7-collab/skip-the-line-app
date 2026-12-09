@@ -14,14 +14,14 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t182d" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t183" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Checkout | Skip the Line</title>
   <meta name="description" content="Checkout for your Skip the Line festival food order." />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t;var l=new URLSearchParams(location.search).get("look")||localStorage.getItem("stl-look");if(l&&/^[abcd]$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
-  <link rel="stylesheet" href="/css/shop.css?v=t182d" />
-  <link rel="stylesheet" href="/css/campside.css?v=t182d" />
-  <link rel="stylesheet" href="/css/premium.css?v=t182d" />
+  <link rel="stylesheet" href="/css/shop.css?v=t183" />
+  <link rel="stylesheet" href="/css/campside.css?v=t183" />
+  <link rel="stylesheet" href="/css/premium.css?v=t183" />
 </head>
 <body class="shop has-sticky cust">
   <header class="bar"><div class="wrap"><a class="back" id="back" href="/" aria-label="Back to menu">‹</a><span class="grow">Your order</span></div></header>
@@ -108,7 +108,7 @@
     </section>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t182d"></script>
+  <script src="/js/common.js?v=t183"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const MORGANTOWN = { lat: 39.6295, lng: -79.9559 };
@@ -154,15 +154,22 @@
         : `optional · ${cfg.tip_driver_percent}% driver / ${100 - cfg.tip_driver_percent}% kitchen`;
       renderTips();
       // Cart lines with - / + so the amount can be changed right here.
-      $('lines').innerHTML = quote.items.map((i, idx) => `<div class="item"><div class="item-main"><div class="stepper-qty"><button data-id="${esc(i.id)}" data-note="${esc(i.note || '')}" data-d="-1" aria-label="One less of ${esc(i.name)}">−</button><span>${i.qty}</span>
-        <button data-id="${esc(i.id)}" data-note="${esc(i.note || '')}" data-d="1" aria-label="One more of ${esc(i.name)}">+</button></div>
-        <div class="nm">${esc(i.name)}</div><div class="pr">${menuPrice(i.line_total_cents)}</div></div>
-        <textarea class="note-box" data-edit-note="${idx}" rows="2" maxlength="200" placeholder="Special requests (optional), e.g. no onions" aria-label="Special requests for ${esc(i.name)}">${esc(i.note || '')}</textarea><div class="note-count" data-count-for="${idx}">${String(i.note || '').length}/200</div></div>`).join('');
+      // Each priced line maps back to its cart line by item + options + note (the same item with different options stays separate).
+      const cartIdx = (i) => cart.lines.findIndex((l) => l.id === i.id && cleanItemNote(l.note) === cleanItemNote(i.note) && Opt.key(l.opts) === Opt.key(i.option_keys));
+      $('lines').innerHTML = quote.items.map((i) => {
+        const idx = cartIdx(i);
+        const canEdit = idx >= 0;
+        const opts = (i.options || []).length ? `<div class="line-opts">${i.options.map((x) => esc(x.label || x.name)).join(' · ')}</div>` : '';
+        return `<div class="item"><div class="item-main"><div class="stepper-qty"><button data-line="${idx}" data-d="-1" aria-label="One less of ${esc(i.name)}">−</button><span>${i.qty}</span>
+        <button data-line="${idx}" data-d="1" aria-label="One more of ${esc(i.name)}">+</button></div>
+        <div class="nm">${esc(i.name)}${opts}${canEdit ? `<a class="line-edit" href="${esc(menuUrl + (menuUrl.includes('?') ? '&' : '?') + 'edit=' + idx)}">Edit</a>` : ''}</div><div class="pr">${menuPrice(i.line_total_cents)}</div></div>
+        <textarea class="note-box" data-edit-note="${idx}" rows="2" maxlength="200" placeholder="Special instructions (optional), e.g. no onions" aria-label="Special instructions for ${esc(i.name)}">${esc(i.note || '')}</textarea><div class="note-count" data-count-for="${idx}">${String(i.note || '').length}/200</div></div>`;
+      }).join('');
     }
     $('lines').onclick = (e) => {
-      const b = e.target.closest('[data-id]');
+      const b = e.target.closest('[data-line][data-d]');
       if (!b) return;
-      Cart.add(cart, b.dataset.id, b.dataset.note || '', Number(b.dataset.d));
+      Cart.adjust(cart, Number(b.dataset.line), Number(b.dataset.d));
       Cart.save(cart); requote();
     };
     $('lines').oninput = (e) => {

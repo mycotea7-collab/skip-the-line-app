@@ -23,15 +23,16 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t182d" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t183" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Admin hub | Skip the Line</title>
   <meta name="description" content="Organizer staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t182d" />
-  <link rel="stylesheet" href="/css/campside.css?v=t182d" />
-  <link rel="stylesheet" href="/css/menu-import.css?v=t182d" />
+  <link rel="stylesheet" href="/css/style.css?v=t183" />
+  <link rel="stylesheet" href="/css/campside.css?v=t183" />
+  <link rel="stylesheet" href="/css/menu-import.css?v=t183" />
+  <link rel="stylesheet" href="/css/options-editor.css?v=t183" />
   <style>
     .pin-row { margin: 0 0 10px; } .pin-row .row-2 { margin: 6px 0; } .pin-row .flex { align-items: center; gap: 10px; flex-wrap: wrap; } .pin-row .pin-msg { font-size: .85rem; }
     .pills .s { display: none; }
@@ -155,6 +156,7 @@
           <button type="button" class="find-photo" id="is-find-photo">Find photo</button>
           <button type="button" class="small secondary" id="is-remove-photo">Remove photo</button>
         </div>
+        <button type="button" class="opts-btn" id="is-options"><b>Options</b><span id="is-options-sum">Size, add-ons, remove ingredients</span><i aria-hidden="true">›</i></button>
         <label class="check"><input type="checkbox" id="is-sold"> Sold out</label>
         <p id="is-msg" class="error" role="alert" hidden></p>
         <button type="button" class="done" id="is-done">Done</button>
@@ -390,8 +392,9 @@
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <div id="print-area" hidden></div>
 
-  <script src="/js/common.js?v=t182d"></script>
-  <script src="/js/menu-import.js?v=t182d"></script>
+  <script src="/js/common.js?v=t183"></script>
+  <script src="/js/menu-import.js?v=t183"></script>
+  <script src="/js/options-editor.js?v=t183"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     let state = { events: null, slots: [], map: null };
@@ -568,6 +571,7 @@
       available: m.available !== false,
       image: m.image || '',
       image_credit: m.image_credit || null,
+      option_groups: m.option_groups || [],
     }));
 
     async function saveRestaurant(rid, opts = {}) {
@@ -884,6 +888,7 @@
       $('is-cat').value = item.category || '';
       $('is-desc').value = item.description || '';
       $('is-sold').checked = item.available === false;
+      paintOptionsSum(item);
       const cats = [...new Set((d.menu || []).map((m) => m.category).filter(Boolean))];
       $('is-cats').innerHTML = cats.map((c) => `<option value="${esc(c)}">`).join('');
       const img = $('is-photo');
@@ -951,6 +956,32 @@
       if (applyItemSheet()) closeItemSheet();
     };
     ['is-name', 'is-price', 'is-desc', 'is-cat'].forEach((id) => $(id).addEventListener('input', () => { state.closeWarned = false; }));
+    // t183: per-item options (size, add-ons, remove ingredients, flavors), same editor as the restaurant portal.
+    function paintOptionsSum(item) {
+      const g = (item && item.option_groups) || [];
+      $('is-options-sum').textContent = g.length ? `${g.length} group${g.length === 1 ? '' : 's'}: ${g.map((x) => x.name).join(', ')}` : 'Size, add-ons, remove ingredients';
+      $('is-options').classList.toggle('has', g.length > 0);
+    }
+    $('is-options').onclick = () => {
+      const ed = state.editingItem;
+      if (!ed) return;
+      syncEdIndex(ed);
+      const d = state.drafts[ed.rid];
+      const item = d && d.menu[ed.index];
+      if (!item) return;
+      OptionsEditor.open({
+        itemName: $('is-name').value.trim() || item.name || 'Item',
+        groups: item.option_groups || [],
+        onSave: (groups) => {
+          const dd = state.drafts[ed.rid];
+          const it = dd && (dd.menu.find((m) => m.id && m.id === ed.id) || dd.menu[ed.index]);
+          if (!it) return;
+          it.option_groups = groups;
+          paintOptionsSum(it);
+          if (String(it.name || '').trim()) markDirty(ed.rid); // unnamed new items are saved when Done is tapped
+        },
+      });
+    };
     $('is-delete').onclick = () => {
       const ed = state.editingItem;
       if (!ed || !confirm('Delete this item?')) return;
@@ -1319,7 +1350,7 @@
             ${b.status === 'cooking' ? `<button class="small" data-ready="${b.id}">Mark batch ready</button>` : ''}
             ${mine.filter((o) => o.status !== 'cancelled').length ? `<button type="button" class="small secondary print-rcpt" data-print-slot="${b.id}">Print receipts</button>` : ''}</div>
           ${mine.length ? `<table class="list"><tr><th>#</th><th>Customer</th><th>Site</th><th>Status</th><th>Driver / stop</th><th>Order total</th><th>Tip</th><th>Texts</th><th></th></tr>${mine.map((o) => `
-            <tr><td>${o.id}<div class="muted">code ${esc(o.delivery_code || '-')}</div></td><td>${esc(o.customer_name)}${(o.items || []).filter((i) => i.note).map((i) => `<div class="req">${esc(i.qty + '× ' + i.name + ': ' + i.note)}</div>`).join('')}${o.notes ? `<div class="req">${esc(o.notes)}</div>` : ''}</td><td>${esc(o.campsite || '')}</td><td><span class="badge ${esc(o.status)}">${esc(STATUS_LABELS[o.status] || o.status)}</span></td>
+            <tr><td>${o.id}<div class="muted">code ${esc(o.delivery_code || '-')}</div></td><td>${esc(o.customer_name)}${(o.items || []).filter((i) => i.note || (i.options || []).length).map((i) => `<div class="req">${esc(i.qty + '× ' + i.name + ((i.options || []).length ? ' · ' + i.options.map((x) => x.label || x.name).join(', ') : '') + (i.note ? ': ' + i.note : ''))}</div>`).join('')}${o.notes ? `<div class="req">${esc(o.notes)}</div>` : ''}</td><td>${esc(o.campsite || '')}</td><td><span class="badge ${esc(o.status)}">${esc(STATUS_LABELS[o.status] || o.status)}</span></td>
               <td data-label="Driver">${esc(o.driver_name || 'Not assigned yet')}${o.route_seq ? ' · stop ' + o.route_seq : ''}</td><td><div class="money-line"><span>Order total</span><b>${money(o.total_cents)}</b></div><div class="muted money-bits">Food subtotal ${money(o.subtotal_cents)} · Delivery fee ${money(o.delivery_fee_cents)}${o.tax_cents ? ' · Tax ' + money(o.tax_cents) : ''} · Tip ${money(o.tip_cents || 0)}</div><div>${adminPayCell(o)}</div></td><td data-label="Tip">${o.tip_cents ? money(o.tip_cents) : '-'}</td>
               <td>${o.text_count ? `<a href="#texts" data-texts="${o.id}">${o.text_count}</a>` : '0'}</td>
               <td>${o.status !== 'cancelled' ? `<button type="button" class="small secondary print-rcpt" data-print-order="${o.id}">Print</button>` : ''}</td></tr>`).join('')}</table>` : ''}

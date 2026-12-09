@@ -20,16 +20,17 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t182d" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t183" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Vendor portal | Skip the Line</title>
   <meta name="description" content="Restaurant staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t182d" />
-  <link rel="stylesheet" href="/css/campside.css?v=t182d" />
-  <link rel="stylesheet" href="/css/portal.css?v=t182d" />
-  <link rel="stylesheet" href="/css/menu-import.css?v=t182d" />
+  <link rel="stylesheet" href="/css/style.css?v=t183" />
+  <link rel="stylesheet" href="/css/campside.css?v=t183" />
+  <link rel="stylesheet" href="/css/portal.css?v=t183" />
+  <link rel="stylesheet" href="/css/menu-import.css?v=t183" />
+  <link rel="stylesheet" href="/css/options-editor.css?v=t183" />
 </head>
 <body class="portal">
   <main>
@@ -147,8 +148,9 @@
     </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t182d"></script>
-  <script src="/js/menu-import.js?v=t182d"></script>
+  <script src="/js/common.js?v=t183"></script>
+  <script src="/js/menu-import.js?v=t183"></script>
+  <script src="/js/options-editor.js?v=t183"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token');
@@ -300,7 +302,7 @@
               <span class="oc-state">${STATE_LABEL[st]}</span>
               <div class="kds-timer ${cls}" data-age="${esc(o.created_at)}" data-pickup="${esc(x.pickup_at)}" title="Time since the order came in">${fmtAge(ageSec(o.created_at))}</div>
             </header>
-            <ul class="oc-items kds-items">${o.items.map((i) => `<li><b class="kds-qty">${i.qty}</b><span class="kds-item">${esc(i.name)}</span></li>`).join('')}</ul>
+            <ul class="oc-items kds-items">${o.items.map((i) => `<li><b class="kds-qty">${i.qty}</b><span class="kds-item">${esc(i.name)}${(i.options || []).map((x) => `<span class="kds-opt">${esc(x.label || x.name)}</span>`).join('')}</span></li>`).join('')}</ul>
             ${mods.map((m) => `<div class="kds-mod ${m.urgent ? 'urgent' : ''}">${esc(m.text)}</div>`).join('')}
             <div class="oc-times">
               <div><small>Window</small><b>${winText(x)}</b><span>${x.status === 'open' ? `closes in <b data-mins="${esc(x.closes_at)}">${closeLeft}</b> min` : 'closed'}</span></div>
@@ -369,7 +371,7 @@
     };
 
     function itemLine(i) {
-      return `${i.qty}× ${esc(i.name)}${i.note ? ` <em class="item-note">(${esc(i.note)})</em>` : ''}`;
+      return `${i.qty}× ${esc(i.name)}${(i.options || []).length ? ` <span class="item-opts">${i.options.map((x) => esc(x.label || x.name)).join(' · ')}</span>` : ''}${i.note ? ` <em class="item-note">(${esc(i.note)})</em>` : ''}`;
     }
     function renderPrep() {
       const x = pickSlot();
@@ -478,6 +480,7 @@
             <button type="button" class="find-photo" ${fAttr}="${i}">Find photo</button>
             ${m.image ? `<button type="button" class="photo-remove secondary" ${cAttr}="${i}">Remove photo</button>` : ''}
           </div>${creditHtml(m.image_credit)}`;
+    const optSummary = (m) => { const g = (m.option_groups || []); return g.length ? `${g.length} group${g.length === 1 ? '' : 's'}: ${g.map((x) => x.name).join(', ')}` : 'Size, add-ons, remove ingredients'; };
     const rowHtml = (m, i) => `<div class="mrow ${m.available === false ? 'off' : ''}">
           ${m.image ? `<img class="photo-preview" src="${esc(m.image)}" alt="">` : `<div class="photo-empty">No photo</div>`}
           <input data-name="${i}" value="${esc(m.name)}" aria-label="Item name" />
@@ -485,6 +488,7 @@
           <button type="button" class="stockbtn ${m.available === false ? 'out' : ''}" data-toggle="${i}" aria-pressed="${m.available === false ? 'true' : 'false'}" aria-label="${esc(m.name)}: ${m.available === false ? 'sold out, tap to put back' : 'in stock, tap to mark sold out'}">${m.available === false ? 'Sold out' : 'In stock'}</button>
           <button type="button" class="x" data-del="${i}" aria-label="Delete">✕</button>
           <input class="desc" data-desc="${i}" value="${esc(m.description || '')}" placeholder="Description (optional)" maxlength="200" aria-label="Description" />
+          <button type="button" class="opts-btn ${(m.option_groups || []).length ? 'has' : ''}" data-opts="${i}"><b>Options</b><span>${esc(optSummary(m))}</span><i aria-hidden="true">›</i></button>
           ${photoActions(m, i, 'data-photo', 'data-photo-clear', 'data-find')}</div>`;
     let sampleIds = [];
     function renderSampleBar() {
@@ -537,6 +541,19 @@
           query: (m && m.name) || '',
           onPick: (picked) => { m.image = picked.image; m.image_credit = picked.image_credit || null; saveMenu(`Photo added to ${m.name}`); },
         });
+        return;
+      }
+      if (b.dataset.opts !== undefined) {
+        const m = menu[Number(b.dataset.opts)];
+        if (!m) return;
+        const mid = m.id;
+        // The menu list refreshes every 15 s; find the item again by id when saving so the change lands on the live copy.
+        OptionsEditor.open({ itemName: m.name, groups: m.option_groups || [], onSave: (groups) => {
+          const cur = menu.find((x) => x.id === mid);
+          if (!cur) { $('menu-msg').innerHTML = bad('That item was removed meanwhile. Options not saved.'); return; }
+          cur.option_groups = groups;
+          saveMenu(groups.length ? `Options saved for ${cur.name}` : `Options removed from ${cur.name}`);
+        } });
         return;
       }
       if (b.dataset.toggle) { const m = menu[Number(b.dataset.toggle)]; m.available = m.available === false; saveMenu(m.available ? `${m.name} back in stock` : `${m.name} marked sold out`); }
@@ -719,7 +736,7 @@
         $('rname-white').textContent = r.name || 'Your restaurant';
         document.title = `${r.name || 'Vendor portal'} | Skip the Line`;
         if (token) localStorage.setItem('restaurantLogin', JSON.stringify({ name: r.name, redirect: location.pathname + location.search }));
-        const busy = document.activeElement && ($('pane-menu').contains(document.activeElement) || $('pane-settings').contains(document.activeElement)) && ['INPUT', 'SELECT'].includes(document.activeElement.tagName);
+        const busy = Boolean(document.querySelector('.oe-sheet')) || document.activeElement && ($('pane-menu').contains(document.activeElement) || $('pane-settings').contains(document.activeElement)) && ['INPUT', 'SELECT'].includes(document.activeElement.tagName);
         if (!busy) { menu = r.menu.map((m) => ({ ...m })); sampleIds = r.sample_ids || []; renderMenu(); $('p-name').value = r.name || ''; $('p-tagline').value = r.tagline || ''; $('p-cuisine').value = r.cuisine || ''; $('cap').value = r.hourly_cap; renderHours(r.hours); }
         showLogo(r.image, r.name || r.logo_text || '?');
         showOpenState(r);
@@ -800,7 +817,7 @@
       // A starter restaurant begins blank; a real name keeps its own items.
       $('wiz-name').value = isPlaceholderName(r.name) ? '' : r.name;
       const sampleSet = new Set(r.sample_ids || []);
-      setupRows = (r.menu || []).filter((m) => !sampleSet.has(m.id)).map((m) => ({ id: m.id, category: (m.category && m.category !== 'Menu') ? m.category : '', available: m.available !== false, name: m.name, price: Number(m.price).toFixed(2), description: m.description || '', image: m.image || '', image_credit: m.image_credit || null }));
+      setupRows = (r.menu || []).filter((m) => !sampleSet.has(m.id)).map((m) => ({ id: m.id, category: (m.category && m.category !== 'Menu') ? m.category : '', available: m.available !== false, name: m.name, price: Number(m.price).toFixed(2), description: m.description || '', image: m.image || '', image_credit: m.image_credit || null, option_groups: m.option_groups || [] }));
       while (setupRows.length < 2) setupRows.push({ name: '', price: '', description: '', image: '' });
       setupImage = undefined;
       $('wiz-logo-dot').innerHTML = r.image ? `<img src="${esc(r.image)}" alt="" />` : '+';
@@ -900,7 +917,7 @@
       $('wiz-finish').disabled = true; $('wiz-msg').textContent = '';
       try {
         await rapi(`${base()}/profile`, { method: 'PUT', body: setupImage ? { name, image: setupImage } : { name } });
-        const wizMenu = items.map((m) => ({ ...(m.id ? { id: m.id } : {}), available: m.available !== false, name: m.name.trim(), price: toPrice(m.price), description: (m.description || '').trim(), category: m.category || inferCategory(m.name) || 'Mains', image: m.image || '', image_credit: m.image_credit || undefined }));
+        const wizMenu = items.map((m) => ({ ...(m.id ? { id: m.id } : {}), available: m.available !== false, name: m.name.trim(), price: toPrice(m.price), description: (m.description || '').trim(), category: m.category || inferCategory(m.name) || 'Mains', image: m.image || '', image_credit: m.image_credit || undefined , ...((m.option_groups || []).length ? { option_groups: m.option_groups } : {})}));
         try {
           await rapi(`${base()}/menu`, { method: 'PUT', body: { replace: true, confirm_drop: confirmed, menu: wizMenu } });
         } catch (x) {

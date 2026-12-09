@@ -68,7 +68,9 @@ router.get('/:rid/dashboard', (req, res) => {
     // Aggregated prep list: item x total qty across the slot, with special-request notes.
     const prep = {};
     list.filter((o) => o.status !== 'cancelled').forEach((o) => o.items.forEach((i) => {
-      const row = prep[i.name] || (prep[i.name] = { qty: 0, notes: [] });
+      // Same item with different options is a different thing to make: "Burger · Size: Large, + Bacon".
+      const pname = i.name + ((i.options || []).length ? ' · ' + i.options.map((x) => x.label).join(', ') : '');
+      const row = prep[pname] || (prep[pname] = { qty: 0, notes: [] });
       row.qty += i.qty;
       if (i.note) row.notes.push({ qty: i.qty, note: i.note, order_id: o.id });
     }));

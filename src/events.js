@@ -48,6 +48,7 @@ function validateItem(item, w, errors, ids, label) {
   else ids.add(item.id);
   if (typeof item.name !== 'string' || !item.name.trim()) errors.push(`${who} needs a name.`);
   if (!isNum(item.price) || item.price < 0 || item.price > 10000) errors.push(`${who} needs a price like 2.00 (numbers only, $0 to $10,000).`);
+  if (item.option_groups !== undefined) require('./options').validateGroups(item.option_groups, who, errors);
 }
 
 /** Validate an event object; returns a list of problems (empty = valid). */
@@ -321,6 +322,7 @@ function normaliseMenu(menu, opts = {}) {
       price: Math.round(parsePrice(i.price) * 100) / 100,
       category: String(i.category || 'Menu').trim().slice(0, 40) || 'Menu',
       available: i.available !== false,
+      ...(Array.isArray(i.option_groups) && i.option_groups.length ? { option_groups: require('./options').normaliseGroups(i.option_groups, parsePrice) } : {}),
       ...(cleanItemImage(i.image) ? { image: cleanItemImage(i.image) } : {}),
       ...(cleanItemImage(i.image) && cleanImageCredit(i.image_credit) ? { image_credit: cleanImageCredit(i.image_credit) } : {}),
     };

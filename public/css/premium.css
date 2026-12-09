@@ -976,3 +976,29 @@ body.cust .hero-photo::before { content: ''; position: absolute; inset: 0; point
   -webkit-mask: url('/img/sacred-geometry.svg') 50% 50% / min(120vw, 760px) no-repeat; mask: url('/img/sacred-geometry.svg') 50% 50% / min(120vw, 760px) no-repeat; }
 body.cust .hero-photo::after { content: ''; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(180deg, rgba(0, 0, 0, .10) 0%, rgba(18, 18, 18, 0) 60%, rgba(18, 18, 18, .55) 100%); }
+
+/* ---- t183: item options sheet (like the big delivery apps) ---- */
+body.cust .sheet { padding-bottom: 0; }
+body.cust .sheet .photo.blank { height: 120px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; }
+body.cust .sheet .og { margin: 18px -20px 0; padding: 14px 20px 6px; border-top: 8px solid var(--bg); scroll-margin: 70px; transition: background .3s; }
+body.cust .sheet .og.flag { animation: og-flag 1.4s ease-out; }
+@keyframes og-flag { 0%, 40% { background: rgba(227, 38, 47, .18); } 100% { background: transparent; } }
+body.cust .sheet .og.flag .og-badge.req { background: var(--gold); color: #fff; }
+body.cust .sheet .og-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+body.cust .sheet .og-head h3 { margin: 0; font: 700 17px/1.25 var(--font-head); color: var(--ink); }
+body.cust .sheet .og-head small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+body.cust .sheet .og-badge { flex: none; padding: 4px 10px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font: 600 12px var(--font-head); white-space: nowrap; }
+body.cust .sheet .og-badge.req { background: rgba(227, 38, 47, .16); color: #FF6B70; }
+body.cust .sheet .og-badge.ok { background: rgba(61, 204, 122, .14); color: #3DCC7A; }
+body.cust .sheet label.og-opt { display: flex; align-items: center; gap: 12px; min-height: 52px; margin: 0; padding: 6px 0; border-bottom: 1px solid var(--line); font: 500 15px var(--font-body, inherit); color: var(--ink); cursor: pointer; }
+body.cust .sheet label.og-opt:last-child { border-bottom: 0; }
+body.cust .sheet .og-opt input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--gold); }
+body.cust .sheet .og-opt .og-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+body.cust .sheet .og-opt .og-price { flex: none; color: var(--muted); font-size: 14px; }
+body.cust .sheet .og-opt.sold, body.cust .sheet .og-opt.full { opacity: .45; cursor: default; }
+body.cust .sheet .si-head { margin: 18px -20px 8px; padding: 14px 20px 0; border-top: 8px solid var(--bg); }
+body.cust .sheet .sheet-foot { position: sticky; bottom: 0; z-index: 3; margin: 12px -20px 0; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
+body.cust .sheet #s-add.wait { opacity: .78; }
+body.cust #lines .line-opts { margin-top: 2px; color: var(--muted); font-size: 13px; font-weight: 400; line-height: 1.35; overflow-wrap: anywhere; }
+body.cust #lines .line-edit { display: inline-block; margin-top: 4px; color: var(--gold-light, #FF6B70); font-size: 13px; font-weight: 600; text-decoration: none; padding: 4px 0; }
+body.cust .item-opts, .menu-item small.item-opts { display: block; color: var(--muted); font-size: 13px; }

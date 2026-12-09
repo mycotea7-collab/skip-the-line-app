@@ -1,4 +1,4 @@
-const APP_BUILD = 't182';
+const APP_BUILD = 't183';
 
 /* Every time on every page is shown in the app's time zone (Morgantown = America/New_York),
  * not the phone's or the host's. The server sends the zone in /api/config (APP_TZ env or the
@@ -85,11 +85,65 @@ function attachNoteCounter(el, counter) {
   return paint;
 }
 
+/* t183: item options ("modifiers") like the big delivery apps.
+ * A menu item may have option_groups [{ id, name, required, min, max, options: [{ id, name, price, available }] }].
+ * A cart line keeps the picked options as keys "groupId:optionId". The server re-checks and re-prices everything. */
+const Opt = {
+  groups: (m) => (m && Array.isArray(m.option_groups) ? m.option_groups : []),
+  key: (keys) => [...new Set(keys || [])].sort().join('|'),
+  find(m, k) {
+    const [gid, oid] = String(k).split(':');
+    const g = this.groups(m).find((x) => x.id === gid);
+    const o = g && g.options.find((x) => x.id === oid);
+    return g && o ? { g, o } : null;
+  },
+  /** Keys in menu order, unknown or duplicate keys dropped. */
+  tidy(m, keys) {
+    const set = new Set(keys || []);
+    const out = [];
+    this.groups(m).forEach((g) => g.options.forEach((o) => { const k = `${g.id}:${o.id}`; if (set.has(k)) out.push(k); }));
+    return out;
+  },
+  unitCents(m, keys) {
+    return Math.round(((m && m.price) || 0) * 100) + this.tidy(m, keys).reduce((s, k) => s + Math.round(this.find(m, k).o.price * 100), 0);
+  },
+  /** Same wording as the server (src/options.js labelFor): "Size: Large", "No onions", "+ Bacon". */
+  label(g, o) {
+    if (g.max === 1 && (g.required || /size|flavor|flavour|choose|pick|type/i.test(g.name))) return `${g.name}: ${o.name}`;
+    if (/^(no|without|hold|light|easy|extra)\b/i.test(o.name)) return o.name;
+    return `+ ${o.name}`;
+  },
+  labels(m, keys) { return this.tidy(m, keys).map((k) => { const f = this.find(m, k); return this.label(f.g, f.o); }); },
+  /** First required group that isn't answered yet (or null). */
+  missing(m, keys) {
+    const set = new Set(this.tidy(m, keys));
+    return this.groups(m).find((g) => g.options.filter((o) => set.has(`${g.id}:${o.id}`)).length < (g.min || 0)) || null;
+  },
+  rule(g) {
+    if (g.max === 1) return g.required ? 'Select 1' : 'Choose up to 1';
+    if (g.min > 1 && g.min === g.max) return `Select ${g.min}`;
+    if (g.min > 1) return `Select ${g.min} to ${g.max}`;
+    return g.max >= g.options.length ? 'Choose any' : `Choose up to ${g.max}`;
+  },
+};
+window.Opt = Opt;
+
+/** Grey sub-line for a priced order item from the server: options, then the note. Everything escaped. */
+function itemExtrasHtml(i, cls = 'item-opts') {
+  const opts = (i && Array.isArray(i.options) ? i.options : []).map((o) => o.label || o.name).filter(Boolean);
+  const bits = [];
+  if (opts.length) bits.push(`<span class="${cls}">${opts.map((t) => esc(t)).join(' · ')}</span>`);
+  if (i && i.note) bits.push(`<span class="${cls} note">“${esc(i.note)}”</span>`);
+  return bits.join('');
+}
+window.itemExtrasHtml = itemExtrasHtml;
+
 /* Cart: one cart per restaurant, stored in the browser (localStorage).
- * Shape: { eventId, restaurantId, lines: [{ id, qty, note }] }
- * The same item with different special-instruction notes is a separate line.
+ * Shape: { eventId, restaurantId, lines: [{ id, qty, note, opts }] }
+ * The same item with different options or special-instruction notes is a separate line.
  * Old carts shaped { items: { [itemId]: qty } } are converted on load.
  * A cart from a previous weekend's event is ignored automatically. */
+const sameLine = (l, id, note, opts) => l.id === id && cleanItemNote(l.note) === cleanItemNote(note) && Opt.key(l.opts) === Opt.key(opts);
 const Cart = {
   key: (rid) => `cart-${rid}`,
   load(rid, eventId) {
@@ -102,18 +156,19 @@ const Cart = {
   normalize(c, rid, eventId) {
     const fromOld = Object.entries(c.items || {}).filter(([, q]) => q > 0).map(([id, qty]) => ({ id, qty, note: '' }));
     const lines = (Array.isArray(c.lines) ? c.lines : fromOld)
-      .map((l) => ({ id: l.id, qty: Number(l.qty) || 0, note: cleanItemNote(l.note) }))
+      .map((l) => ({ id: l.id, qty: Number(l.qty) || 0, note: cleanItemNote(l.note), opts: Array.isArray(l.opts) ? [...new Set(l.opts.map(String))].sort() : [] }))
       .filter((l) => l.id && l.qty > 0);
     return { eventId, restaurantId: rid, lines };
   },
   save(cart) { localStorage.setItem(this.key(cart.restaurantId), JSON.stringify({ eventId: cart.eventId, restaurantId: cart.restaurantId, lines: cart.lines })); },
   clear(rid) { localStorage.removeItem(this.key(rid)); },
-  lines(cart) { return (cart.lines || []).filter((l) => l.qty > 0).map((l) => ({ id: l.id, qty: l.qty, ...(l.note ? { note: l.note } : {}) })); },
+  lines(cart) { return (cart.lines || []).filter((l) => l.qty > 0).map((l) => ({ id: l.id, qty: l.qty, ...(l.note ? { note: l.note } : {}), ...((l.opts || []).length ? { options: l.opts } : {}) })); },
   count(cart) { return this.lines(cart).reduce((n, l) => n + l.qty, 0); },
-  add(cart, id, note, d = 1) {
+  add(cart, id, note, d = 1, opts = []) {
     const n = cleanItemNote(note);
-    const i = cart.lines.findIndex((l) => l.id === id && cleanItemNote(l.note) === n);
-    if (i < 0) { if (d > 0) cart.lines.push({ id, qty: Math.min(99, d), note: n }); }
+    const o = [...new Set(opts || [])].sort();
+    const i = cart.lines.findIndex((l) => sameLine(l, id, n, o));
+    if (i < 0) { if (d > 0) cart.lines.push({ id, qty: Math.min(99, d), note: n, opts: o }); }
     else {
       cart.lines[i].qty = Math.max(0, Math.min(99, cart.lines[i].qty + d));
       if (!cart.lines[i].qty) cart.lines.splice(i, 1);
@@ -126,18 +181,22 @@ const Cart = {
     if (!cart.lines[index].qty) cart.lines.splice(index, 1);
     return cart;
   },
-  setNote(cart, index, note) {
-    if (!cart.lines[index]) return cart;
-    const n = cleanItemNote(note);
-    const id = cart.lines[index].id;
-    const other = cart.lines.findIndex((l, i) => i !== index && l.id === id && cleanItemNote(l.note) === n);
+  /** Replace one line (edit from the cart). Merges into an identical line if there is one. */
+  replace(cart, index, { note, opts, qty }) {
+    const cur = cart.lines[index];
+    if (!cur) return cart;
+    const n = cleanItemNote(note), o = [...new Set(opts || [])].sort();
+    const other = cart.lines.findIndex((l, i) => i !== index && sameLine(l, cur.id, n, o));
     if (other >= 0) {
-      cart.lines[other].qty = Math.min(99, cart.lines[other].qty + cart.lines[index].qty);
+      cart.lines[other].qty = Math.min(99, cart.lines[other].qty + qty);
       cart.lines.splice(index, 1);
-    } else {
-      cart.lines[index].note = n;
-    }
+    } else Object.assign(cur, { note: n, opts: o, qty: Math.max(1, Math.min(99, qty)) });
     return cart;
+  },
+  setNote(cart, index, note) {
+    const cur = cart.lines[index];
+    if (!cur) return cart;
+    return this.replace(cart, index, { note, opts: cur.opts, qty: cur.qty });
   },
 };
 
@@ -697,7 +756,8 @@ function receiptHtml(o) {
   const addr = receiptAddress(o);
   const notes = [o.location_note, o.notes].map((s) => String(s || '').trim()).filter(Boolean);
   const items = (o.items || []).map((i) => {
-    const note = i.note ? `<div class="stl-r-note">${esc(i.note)}</div>` : '';
+    const opts = (i.options || []).map((x) => `<div class="stl-r-note">${esc(x.label || x.name)}</div>`).join('');
+    const note = opts + (i.note ? `<div class="stl-r-note">${esc(i.note)}</div>` : '');
     return `<tr><td>${i.qty || 1}× ${esc(i.name || '')}${note}</td><td class="stl-r-amt">${receiptItemPrice(i)}</td></tr>`;
   }).join('');
   const tax = Number(o.tax_cents) ? `<tr><td>Tax${o.tax_rate_percent ? ` (${o.tax_rate_percent}%)` : ''}</td><td class="stl-r-amt">${money(o.tax_cents)}</td></tr>` : '';

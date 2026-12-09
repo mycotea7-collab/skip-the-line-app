@@ -16,6 +16,7 @@
 const config = require('./config');
 const settings = require('./settings');
 const fulfillment = require('./fulfillment');
+const options = require('./options');
 
 const fail = (msg) => Object.assign(new Error(msg), { status: 400 });
 
@@ -71,16 +72,19 @@ function priceCart(restaurant, cartItems, tipCents = 0) {
     if (!item) throw fail(`Item "${line && line.id}" is not on this menu.`);
     if (item.available === false) throw fail(`"${item.name}" is sold out.`);
     if (!Number.isInteger(qty) || qty < 1 || qty > 99) throw fail(`Quantity for "${item.name}" must be 1-99.`);
-    const key = item.id + '\n' + note;
+    // Options are checked and priced here from the server menu. Any price the browser sent is ignored.
+    const picked = options.resolve(item, line && line.options);
+    const key = item.id + '\n' + picked.keys.join('|') + '\n' + note;
     const prev = merged.get(key);
     if (prev) prev.qty += qty;
-    else merged.set(key, { id: item.id, note, qty });
+    else merged.set(key, { id: item.id, note, qty, picked });
   }
 
   const items = [...merged.values()].map((line) => {
     const m = menuById.get(line.id);
-    const unit = Math.round(m.price * 100);
+    const unit = Math.round(m.price * 100) + line.picked.delta_cents;
     const out = { id: line.id, name: m.name, unit_price_cents: unit, qty: line.qty, line_total_cents: unit * line.qty };
+    if (line.picked.options.length) { out.options = line.picked.options; out.option_keys = line.picked.keys; out.base_price_cents = Math.round(m.price * 100); }
     if (line.note) out.note = line.note;
     return out;
   });
