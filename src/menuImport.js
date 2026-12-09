@@ -66,7 +66,7 @@ const unshout = (s) => (/[a-z]/.test(s) || !/[A-Z]{3,}/.test(s) ? s : titleCase(
 /** "$12.50", "12,50", 12.5 -> 1250 (cents), or null when there's no usable price. */
 function toCents(dollars) {
   if (dollars === null || dollars === undefined || dollars === '') return null;
-  if (typeof dollars !== 'number' && !/\d/.test(String(dollars))) return null;
+  if (typeof dollars !== 'number' && (!/\d/.test(String(dollars)) || /^\s*-/.test(String(dollars)))) return null;
   const n = typeof dollars === 'number' ? dollars : Number(String(dollars).replace(/[^0-9.,]/g, '').replace(/,(\d{1,2})$/, '.$1').replace(/,/g, ''));
   if (!Number.isFinite(n) || n < 0) return null;
   return Math.round(n * 100);

@@ -24,7 +24,7 @@ async function createCheckoutSession(order) {
     price_data: {
       currency: 'usd',
       unit_amount: i.unit_price_cents,
-      product_data: { name: `${i.name} (${order.restaurant_name})` },
+      product_data: { name: `${i.name}${(i.options || []).length ? ' · ' + i.options.map((x) => x.label).join(', ') : ''} (${order.restaurant_name})`.slice(0, 250) },
     },
   }));
   line_items.push({

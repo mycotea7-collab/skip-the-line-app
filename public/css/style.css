@@ -2179,3 +2179,17 @@ body.wide main > section.card > h2, body.wide main > section.card > .head-row { 
 body.wide main > section.card#restaurants > h2 { padding-right: 52px; flex-wrap: wrap; }
 body.wide main > section.card > h2::after { content: none !important; }
 body.wide main > section.card > h2 { cursor: default; }
+/* t182b: sample-items bar (admin + portal) */
+.sample-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0; padding: 10px 12px; border: 1px solid #E3262F; border-radius: 12px; background: rgba(227,38,47,.08); font-size: 14px; }
+.sample-bar[hidden] { display: none; }
+/* t182b: long unbroken notes wrap inside their card everywhere (kitchen, driver, tracking, admin, receipts). */
+.kds-mod, .stl-r-note, .req, .item-note, .pickup-items, .pickup-items li, .pickup-stop, .counter-box, .oc li, .menu-item, .totals td, .driver-card li, .dcard li, .note-text { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+.driver-card em.item-note, li em.item-note { display: inline; overflow-wrap: anywhere; }
+
+/* ---- t183: options as a grey sub-line (driver, tracking, admin) + admin Options button ---- */
+.item-opts { color: var(--muted, #B5B5B5); font-size: .9em; overflow-wrap: anywhere; }
+li > .item-opts { display: block; }
+.item-edit-sheet .opts-btn { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; min-height: 50px; margin: 12px 0 4px; padding: 6px 12px; border: 1px dashed #444; border-radius: 12px; background: transparent; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.item-edit-sheet .opts-btn span { color: #B5B5B5; font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item-edit-sheet .opts-btn i { font-style: normal; color: #B5B5B5; }
+.item-edit-sheet .opts-btn.has { border-style: solid; border-color: rgba(227, 38, 47, .55); }

@@ -14,14 +14,14 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t181b" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t183c" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Track your order | Skip the Line</title>
   <meta name="description" content="Track your Skip the Line festival food order." />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t;var l=new URLSearchParams(location.search).get("look")||localStorage.getItem("stl-look");if(l&&/^[abcd]$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t181b" />
-  <link rel="stylesheet" href="/css/campside.css?v=t181b" />
-  <link rel="stylesheet" href="/css/premium.css?v=t181b" />
+  <link rel="stylesheet" href="/css/style.css?v=t183c" />
+  <link rel="stylesheet" href="/css/campside.css?v=t183c" />
+  <link rel="stylesheet" href="/css/premium.css?v=t183c" />
 </head>
 <body class="track cust">
   <header class="brand" data-back="/" data-back-label="Restaurants"></header>
@@ -55,7 +55,7 @@
     <details class="track-items" id="summary-wrap"><summary>Items</summary><div id="summary"></div></details>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t181b"></script>
+  <script src="/js/common.js?v=t183c"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     // Token comes from /t/<token> or from ?token= (old links); the page keeps working either way.
@@ -146,7 +146,7 @@
         $('total-line').textContent = o.stage === 'cancelled' ? '' : `Order total ${money(o.total_cents)} · ${o.payment_method === 'pay_on_delivery' ? (o.payment_status === 'collected_on_delivery' ? 'paid in cash' : 'pay your driver in cash') : o.payment_status === 'refunded' ? 'refunded' : 'paid by card'}`;
         const taxLabel = o.tax_rate_percent ? `Tax (${o.tax_rate_percent}%${o.tax_on === 'food_and_delivery' ? ' on food + delivery' : ''})` : 'Tax';
         $('summary').innerHTML = ((o.items || []).map((i) =>
-          `<div class="menu-item"><div>${i.qty} × ${esc(i.name)}${i.note ? `<small class="item-note">${esc(i.note)}</small>` : ''}</div></div>`
+          `<div class="menu-item"><div>${i.qty} × ${esc(i.name)}${(i.options || []).length ? `<small class="item-opts">${i.options.map((x) => esc(x.label || x.name)).join(' · ')}</small>` : ''}${i.note ? `<small class="item-note">${esc(i.note)}</small>` : ''}</div></div>`
         ).join('') || '<p class="muted">No items</p>') +
           `<table class="totals"><tr><td>Food subtotal</td><td>${money(o.subtotal_cents)}</td></tr><tr><td>Delivery fee</td><td>${money(o.delivery_fee_cents)}</td></tr>` +
           (o.tax_cents ? `<tr><td>${esc(taxLabel)}</td><td>${money(o.tax_cents)}</td></tr>` : '') +

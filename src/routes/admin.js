@@ -119,7 +119,8 @@ router.get('/events/:id/slots', (req, res) => {
     return {
       id: r.id, name: r.name, listed: events.isListed(r), items: r.menu.length, image: r.image || '',
       fulfillment: events.fulfillmentOf(r),
-      menu: (r.menu || []).map((m) => ({ id: m.id, name: m.name, image: m.image || '', image_credit: m.image_credit || null, available: m.available !== false, price: m.price, description: m.description || '', category: m.category || 'Menu' })),
+      menu: (r.menu || []).map((m) => ({ id: m.id, name: m.name, image: m.image || '', image_credit: m.image_credit || null, available: m.available !== false, price: m.price, description: m.description || '', category: m.category || 'Menu', option_groups: m.option_groups || [] })),
+      sample_ids: require('../demoSeed').untouchedSampleIds(r, r.menu),
       has_pin: Number.isFinite(r.lat), lat: Number.isFinite(r.lat) ? r.lat : null, lng: Number.isFinite(r.lng) ? r.lng : null, window_open: Boolean(open),
       window_offset: batches.windowOffset(r),
       window_minutes: batches.windowMinutes(r),
@@ -162,6 +163,18 @@ router.put('/events/:id/slots/:rid/window-offset', (req, res) => {
 });
 
 /** Organizer can set a restaurant's public name (and tagline) from Admin → Restaurants. */
+/** Remove the untouched stock sample items (only those). Never called automatically. */
+router.post('/events/:id/slots/:rid/remove-samples', (req, res) => {
+  const current = events.getRestaurant(req.params.id, req.params.rid);
+  if (!current) return res.status(404).json({ error: 'Slot not found.' });
+  const demoSeed = require('../demoSeed');
+  try {
+    const { menu, removed } = demoSeed.menuWithoutSamples(current, current.menu || []);
+    const saved = removed ? events.updateRestaurant(req.params.id, req.params.rid, { menu, demo_seeded: false }) : current;
+    res.json({ removed, sample_ids: demoSeed.untouchedSampleIds(saved, saved.menu), menu: (saved.menu || []).map((m) => ({ id: m.id, name: m.name, image: m.image || '', image_credit: m.image_credit || null, available: m.available !== false, price: m.price, description: m.description || '', category: m.category || 'Menu', option_groups: m.option_groups || [] })) });
+  } catch (e) { res.status(e.status || 400).json({ error: e.errors ? e.errors.join(' ') : e.message }); }
+});
+
 router.put('/events/:id/slots/:rid', (req, res) => {
   const current = events.getRestaurant(req.params.id, req.params.rid);
   if (!current) return res.status(404).json({ error: 'Slot not found.' });
@@ -258,7 +271,8 @@ router.put('/events/:id/slots/:rid', (req, res) => {
     uses_global_window: saved.window_minutes == null,
     uses_global_prep: saved.prep_minutes == null,
     uses_global_cap: saved.hourly_cap == null,
-    menu: (saved.menu || []).map((m) => ({ id: m.id, name: m.name, image: m.image || '', image_credit: m.image_credit || null, available: m.available !== false, price: m.price, description: m.description || '', category: m.category || 'Menu' })),
+    sample_ids: require('../demoSeed').untouchedSampleIds(saved, saved.menu),
+    menu: (saved.menu || []).map((m) => ({ id: m.id, name: m.name, image: m.image || '', image_credit: m.image_credit || null, available: m.available !== false, price: m.price, description: m.description || '', category: m.category || 'Menu', option_groups: m.option_groups || [] })),
   });
 });
 

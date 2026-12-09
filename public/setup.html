@@ -18,13 +18,13 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t181b" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t183c" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Restaurant setup | Skip the Line</title>
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t181b" />
-  <link rel="stylesheet" href="/css/campside.css?v=t181b" />
-  <link rel="stylesheet" href="/css/portal.css?v=t181b" />
+  <link rel="stylesheet" href="/css/style.css?v=t183c" />
+  <link rel="stylesheet" href="/css/campside.css?v=t183c" />
+  <link rel="stylesheet" href="/css/portal.css?v=t183c" />
 </head>
 <body class="portal portal-setup">
   <header class="brand"></header>
@@ -67,11 +67,13 @@
     </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t181b"></script>
+  <script src="/js/common.js?v=t183c"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token') || '';
     let menu = [], proposed = [], pin = {};
+    // "2", "2.00", "$2", "1,50" all work (same rules as the server).
+    const toPrice = parsePrice;
 
     function renderMenu() {
       $('count').textContent = `(${menu.length} item${menu.length === 1 ? '' : 's'})`;
@@ -138,8 +140,9 @@
     $('add').onsubmit = (e) => {
       e.preventDefault();
       const f = new FormData(e.target);
-      const price = parseFloat(String(f.get('price')).replace('$', ''));
-      if (!(price >= 0)) return alert('Enter a price, e.g. 12 or 12.50');
+      const price = toPrice(f.get('price'));
+      if (!f.get('name').trim()) return alert('Type the item name, e.g. Pop');
+      if (!(price >= 0)) return alert('Type a price, e.g. 2 or 2.00 (numbers only)');
       menu.push({ name: f.get('name').trim(), price, category: f.get('category').trim() || 'Menu', description: f.get('description').trim() });
       e.target.reset(); renderMenu();
     };
@@ -158,7 +161,7 @@
       const x = e.target.closest('[data-x]');
       if (x) { proposed.splice(Number(x.dataset.x), 1); renderProposal('Edit anything that looks off:'); }
       if (e.target.id === 'confirm') {
-        menu.push(...proposed.map((p) => ({ ...p, price: parseFloat(p.price) })));
+        menu.push(...proposed.map((p) => ({ ...p, price: toPrice(p.price) })));
         chat('bot', `Added ${proposed.length} item(s). Remember to tap "Save menu".`);
         proposed = []; renderProposal(); renderMenu();
       }
@@ -186,8 +189,14 @@
 
     $('save').onclick = async () => {
       try {
+        const rows = menu.map((m) => ({ ...m, price: toPrice(m.price) }));
+        const bad = rows.findIndex((m) => !String(m.name || '').trim() || !(m.price >= 0));
+        if (bad >= 0) {
+          const m = rows[bad];
+          throw new Error(!String(m.name || '').trim() ? `Item ${bad + 1} needs a name.` : `${m.name} needs a price, like 2.00 (numbers only).`);
+        }
         const r = await api('/api/setup', { method: 'PUT', body: { token, name: $('name').value, logo_text: $('logo_text').value, tagline: $('tagline').value, ...pin,
-          menu: menu.map((m) => ({ ...m, price: parseFloat(String(m.price).replace('$', '')) })) } });
+          menu: rows } });
         menu = r.restaurant.menu; renderMenu();
         $('save-msg').innerHTML = r.listed ? '<span class="ok-text">✓ Saved. Your menu is live when you open an order window.</span>' : '<span class="muted">Saved. Add a name and at least one item to go live.</span>';
       } catch (e) { $('save-msg').innerHTML = `<span class="error">${esc(e.message)}</span>`; }

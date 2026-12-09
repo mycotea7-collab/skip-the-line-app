@@ -68,7 +68,9 @@ router.get('/:rid/dashboard', (req, res) => {
     // Aggregated prep list: item x total qty across the slot, with special-request notes.
     const prep = {};
     list.filter((o) => o.status !== 'cancelled').forEach((o) => o.items.forEach((i) => {
-      const row = prep[i.name] || (prep[i.name] = { qty: 0, notes: [] });
+      // Same item with different options is a different thing to make: "Burger · Size: Large, + Bacon".
+      const pname = i.name + ((i.options || []).length ? ' · ' + i.options.map((x) => x.label).join(', ') : '');
+      const row = prep[pname] || (prep[pname] = { qty: 0, notes: [] });
       row.qty += i.qty;
       if (i.note) row.notes.push({ qty: i.qty, note: i.note, order_id: o.id });
     }));
@@ -95,7 +97,7 @@ router.get('/:rid/dashboard', (req, res) => {
     .get(s.eventId, s.rid);
   res.json({
     event_id: s.eventId,
-    restaurant: { id: s.r.id, name: s.r.name, tagline: s.r.tagline || '', cuisine: s.r.cuisine || '', hourly_cap: batches.hourlyCap(s.r), window_offset: batches.windowOffset(s.r), hours: s.r.hours || null, hours_open: events.hoursState(s.r).open, logo_text: s.r.logo_text || '', listed: events.isListed(s.r), paused: Boolean(s.r.paused), menu: s.r.menu, image: s.r.image || '', lat: Number.isFinite(s.r.lat) ? s.r.lat : null, lng: Number.isFinite(s.r.lng) ? s.r.lng : null, demo: demoSeed.looksLikeDemo(s.r) },
+    restaurant: { id: s.r.id, name: s.r.name, tagline: s.r.tagline || '', cuisine: s.r.cuisine || '', hourly_cap: batches.hourlyCap(s.r), window_offset: batches.windowOffset(s.r), hours: s.r.hours || null, hours_open: events.hoursState(s.r).open, logo_text: s.r.logo_text || '', listed: events.isListed(s.r), paused: Boolean(s.r.paused), menu: s.r.menu, image: s.r.image || '', lat: Number.isFinite(s.r.lat) ? s.r.lat : null, lng: Number.isFinite(s.r.lng) ? s.r.lng : null, demo: demoSeed.looksLikeDemo(s.r), sample_ids: demoSeed.untouchedSampleIds(s.r, s.r.menu) },
     event_location: (events.loadEvent(s.eventId) || {}).location || null,
     window_minutes: batches.windowMinutes(s.r),
     prep_minutes: batches.prepMinutes(s.r),
@@ -166,18 +168,43 @@ router.post('/:rid/orders/:oid/cancel', (req, res) => {
   res.json(orders.setStatus(o.id, 'cancelled', 'by restaurant'));
 });
 
+/** Remove the untouched stock sample items (only those), after the owner confirmed in the page. */
+router.post('/:rid/menu/remove-samples', (req, res) => {
+  const s = scope(req, res);
+  if (!s) return;
+  try {
+    const { menu, removed } = demoSeed.menuWithoutSamples(s.r, s.r.menu || []);
+    const saved = removed ? events.updateRestaurant(s.eventId, s.rid, { menu, demo_seeded: false }) : s.r;
+    res.json({ removed, menu: saved.menu, listed: events.isListed(saved), sample_ids: demoSeed.untouchedSampleIds(saved, saved.menu) });
+  } catch (e) {
+    res.status(e.status || 400).json({ error: e.errors ? e.errors.join(' ') : e.message });
+  }
+});
+
 /** Edit the menu right from the dashboard (same rules as the setup page). */
 router.put('/:rid/menu', (req, res) => {
   const s = scope(req, res);
   if (!s) return;
   try {
-    const clean = events.normaliseMenu(req.body && req.body.menu);
-    // The setup screen sends the whole menu with replace:true - never drop anything the owner typed.
-    const menu = req.body && req.body.replace === true ? clean : demoSeed.menuWithoutLeftoverSamples(s.r, clean);
+    // Nothing is ever dropped implicitly: the menu saved is exactly the menu sent.
+    // Sample items go only through POST /menu/remove-samples.
+    const menu = events.normaliseMenu(req.body && req.body.menu);
+    // The first-run wizard sends replace:true (it replaces the whole menu). If that would drop real items that are not
+    // untouched samples and that are not in the new list, refuse unless the owner explicitly confirmed (confirm_drop:true).
+    if (req.body && req.body.replace === true && req.body.confirm_drop !== true) {
+      const sent = new Set(menu.map((m) => m.id));
+      const samples = new Set(demoSeed.untouchedSampleIds(s.r, s.r.menu || []));
+      const dropped = (s.r.menu || []).filter((m) => !sent.has(m.id) && !samples.has(m.id));
+      if (dropped.length) {
+        return res.status(409).json({
+          error: `Saving would remove ${dropped.length} item${dropped.length === 1 ? '' : 's'} that ${dropped.length === 1 ? 'is' : 'are'} on your menu now: ${dropped.map((m) => m.name).join(', ')}. Confirm to remove ${dropped.length === 1 ? 'it' : 'them'}, or add ${dropped.length === 1 ? 'it' : 'them'} back.`,
+          code: 'confirm_drop', dropped: dropped.map((m) => ({ id: m.id, name: m.name })),
+        });
+      }
+    }
     const fields = { menu };
-    if (menu.length !== (s.r.menu || []).length) fields.demo_seeded = false;
     const saved = events.updateRestaurant(s.eventId, s.rid, fields);
-    res.json({ menu: saved.menu, listed: events.isListed(saved), stripped: (req.body && req.body.menu && req.body.menu.length || 0) - menu.length });
+    res.json({ menu: saved.menu, listed: events.isListed(saved), sample_ids: demoSeed.untouchedSampleIds(saved, saved.menu) });
   } catch (e) {
     res.status(e.status || 400).json({ error: e.errors ? e.errors.join(' ') : e.message });
   }

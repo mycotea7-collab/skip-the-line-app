@@ -20,16 +20,17 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t181b" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t183c" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Vendor portal | Skip the Line</title>
   <meta name="description" content="Restaurant staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t181b" />
-  <link rel="stylesheet" href="/css/campside.css?v=t181b" />
-  <link rel="stylesheet" href="/css/portal.css?v=t181b" />
-  <link rel="stylesheet" href="/css/menu-import.css?v=t181b" />
+  <link rel="stylesheet" href="/css/style.css?v=t183c" />
+  <link rel="stylesheet" href="/css/campside.css?v=t183c" />
+  <link rel="stylesheet" href="/css/portal.css?v=t183c" />
+  <link rel="stylesheet" href="/css/menu-import.css?v=t183c" />
+  <link rel="stylesheet" href="/css/options-editor.css?v=t183c" />
 </head>
 <body class="portal">
   <main>
@@ -69,15 +70,29 @@
       <div id="pane-menu" hidden>
         <section class="card set">
           <div class="mhead"><span></span><span>Item</span><span>Price</span><span>Stock</span><span></span></div>
+          <button type="button" class="big-btn block add-jump" id="add-jump">+ Add an item (food or drink)</button>
           <button type="button" class="big-btn block import-photo" id="import-photo"><span aria-hidden="true">📷</span> Import menu from photo</button>
           <button type="button" class="fill-photos" id="fill-photos">Fill missing photos</button>
           <p class="stock-msg" id="fill-msg" hidden></p>
+          <div class="sample-bar" id="sample-bar" hidden></div>
           <div id="menu"></div>
-          <form class="mrow addrow" id="add">
-            <input name="name" placeholder="New item" autocomplete="off" required />
-            <input name="price" placeholder="$" inputmode="decimal" autocomplete="off" required />
-            <button type="submit">+ Add</button>
-            <input class="desc" name="description" placeholder="Description (optional)" maxlength="200" autocomplete="off" />
+          <form class="addrow" id="add" novalidate aria-label="Add a menu item">
+            <h3 class="add-title">Add an item</h3>
+            <label class="f-name"><span>Item name</span><input name="name" placeholder="e.g. Pop" autocomplete="off" maxlength="80" /></label>
+            <label class="f-price"><span>Price ($)</span><input name="price" placeholder="2.00" inputmode="decimal" autocomplete="off" /></label>
+            <div class="f-cat" role="group" aria-labelledby="cat-lbl">
+              <span class="lbl" id="cat-lbl">Category</span>
+              <div class="chips" id="cat-chips">
+                <button type="button" class="chip on" data-cat="Mains" aria-pressed="true">Mains</button>
+                <button type="button" class="chip" data-cat="Sides" aria-pressed="false">Sides</button>
+                <button type="button" class="chip" data-cat="Drinks" aria-pressed="false">Drinks</button>
+                <button type="button" class="chip" data-cat="Desserts" aria-pressed="false">Desserts</button>
+                <button type="button" class="chip" data-cat="__other" aria-pressed="false">Other…</button>
+              </div>
+              <input name="category_other" id="cat-other" placeholder="Type a category, e.g. Specials" maxlength="40" autocomplete="off" hidden />
+            </div>
+            <label class="f-desc"><span>Description (optional)</span><input name="description" placeholder="e.g. 20 oz bottle" maxlength="200" autocomplete="off" /></label>
+            <button type="submit" class="add-go">+ Add item</button>
           </form>
           <p id="menu-msg" class="center"></p>
           <p class="muted photo-note">Add a photo of each dish so it shows on the menu. Photos are saved with the menu.<span class="eph-only"> On the free host they are wiped when the site sleeps or updates — the $7 plan with a disk keeps them.</span></p>
@@ -133,8 +148,9 @@
     </div>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t181b"></script>
-  <script src="/js/menu-import.js?v=t181b"></script>
+  <script src="/js/common.js?v=t183c"></script>
+  <script src="/js/menu-import.js?v=t183c"></script>
+  <script src="/js/options-editor.js?v=t183c"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token');
@@ -286,7 +302,7 @@
               <span class="oc-state">${STATE_LABEL[st]}</span>
               <div class="kds-timer ${cls}" data-age="${esc(o.created_at)}" data-pickup="${esc(x.pickup_at)}" title="Time since the order came in">${fmtAge(ageSec(o.created_at))}</div>
             </header>
-            <ul class="oc-items kds-items">${o.items.map((i) => `<li><b class="kds-qty">${i.qty}</b><span class="kds-item">${esc(i.name)}</span></li>`).join('')}</ul>
+            <ul class="oc-items kds-items">${o.items.map((i) => `<li><b class="kds-qty">${i.qty}</b><span class="kds-item">${esc(i.name)}${(i.options || []).map((x) => `<span class="kds-opt">${esc(x.label || x.name)}</span>`).join('')}</span></li>`).join('')}</ul>
             ${mods.map((m) => `<div class="kds-mod ${m.urgent ? 'urgent' : ''}">${esc(m.text)}</div>`).join('')}
             <div class="oc-times">
               <div><small>Window</small><b>${winText(x)}</b><span>${x.status === 'open' ? `closes in <b data-mins="${esc(x.closes_at)}">${closeLeft}</b> min` : 'closed'}</span></div>
@@ -355,7 +371,7 @@
     };
 
     function itemLine(i) {
-      return `${i.qty}× ${esc(i.name)}${i.note ? ` <em class="item-note">(${esc(i.note)})</em>` : ''}`;
+      return `${i.qty}× ${esc(i.name)}${(i.options || []).length ? ` <span class="item-opts">${i.options.map((x) => esc(x.label || x.name)).join(' · ')}</span>` : ''}${i.note ? ` <em class="item-note">(${esc(i.note)})</em>` : ''}`;
     }
     function renderPrep() {
       const x = pickSlot();
@@ -457,12 +473,14 @@
     $('cap').onchange = () => setCap($('cap').value);
 
     let menu = [];
-    const toPrice = (v) => parseFloat(String(v).replace(/[$\s]/g, ''));
+    // "2", "2.00", "$2", "1,50" all work (same rules as the server).
+    const toPrice = parsePrice;
     const photoActions = (m, i, pAttr, cAttr, fAttr) => `<div class="photo-actions">
             <label class="photo-btn">${m.image ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" ${pAttr}="${i}" aria-label="${m.image ? 'Change photo' : 'Add photo'}"></label>
             <button type="button" class="find-photo" ${fAttr}="${i}">Find photo</button>
             ${m.image ? `<button type="button" class="photo-remove secondary" ${cAttr}="${i}">Remove photo</button>` : ''}
           </div>${creditHtml(m.image_credit)}`;
+    const optSummary = (m) => { const g = (m.option_groups || []); return g.length ? `${g.length} group${g.length === 1 ? '' : 's'}: ${g.map((x) => x.name).join(', ')}` : 'Size, add-ons, remove ingredients'; };
     const rowHtml = (m, i) => `<div class="mrow ${m.available === false ? 'off' : ''}">
           ${m.image ? `<img class="photo-preview" src="${esc(m.image)}" alt="">` : `<div class="photo-empty">No photo</div>`}
           <input data-name="${i}" value="${esc(m.name)}" aria-label="Item name" />
@@ -470,8 +488,30 @@
           <button type="button" class="stockbtn ${m.available === false ? 'out' : ''}" data-toggle="${i}" aria-pressed="${m.available === false ? 'true' : 'false'}" aria-label="${esc(m.name)}: ${m.available === false ? 'sold out, tap to put back' : 'in stock, tap to mark sold out'}">${m.available === false ? 'Sold out' : 'In stock'}</button>
           <button type="button" class="x" data-del="${i}" aria-label="Delete">✕</button>
           <input class="desc" data-desc="${i}" value="${esc(m.description || '')}" placeholder="Description (optional)" maxlength="200" aria-label="Description" />
+          <button type="button" class="opts-btn ${(m.option_groups || []).length ? 'has' : ''}" data-opts="${i}"><b>Options</b><span>${esc(optSummary(m))}</span><i aria-hidden="true">›</i></button>
           ${photoActions(m, i, 'data-photo', 'data-photo-clear', 'data-find')}</div>`;
-    function renderMenu() { $('menu').innerHTML = menu.map(rowHtml).join('') || '<p class="muted center">No items yet</p>'; }
+    let sampleIds = [];
+    function renderSampleBar() {
+      const ids = new Set(sampleIds);
+      const names = menu.filter((m) => ids.has(m.id)).map((m) => m.name);
+      const bar = $('sample-bar');
+      bar.hidden = !names.length;
+      bar.innerHTML = names.length ? `<span>${names.length} sample item${names.length === 1 ? '' : 's'} still on your menu: ${esc(names.join(', '))}. They are not removed automatically.</span><button type="button" class="small secondary" id="remove-samples">Remove sample items</button>` : '';
+    }
+    function renderMenu() { $('menu').innerHTML = menu.map(rowHtml).join('') || '<p class="muted center">No items yet</p>'; renderSampleBar(); }
+    $('sample-bar').addEventListener('click', async (e) => {
+      if (!e.target.closest('#remove-samples')) return;
+      const ids = new Set(sampleIds);
+      const names = menu.filter((m) => ids.has(m.id)).map((m) => m.name);
+      if (!names.length) return;
+      if (!confirm(`Remove ${names.length} sample item${names.length === 1 ? '' : 's'}: ${names.join(', ')}?\n\nOnly the untouched starter items are removed. Items you added or changed stay.`)) return;
+      try {
+        const r = await rapi(`${base()}/menu/remove-samples`, { method: 'POST', body: {} });
+        menu = r.menu; sampleIds = r.sample_ids || []; renderMenu();
+        $('menu-msg').innerHTML = ok(`Removed ${r.removed} sample item${r.removed === 1 ? '' : 's'}. Your own items are unchanged.`);
+        load();
+      } catch (x) { $('menu-msg').innerHTML = bad(`Not removed: ${x.message}`); }
+    });
     $('menu').addEventListener('change', (e) => {
       const t = e.target;
       if (t.dataset.name !== undefined) { const v = t.value.trim(); if (!v) { $('menu-msg').innerHTML = bad('Type a name'); return; } menu[t.dataset.name].name = v; saveMenu('Saved'); }
@@ -503,35 +543,75 @@
         });
         return;
       }
+      if (b.dataset.opts !== undefined) {
+        const m = menu[Number(b.dataset.opts)];
+        if (!m) return;
+        const mid = m.id;
+        // The menu list refreshes every 15 s; find the item again by id when saving so the change lands on the live copy.
+        OptionsEditor.open({ itemName: m.name, groups: m.option_groups || [], onSave: (groups) => {
+          const cur = menu.find((x) => x.id === mid);
+          if (!cur) { $('menu-msg').innerHTML = bad('That item was removed meanwhile. Options not saved.'); return; }
+          cur.option_groups = groups;
+          saveMenu(groups.length ? `Options saved for ${cur.name}` : `Options removed from ${cur.name}`);
+        } });
+        return;
+      }
       if (b.dataset.toggle) { const m = menu[Number(b.dataset.toggle)]; m.available = m.available === false; saveMenu(m.available ? `${m.name} back in stock` : `${m.name} marked sold out`); }
       if (b.dataset.del && confirm(`Delete ${menu[Number(b.dataset.del)].name}?`)) { const [gone] = menu.splice(Number(b.dataset.del), 1); saveMenu(`Deleted ${gone.name}`); }
     });
     async function saveMenu(msg) {
       try {
         const r = await rapi(`${base()}/menu`, { method: 'PUT', body: { menu } });
-        menu = r.menu; renderMenu();
+        menu = r.menu; sampleIds = r.sample_ids || sampleIds; renderMenu();
         $('menu-msg').innerHTML = ok(msg);
         load();
-      } catch (x) { $('menu-msg').innerHTML = bad(x.message); }
+        return true;
+      } catch (x) { $('menu-msg').innerHTML = bad(`Not saved: ${x.message}`); return false; }
     }
     $('import-photo').onclick = () => MenuImport.open({
       url: `${base()}/menu-import`,
       headers: token ? { 'X-Restaurant-Token': token } : {},
       existing: menu.map((m) => m.name),
       onSave: (items) => {
-        menu.push(...items.map((i) => ({ name: i.name, price: i.price, description: i.description, category: i.category })));
+        menu.push(...items.map((i) => ({ name: i.name, price: i.price, description: i.description, category: (i.category && i.category !== 'Menu') ? i.category : (inferCategory(i.name) || 'Mains') })));
         saveMenu(`Added ${items.length} item${items.length === 1 ? '' : 's'} from your photo`);
       },
+    });
+    $('add-jump').onclick = () => { const f = $('add'); f.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => f.elements.name.focus({ preventScroll: true }), 350); };
+    // Category chips: Mains / Sides / Drinks / Desserts / Other. Obvious drink names switch to Drinks until the owner picks one themselves.
+    let catPicked = false, catCur = 'Mains';
+    function paintChips() {
+      document.querySelectorAll('#cat-chips .chip').forEach((c) => { const on = c.dataset.cat === catCur; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+      $('cat-other').hidden = catCur !== '__other';
+    }
+    function chosenCategory(name) {
+      if (catCur === '__other') return $('cat-other').value.trim().slice(0, 40) || inferCategory(name) || 'Mains';
+      return catCur;
+    }
+    $('cat-chips').addEventListener('click', (e) => {
+      const c = e.target.closest('.chip'); if (!c) return;
+      catCur = c.dataset.cat; catPicked = true; paintChips();
+      if (catCur === '__other') $('cat-other').focus();
+    });
+    $('add').elements.name.addEventListener('input', (e) => {
+      if (catPicked) return;
+      catCur = inferCategory(e.target.value) || 'Mains'; paintChips();
     });
     $('add').onsubmit = (e) => {
       e.preventDefault();
       const f = new FormData(e.target);
       const name = String(f.get('name')).trim(), price = toPrice(f.get('price'));
-      if (!name) return;
-      if (!(price >= 0)) { $('menu-msg').innerHTML = bad('Type a price, e.g. 12.50'); return; }
-      menu.push({ name, price, description: String(f.get('description') || '').trim(), category: 'Menu' });
-      e.target.reset(); e.target.elements.name.focus();
-      saveMenu(`Added ${name}`);
+      const cat = chosenCategory(name);
+      if (!name) { $('menu-msg').innerHTML = bad('Type the item name, e.g. Pop'); e.target.elements.name.focus(); return; }
+      if (!(price >= 0)) { $('menu-msg').innerHTML = bad(`Type a price for ${name}, e.g. 2.00 (numbers only)`); e.target.elements.price.focus(); return; }
+      const item = { name, price, description: String(f.get('description') || '').trim(), category: cat };
+      menu.push(item);
+      const form = e.target;
+      saveMenu(`Added ${name} (${cat}). It is on the customer menu now.`).then((saved) => {
+        if (saved) { form.reset(); catPicked = false; catCur = 'Mains'; paintChips(); form.elements.name.focus({ preventScroll: true }); return; }
+        // Not saved: take it back out of the list (so it can't block the next save) and keep what was typed.
+        const at = menu.indexOf(item); if (at >= 0) { menu.splice(at, 1); renderMenu(); }
+      });
     };
 
     function lettersFor(name) {
@@ -656,8 +736,8 @@
         $('rname-white').textContent = r.name || 'Your restaurant';
         document.title = `${r.name || 'Vendor portal'} | Skip the Line`;
         if (token) localStorage.setItem('restaurantLogin', JSON.stringify({ name: r.name, redirect: location.pathname + location.search }));
-        const busy = document.activeElement && ($('pane-menu').contains(document.activeElement) || $('pane-settings').contains(document.activeElement)) && ['INPUT', 'SELECT'].includes(document.activeElement.tagName);
-        if (!busy) { menu = r.menu.map((m) => ({ ...m })); renderMenu(); $('p-name').value = r.name || ''; $('p-tagline').value = r.tagline || ''; $('p-cuisine').value = r.cuisine || ''; $('cap').value = r.hourly_cap; renderHours(r.hours); }
+        const busy = Boolean(document.querySelector('.oe-sheet')) || document.activeElement && ($('pane-menu').contains(document.activeElement) || $('pane-settings').contains(document.activeElement)) && ['INPUT', 'SELECT'].includes(document.activeElement.tagName);
+        if (!busy) { menu = r.menu.map((m) => ({ ...m })); sampleIds = r.sample_ids || []; renderMenu(); $('p-name').value = r.name || ''; $('p-tagline').value = r.tagline || ''; $('p-cuisine').value = r.cuisine || ''; $('cap').value = r.hourly_cap; renderHours(r.hours); }
         showLogo(r.image, r.name || r.logo_text || '?');
         showOpenState(r);
         showLocation(r);
@@ -703,17 +783,25 @@
     }
     function needsSetup(r) {
       if (!r) return true;
-      if (r.demo || isPlaceholderName(r.name)) return true;
+      // First-run screen only when there is truly nothing real yet: an empty menu, or a starter name that still has
+      // only the untouched sample items. A demo-looking name with real items never opens it.
       if (!(r.menu && r.menu.length)) return true;
-      return false;
+      const samples = new Set(r.sample_ids || []);
+      const hasReal = r.menu.some((m) => !samples.has(m.id));
+      return (r.demo || isPlaceholderName(r.name)) && !hasReal;
     }
     function setupVisible(on) { $('wizard').hidden = !on; $('desk').hidden = on; document.body.classList.toggle('kds', !on && !$('pane-orders').hidden); }
+    function catOptions(cur) {
+      const list = CATEGORY_CHOICES.includes(cur) ? CATEGORY_CHOICES : [...CATEGORY_CHOICES, cur];
+      return list.map((c) => `<option value="${esc(c)}"${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('');
+    }
     function renderSetupRows() {
       $('wiz-menu').innerHTML = setupRows.map((m, i) => `<div class="mrow setup-row">
           ${m.image ? `<img class="photo-preview" src="${esc(m.image)}" alt="">` : `<div class="photo-empty">No photo</div>`}
           <input data-sn="${i}" value="${esc(m.name)}" placeholder="Item name" aria-label="Item name" autocomplete="off" />
           <input data-sp="${i}" value="${esc(m.price)}" placeholder="$" inputmode="decimal" aria-label="Price" autocomplete="off" />
           <button type="button" class="x" data-sdel="${i}" aria-label="Remove">✕</button>
+          <select class="wiz-cat" data-sc="${i}" aria-label="Category">${catOptions(m.category || inferCategory(m.name) || 'Mains')}</select>
           <input class="desc" data-sd="${i}" value="${esc(m.description || '')}" placeholder="Description (optional)" maxlength="200" aria-label="Description" autocomplete="off" />
           <div class="photo-actions">
             <label class="photo-btn">${m.image ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" data-sphoto="${i}" aria-label="${m.image ? 'Change photo' : 'Add photo'}"></label>
@@ -728,7 +816,8 @@
       setupOpen = true;
       // A starter restaurant begins blank; a real name keeps its own items.
       $('wiz-name').value = isPlaceholderName(r.name) ? '' : r.name;
-      setupRows = (r.demo ? [] : (r.menu || [])).map((m) => ({ name: m.name, price: Number(m.price).toFixed(2), description: m.description || '', image: m.image || '', image_credit: m.image_credit || null }));
+      const sampleSet = new Set(r.sample_ids || []);
+      setupRows = (r.menu || []).filter((m) => !sampleSet.has(m.id)).map((m) => ({ id: m.id, category: (m.category && m.category !== 'Menu') ? m.category : '', available: m.available !== false, name: m.name, price: Number(m.price).toFixed(2), description: m.description || '', image: m.image || '', image_credit: m.image_credit || null, option_groups: m.option_groups || [] }));
       while (setupRows.length < 2) setupRows.push({ name: '', price: '', description: '', image: '' });
       setupImage = undefined;
       $('wiz-logo-dot').innerHTML = r.image ? `<img src="${esc(r.image)}" alt="" />` : '+';
@@ -738,11 +827,18 @@
     }
     $('wiz-menu').addEventListener('input', (e) => {
       const t = e.target;
-      if (t.dataset.sn !== undefined) setupRows[t.dataset.sn].name = t.value;
+      if (t.dataset.sn !== undefined) {
+        const row = setupRows[t.dataset.sn]; row.name = t.value;
+        if (!row.catPicked && !row.id) { // obvious drinks default to Drinks until the owner picks
+          const sel = t.closest('.mrow').querySelector('[data-sc]'); const c = inferCategory(t.value) || 'Mains';
+          if (sel) sel.value = c; row.category = c;
+        }
+      }
       if (t.dataset.sp !== undefined) setupRows[t.dataset.sp].price = t.value;
       if (t.dataset.sd !== undefined) setupRows[t.dataset.sd].description = t.value;
     });
     $('wiz-menu').addEventListener('change', async (e) => {
+      if (e.target.dataset.sc !== undefined) { const row = setupRows[e.target.dataset.sc]; row.category = e.target.value; row.catPicked = true; return; }
       const inp = e.target.closest('[data-sphoto]');
       if (!inp) return;
       const file = inp.files && inp.files[0]; inp.value = '';
@@ -805,10 +901,34 @@
       const bads = items.filter((m) => !m.name.trim() || !(toPrice(m.price) >= 0));
       if (!items.length) { $('wiz-msg').textContent = 'Add at least one item and price'; return; }
       if (bads.length) { $('wiz-msg').textContent = 'Each item needs a name and a price'; return; }
+      // Saving here replaces the menu. Never drop existing real items without a clear yes.
+      // The menu may have changed on the server since this page loaded (another device, admin), so ask the server now.
+      const keep = new Set(items.map((m) => m.id).filter(Boolean));
+      let cur = (data && data.restaurant) || {};
+      try { const fresh = await rapi(`${base()}/dashboard`); if (fresh && fresh.restaurant) { cur = fresh.restaurant; data = fresh; } } catch (x) { /* offline: fall back to what we loaded */ }
+      const samples = new Set(cur.sample_ids || []);
+      const dropped = (cur.menu || []).filter((m) => !keep.has(m.id) && !samples.has(m.id));
+      let confirmed = false;
+      const askDrop = (list) => confirm(`Saving here replaces your menu. These ${list.length} existing item${list.length === 1 ? '' : 's'} will be removed: ${list.map((m) => m.name).join(', ')}.\n\nRemove them?`);
+      if (dropped.length) {
+        confirmed = askDrop(dropped);
+        if (!confirmed) { $('wiz-msg').textContent = 'Nothing was changed. Add those items back, or tap Save again and confirm.'; return; }
+      }
       $('wiz-finish').disabled = true; $('wiz-msg').textContent = '';
       try {
         await rapi(`${base()}/profile`, { method: 'PUT', body: setupImage ? { name, image: setupImage } : { name } });
-        await rapi(`${base()}/menu`, { method: 'PUT', body: { replace: true, menu: items.map((m) => ({ name: m.name.trim(), price: toPrice(m.price), description: (m.description || '').trim(), category: 'Menu', image: m.image || '', image_credit: m.image_credit || undefined })) } });
+        const wizMenu = items.map((m) => ({ ...(m.id ? { id: m.id } : {}), available: m.available !== false, name: m.name.trim(), price: toPrice(m.price), description: (m.description || '').trim(), category: m.category || inferCategory(m.name) || 'Mains', image: m.image || '', image_credit: m.image_credit || undefined , ...((m.option_groups || []).length ? { option_groups: m.option_groups } : {})}));
+        try {
+          await rapi(`${base()}/menu`, { method: 'PUT', body: { replace: true, confirm_drop: confirmed, menu: wizMenu } });
+        } catch (x) {
+          // Server saw real items that would be removed (added after our check): ask, then retry only if the owner says yes.
+          if (x && x.data && x.data.code === 'confirm_drop' && !confirmed && askDrop(x.data.dropped || [])) {
+            confirmed = true;
+            await rapi(`${base()}/menu`, { method: 'PUT', body: { replace: true, confirm_drop: true, menu: wizMenu } });
+          } else if (x && x.data && x.data.code === 'confirm_drop') {
+            throw new Error('Nothing was changed. Add those items back, or tap Save again and confirm.');
+          } else throw x;
+        }
         setupOpen = false; setupSkipped = true;
         setupVisible(false);
         tab('orders');

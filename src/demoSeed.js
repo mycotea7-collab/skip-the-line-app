@@ -50,7 +50,7 @@ function run() {
     events.updateRestaurant(ev.id, r.id, {
       name: d.name, logo_text: d.logo_text, tagline: d.tagline, cuisine: d.cuisine || '', hours: null, paused: false, demo_seeded: true,
       window_offset: r.window_offset ?? d.window_offset, // Demo Grill closes on the hour, Demo Tacos at half past
-      menu: events.normaliseMenu(d.menu),
+      menu: events.normaliseMenu(d.menu, { stable: true }),
     });
     seeded.push(r.id);
   }
@@ -93,22 +93,34 @@ function looksLikeDemo(r) {
 /** Sample item ids and original names for a starter slot (empty for non-demo restaurants). */
 function sampleItems(restaurantId) {
   const d = DEMO[restaurantId];
-  return d ? events.normaliseMenu(d.menu) : [];
+  return d ? events.normaliseMenu(d.menu, { stable: true }) : [];
 }
 
 /**
- * Once the owner adds their own item, drop leftover sample items they have not renamed.
- * Items they already renamed (same id, new name) stay.
+ * Ids of items that are still the untouched stock samples (same id, name, price and description as the seed).
+ * Nothing is ever removed automatically; the owner or admin removes them with an explicit button.
  */
-function menuWithoutLeftoverSamples(restaurant, menu) {
-  if (!(restaurant && (restaurant.demo_seeded || isSampleName(restaurant.name))) || !Array.isArray(menu)) return menu;
-  const samples = sampleItems(restaurant.id);
-  if (!samples.length) return menu;
+function untouchedSampleIds(restaurant, menu) {
+  const samples = sampleItems(restaurant && restaurant.id);
+  if (!samples.length || !Array.isArray(menu)) return [];
   const orig = new Map(samples.map((m) => [m.id, m]));
-  // An item only counts as a leftover sample if name, price and description are all still the stock ones.
-  const stock = (m) => orig.has(m.id) && String(m.name || '').trim() === orig.get(m.id).name && Number(m.price) === orig.get(m.id).price && String(m.description || '').trim() === orig.get(m.id).description;
-  if (!menu.some((m) => !orig.has(m.id))) return menu; // still only sample items
-  return menu.filter((m) => !stock(m));
+  return menu
+    .filter((m) => orig.has(m.id)
+      && String(m.name || '').trim() === orig.get(m.id).name
+      && Number(m.price) === orig.get(m.id).price
+      && String(m.description || '').trim() === orig.get(m.id).description)
+    .map((m) => m.id);
+}
+
+/** The menu without its untouched sample items (used only by the explicit "Remove sample items" action). */
+function menuWithoutSamples(restaurant, menu) {
+  const gone = new Set(untouchedSampleIds(restaurant, menu));
+  return { menu: (menu || []).filter((m) => !gone.has(m.id)), removed: gone.size };
+}
+
+/** Every stock sample id, so an owner-typed item never gets one of them as its id. */
+function stockIds() {
+  return new Set(Object.values(DEMO).flatMap((d) => events.normaliseMenu(d.menu, { stable: true }).map((m) => m.id)));
 }
 
 /**
@@ -137,5 +149,5 @@ function leftoverSampleCount(restaurant, menu) {
   return menu.filter((m) => orig.has(m.id) && String(m.name || '').trim() === orig.get(m.id)).length;
 }
 
-module.exports = { run, enabled, DEMO, logoFromName, isSampleName, isSampleTagline, isSampleCuisine, looksLikeDemo, sampleItems, menuWithoutLeftoverSamples, applyNameSideEffects };
+module.exports = { run, enabled, DEMO, logoFromName, isSampleName, isSampleTagline, isSampleCuisine, looksLikeDemo, sampleItems, untouchedSampleIds, menuWithoutSamples, stockIds, applyNameSideEffects };
 

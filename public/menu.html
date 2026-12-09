@@ -14,14 +14,14 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t181b" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t183c" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Menu | Skip the Line</title>
   <meta name="description" content="Restaurant menu on Skip the Line: festival food, brought to you." />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t;var l=new URLSearchParams(location.search).get("look")||localStorage.getItem("stl-look");if(l&&/^[abcd]$/.test(l))document.documentElement.dataset.look=l}catch(e){}</script>
-  <link rel="stylesheet" href="/css/shop.css?v=t181b" />
-  <link rel="stylesheet" href="/css/campside.css?v=t181b" />
-  <link rel="stylesheet" href="/css/premium.css?v=t181b" />
+  <link rel="stylesheet" href="/css/shop.css?v=t183c" />
+  <link rel="stylesheet" href="/css/campside.css?v=t183c" />
+  <link rel="stylesheet" href="/css/premium.css?v=t183c" />
 </head>
 <body class="shop cust">
   <header class="bar"><div class="wrap"><a class="back" href="/" aria-label="Back to restaurants">‹</a><a class="brand-name" href="/">Skip the <b>Line</b></a><span class="fee" id="fee-pill">$10 flat delivery</span></div></header>
@@ -56,19 +56,24 @@
     <button class="x" id="s-close" type="button" aria-label="Close">✕</button>
     <div class="grab"></div>
     <img class="photo" id="s-photo" alt="" hidden />
+
     <p class="photo-credit" id="s-credit" hidden></p>
     <h2 id="s-name"></h2>
     <p class="sd" id="s-desc"></p>
     <div class="sp" id="s-price"></div>
-    <label for="s-note">Special requests</label>
-    <input id="s-note" type="text" maxlength="140" placeholder="no mayo, soda flavor..." aria-label="Special requests" autocomplete="off" />
-    <div class="row">
+    <p class="s-unavail" id="s-unavail" hidden>Sold out right now. Check back later.</p>
+    <p class="s-unavail s-dropped" id="s-dropped" hidden></p>
+    <div id="s-groups"></div>
+    <div class="og-head si-head"><div><h3 id="s-note-title">Special instructions</h3><small>Optional · requests are up to the restaurant and may cost extra</small></div></div>
+    <textarea id="s-note" class="note-box" rows="3" maxlength="200" placeholder="e.g. sauce on the side, well done" aria-labelledby="s-note-title" autocomplete="off" enterkeyhint="done"></textarea>
+    <div class="note-count" id="s-note-count" aria-live="polite">0/200</div>
+    <div class="row sheet-foot">
       <div class="qtybox"><button type="button" id="s-minus" aria-label="One less">−</button><span id="s-qty">1</span><button type="button" id="s-plus" aria-label="One more">+</button></div>
       <button class="btn grow" id="s-add" type="button">Add to cart</button>
     </div>
   </div>
 
-  <script src="/js/common.js?v=t181b"></script>
+  <script src="/js/common.js?v=t183c"></script>
   <script>
     const rid = param('r') || '';
     const $ = (id) => document.getElementById(id);
@@ -83,15 +88,15 @@
       restaurant.menu.forEach((m) => { if (!cats.includes(catOf(m))) cats.push(catOf(m)); });
       const open = restaurant.open;
       const row = (m) => {
-        const sold = m.available === false;
+        const sold = Opt.unavailable(m);
         const q = qtyIn(m.id);
         const btn = sold ? '<span class="sold-pill">Sold out</span>' : open ? `<button class="add ${q ? 'qty' : ''}" type="button" tabindex="-1" aria-label="${q ? q + ' in cart. ' : ''}Add ${esc(m.name)}">${q ? q : '+'}</button>` : '';
-        const photo = m.image || photoOf(m);
+        const photo = photoOf(m); // t182: no photo = no image area (never a stock burger)
         const side = photo
-          ? `<div class="side"><img class="thumb" src="${esc(photo)}" alt="" loading="lazy" /><span class="price-tag">${money(Math.round(m.price * 100))}</span>${btn}</div>`
-          : `<div class="side">${btn}</div>`;
+          ? `<div class="side"><img class="thumb" src="${esc(photo)}" alt="" loading="lazy" /><span class="price-tag">${menuPrice(Math.round(m.price * 100))}</span>${btn}</div>`
+          : `<div class="side"><div class="thumb blank" aria-hidden="true"></div><span class="price-tag">${menuPrice(Math.round(m.price * 100))}</span>${btn}</div>`;
         return `<div class="item has-img ${open ? '' : 'off'} ${sold ? 'soldout' : ''}" ${sold ? 'aria-label="' + esc(m.name) + ', sold out"' : `data-item="${esc(m.id)}"`} ${open && !sold ? 'role="button" tabindex="0"' : ''}>
-          <div class="txt"><div class="nm">${esc(m.name)}</div>${m.description ? `<p class="desc">${esc(m.description)}</p>` : ''}<div class="pr">${money(Math.round(m.price * 100))}</div></div>${side}</div>`;
+          <div class="txt"><div class="nm">${esc(m.name)}</div>${m.description ? `<p class="desc">${esc(m.description)}</p>` : ''}<div class="pr">${menuPrice(Math.round(m.price * 100))}</div></div>${side}</div>`;
       };
       $('menu').innerHTML = cats.map((c) => `<h2 class="cat ${cats.length > 1 ? '' : 'single'}" id="${slugOf(c)}">${esc(c)}</h2>`
         + restaurant.menu.filter((m) => catOf(m) === c).map(row).join('')).join('')
@@ -103,7 +108,7 @@
       } else { $('cats').hidden = true; }
       const count = Cart.count(cart);
       const menuById = new Map(restaurant.menu.map((m) => [m.id, m]));
-      const sub = cart.lines.reduce((s, l) => s + Math.round(((menuById.get(l.id) || {}).price || 0) * 100) * l.qty, 0);
+      const sub = cart.lines.reduce((s, l) => s + Opt.unitCents(menuById.get(l.id), l.opts) * l.qty, 0);
       const show = Boolean(count && restaurant.open);
       $('cart-bar').hidden = !show;
       document.body.classList.toggle('has-cart', show);
@@ -138,11 +143,43 @@
     }
     window.addEventListener('scroll', spy, { passive: true });
 
-    // ---- bottom sheet ----
-    function openSheet(id) {
+    // ---- bottom sheet (t183: options like the big delivery apps) ----
+    let sheetPicks = new Set(), editIndex = -1, sheetUnavailable = false, droppedPicks = 0;
+    // t183b: an item nobody can order right now (sold out, or a required group with every choice sold out) still opens its sheet,
+    // but the sheet says so and the Add button is disabled.
+    const plus = (cents) => (cents > 0 ? `+${money(cents)}` : '');
+    function renderGroups() {
+      const m = sheetItem;
+      $('s-groups').innerHTML = Opt.groups(m).map((g) => {
+        const single = g.max === 1;
+        const picked = g.options.filter((o) => sheetPicks.has(`${g.id}:${o.id}`)).length;
+        const done = picked >= (g.min || 0);
+        const badge = g.required ? `<span class="og-badge ${done ? 'ok' : 'req'}">${done ? '✓ Done' : 'Required'}</span>` : '<span class="og-badge">Optional</span>';
+        const counter = single ? '' : ` · <span class="og-count">${picked} of ${g.max} chosen</span>`;
+        const rows = g.options.map((o) => {
+          const k = `${g.id}:${o.id}`, on = sheetPicks.has(k), sold = o.available === false;
+          const full = !single && !on && picked >= g.max;
+          const fullTag = full && !sold ? '<span class="og-full">Max reached</span>' : '';
+          return `<label class="og-opt ${sold ? 'sold' : ''} ${full ? 'full' : ''}"><input type="${single ? 'radio' : 'checkbox'}" name="og-${esc(g.id)}" data-k="${esc(k)}" ${on ? 'checked' : ''} ${sold || full ? 'disabled' : ''} />
+            <span class="og-name">${esc(o.name)}</span>${fullTag}<span class="og-price">${sold ? 'Sold out' : plus(Math.round(o.price * 100))}</span></label>`;
+        }).join('');
+        return `<section class="og" data-g="${esc(g.id)}" role="group" aria-labelledby="og-t-${esc(g.id)}">
+          <div class="og-head"><div><h3 id="og-t-${esc(g.id)}">${esc(g.name)}</h3><small>${esc(Opt.rule(g))}${counter}</small></div>${badge}</div>${rows}</section>`;
+      }).join('');
+    }
+    function openSheet(id, line) {
       const m = restaurant.menu.find((x) => x.id === id);
-      if (!m || m.available === false || !restaurant.open) return;
-      sheetItem = m; sheetQty = 1;
+      if (!m || !restaurant.open) return;
+      const unavailable = Opt.unavailable(m);
+      sheetUnavailable = unavailable;
+      sheetItem = m; sheetQty = line ? line.qty : 1;
+      // Radios that are required with a single choice start empty, like the big delivery apps: the customer must choose.
+      // Editing a line: picks whose choice was sold out or deleted are dropped, so a required group shows as not done
+      // and the customer has to choose again (t183c).
+      const oldPicks = line ? [...new Set(line.opts || [])] : [];
+      const usable = line ? Opt.tidy(m, line.opts).filter((k) => Opt.find(m, k).o.available !== false) : [];
+      droppedPicks = oldPicks.filter((k) => !usable.includes(k)).length;
+      sheetPicks = new Set(usable);
       $('s-name').textContent = m.name;
       $('s-desc').textContent = m.description || '';
       $('s-desc').hidden = !m.description;
@@ -151,33 +188,75 @@
       const cred = m.image_credit && m.image_credit.required !== false && (m.image_credit.label || [m.image_credit.photographer, m.image_credit.source, m.image_credit.license].filter(Boolean).join(' · '));
       $('s-credit').hidden = !cred;
       $('s-credit').textContent = cred || '';
-      $('s-price').textContent = money(Math.round(m.price * 100));
-      $('s-note').value = '';
+      $('s-price').textContent = menuPrice(Math.round(m.price * 100));
+      $('s-note').value = line ? line.note || '' : ''; paintNoteCount();
+      renderGroups();
       paintSheet();
       $('scrim').classList.add('on'); $('sheet').classList.add('on'); $('sheet').setAttribute('aria-hidden', 'false');
+      $('sheet').scrollTop = 0;
       document.body.style.overflow = 'hidden';
     }
     function paintSheet() {
       $('s-qty').textContent = sheetQty;
-      $('s-add').textContent = `Add to cart · ${money(Math.round(sheetItem.price * 100) * sheetQty)}`;
+      const total = Opt.unitCents(sheetItem, [...sheetPicks]) * sheetQty;
+      $('s-add').textContent = `${editIndex >= 0 ? 'Update cart' : 'Add to cart'} · ${menuPrice(total)}`;
+      $('s-add').classList.toggle('wait', Boolean(Opt.missing(sheetItem, [...sheetPicks])));
+      $('s-add').disabled = sheetUnavailable;
+      if (sheetUnavailable) { $('s-add').textContent = 'Sold out'; $('s-add').classList.remove('wait'); }
+      $('s-unavail').hidden = !sheetUnavailable;
+      const dn = $('s-dropped');
+      dn.hidden = !(droppedPicks && !sheetUnavailable);
+      dn.textContent = droppedPicks === 1 ? 'One of your earlier choices is sold out or no longer offered, so we removed it. Please choose again.' : `${droppedPicks} of your earlier choices are sold out or no longer offered, so we removed them. Please choose again.`;
     }
     function closeSheet() {
       $('scrim').classList.remove('on'); $('sheet').classList.remove('on'); $('sheet').setAttribute('aria-hidden', 'true');
-      document.body.style.overflow = ''; sheetItem = null;
+      document.body.style.overflow = ''; sheetItem = null; editIndex = -1;
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     }
+    $('s-groups').addEventListener('change', (e) => {
+      const inp = e.target.closest('input[data-k]');
+      if (!inp || !sheetItem) return;
+      const k = inp.dataset.k, gid = k.split(':')[0];
+      const g = Opt.groups(sheetItem).find((x) => x.id === gid);
+      if (g && g.max === 1) [...sheetPicks].filter((x) => x.startsWith(gid + ':')).forEach((x) => sheetPicks.delete(x));
+      if (inp.checked) sheetPicks.add(k); else sheetPicks.delete(k);
+      const y = $('sheet').scrollTop;
+      renderGroups(); paintSheet();
+      $('sheet').scrollTop = y;
+    });
     $('menu').addEventListener('click', (e) => { const it = e.target.closest('.item[data-item]'); if (it) openSheet(it.dataset.item); });
     $('menu').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.item[data-item]')) { e.preventDefault(); openSheet(e.target.dataset.item); } });
     $('s-minus').onclick = () => { sheetQty = Math.max(1, sheetQty - 1); paintSheet(); };
     $('s-plus').onclick = () => { sheetQty = Math.min(99, sheetQty + 1); paintSheet(); };
     $('s-close').onclick = closeSheet; $('scrim').onclick = closeSheet;
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheetItem) closeSheet(); });
-    $('s-note').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('s-add').click(); } });
+    $('s-note').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('s-note').blur(); } });
+    const paintNoteCount = attachNoteCounter($('s-note'), $('s-note-count'));
     $('s-add').onclick = async () => {
       if (!sheetItem) return;
+      // A required group with no answer: scroll to it and highlight it (the big delivery apps do the same).
+      const miss = Opt.missing(sheetItem, [...sheetPicks]);
+      if (miss) {
+        const sec = $('s-groups').querySelector(`.og[data-g="${CSS.escape(miss.id)}"]`);
+        if (sec) {
+          sec.classList.remove('flag'); void sec.offsetWidth; sec.classList.add('flag');
+          sec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          const b = sec.querySelector('.og-badge'); if (b) b.textContent = miss.min > 1 ? `Pick ${miss.min}` : 'Pick one';
+        }
+        return;
+      }
+      // Never save a sold-out choice (a pick can only be sold out if the menu changed while the sheet was open).
+      const opts = Opt.tidy(sheetItem, [...sheetPicks]).filter((k) => Opt.find(sheetItem, k).o.available !== false);
+      if (opts.length !== new Set(sheetPicks).size) { sheetPicks = new Set(opts); droppedPicks = 1; renderGroups(); paintSheet(); return; }
+      if (editIndex >= 0 && cart.lines[editIndex] && cart.lines[editIndex].id === sheetItem.id) {
+        Cart.replace(cart, editIndex, { note: $('s-note').value, opts, qty: sheetQty });
+        Cart.save(cart);
+        location.href = `/checkout.html?r=${encodeURIComponent(rid)}`;
+        return;
+      }
       // One restaurant per order: if another restaurant's cart has items, confirm before it is cleared.
       if (!(await ensureSingleRestaurant(rid, restaurant.eventId, restaurant.name))) return;
-      Cart.add(cart, sheetItem.id, $('s-note').value, sheetQty);
+      Cart.add(cart, sheetItem.id, $('s-note').value, sheetQty, opts);
       Cart.save(cart);
       closeSheet(); render();
     };
@@ -187,7 +266,6 @@
       document.title = `${r.name} | Skip the Line`;
       $('name').textContent = r.name;
       $('logo').innerHTML = logoMono(r);
-      if (!r.image) { const img = document.createElement('img'); img.src = photoOf(r); img.alt = ''; $('logo').innerHTML = ''; $('logo').appendChild(img); }
       let fee = '$10';
       try { const cfg = await api('/api/config'); fee = cfg.delivery_fee_cents % 100 ? money(cfg.delivery_fee_cents) : '$' + cfg.delivery_fee_cents / 100; } catch {}
       $('fee-pill').textContent = `${fee} flat delivery`;
@@ -211,9 +289,17 @@
       $('window').hidden = true;
       cart = Cart.load(rid, r.eventId);
       // An item that sold out since it was added can't stay in the cart.
-      const soldIds = new Set(r.menu.filter((m) => m.available === false).map((m) => m.id));
-      if (cart.lines.some((l) => soldIds.has(l.id))) { cart.lines = cart.lines.filter((l) => !soldIds.has(l.id)); Cart.save(cart); }
+      // t183b: a line whose item or option sold out stays in the cart; checkout shows it flagged "No longer available: choose again".
       render();
+      // From the home page's "Special requests" link: open that item's sheet straight away.
+      const want = param('item');
+      const ed = param('edit');
+      if (ed !== null && ed !== '' && cart.lines[Number(ed)]) { editIndex = Number(ed); const l = cart.lines[editIndex]; openSheet(l.id, l); }
+      else if (want) {
+        openSheet(want);
+        const wm = restaurant.menu.find((x) => x.id === want);
+        if (!Opt.groups(wm).length) setTimeout(() => $('s-note').focus(), 350); // items with options: let them choose first
+      }
     }).catch((e) => {
       $('name').textContent = 'Restaurant not available';
       $('menu').innerHTML = `<p class="error" style="padding:16px">${esc(e.message)}</p><p style="padding:0 16px"><a href="/">Restaurants</a></p>`;

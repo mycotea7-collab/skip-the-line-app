@@ -1,4 +1,4 @@
-const APP_BUILD = 't181';
+const APP_BUILD = 't183c';
 
 /* Every time on every page is shown in the app's time zone (Morgantown = America/New_York),
  * not the phone's or the host's. The server sends the zone in /api/config (APP_TZ env or the
@@ -16,6 +16,11 @@ try { fetch('/api/config').then((r) => (r.ok ? r.json() : null)).then((c) => { i
 /** 1234 -> "$12.34" */
 function money(cents) {
   return '$' + (cents / 100).toFixed(2);
+}
+
+/** A menu price for display: a $0 item reads "Free". */
+function menuPrice(cents) {
+  return Number(cents) === 0 ? 'Free' : money(cents);
 }
 
 /** Escape text before inserting into HTML (menus come from editable JSON). */
@@ -38,7 +43,7 @@ async function api(url, options = {}) {
   if (res.status === 401 && String(url).startsWith('/api/admin/') && !location.pathname.startsWith('/admin/login')) {
     location.href = `/admin/login?next=${encodeURIComponent(location.pathname + location.search)}`;
   }
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { status: res.status, data });
   return data;
 }
 
@@ -47,16 +52,106 @@ function param(name) {
   return new URLSearchParams(location.search).get(name);
 }
 
-const NOTE_MAX = 140;
+const NOTE_MAX = 200; // t182: special requests, up to 200 characters (same limit as the server)
 function cleanItemNote(value) {
-  return String(value == null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
+  return String(value == null ? '' : value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b-\u200f\u2028\u2029\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
+}
+/** A character counter ("12/200") that follows a note textarea. Call once per textarea. */
+/**
+ * A price typed by a person, same rules as the server (src/events.js parsePrice):
+ * 2, "2", "$2", " $ 1.99 ", "1,50" (comma = decimal), "1,000.50". NaN for blank, text, negative or over $10,000.
+ */
+function parsePrice(v) {
+  if (typeof v === 'number') return v >= 0 && v <= 10000 ? v : NaN;
+  const t = String(v == null ? '' : v).replace(/[$\s]/g, '').replace(/^usd/i, '');
+  if (!t) return NaN;
+  const n = /^\d+,\d{1,2}$/.test(t) ? t.replace(',', '.') : t.replace(/,/g, '');
+  if (!/^\d*\.?\d+$|^\d+\.$/.test(n)) return NaN;
+  const x = Number(n);
+  return x >= 0 && x <= 10000 ? Math.round(x * 100) / 100 : NaN;
+}
+window.parsePrice = parsePrice;
+
+/** Obvious drink names default to Drinks (the owner can change it). Returns '' when nothing obvious. */
+const DRINK_WORDS = /\b(pop|soda|coke|cola|pepsi|sprite|fanta|tea|iced tea|lemonade|water|juice|coffee|latte|espresso|energy|drink|smoothie|beer|wine|milk|kombucha|slush)\b/i;
+function inferCategory(name) { return DRINK_WORDS.test(String(name || '')) ? 'Drinks' : ''; }
+window.inferCategory = inferCategory;
+const CATEGORY_CHOICES = ['Mains', 'Sides', 'Drinks', 'Desserts'];
+window.CATEGORY_CHOICES = CATEGORY_CHOICES;
+
+function attachNoteCounter(el, counter) {
+  const paint = () => { counter.textContent = `${el.value.length}/${NOTE_MAX}`; counter.classList.toggle('near', el.value.length >= NOTE_MAX - 20); };
+  el.addEventListener('input', paint); paint();
+  return paint;
 }
 
+/* t183: item options ("modifiers") like the big delivery apps.
+ * A menu item may have option_groups [{ id, name, required, min, max, options: [{ id, name, price, available }] }].
+ * A cart line keeps the picked options as keys "groupId:optionId". The server re-checks and re-prices everything. */
+const Opt = {
+  groups: (m) => (m && Array.isArray(m.option_groups) ? m.option_groups : []),
+  key: (keys) => [...new Set(keys || [])].sort().join('|'),
+  find(m, k) {
+    const [gid, oid] = String(k).split(':');
+    const g = this.groups(m).find((x) => x.id === gid);
+    const o = g && g.options.find((x) => x.id === oid);
+    return g && o ? { g, o } : null;
+  },
+  /** Keys in menu order, unknown or duplicate keys dropped. */
+  tidy(m, keys) {
+    const set = new Set(keys || []);
+    const out = [];
+    this.groups(m).forEach((g) => g.options.forEach((o) => { const k = `${g.id}:${o.id}`; if (set.has(k)) out.push(k); }));
+    return out;
+  },
+  unitCents(m, keys) {
+    return Math.round(((m && m.price) || 0) * 100) + this.tidy(m, keys).reduce((s, k) => s + Math.round(this.find(m, k).o.price * 100), 0);
+  },
+  /** Same wording as the server (src/options.js labelFor): "Large", "Coke", "No onions", "+ Bacon". */
+  label(g, o) {
+    if (g.max === 1) return o.name;
+    if (/^(no|without|hold|light|easy|extra)\b/i.test(o.name)) return o.name;
+    return `+ ${o.name}`;
+  },
+  labels(m, keys) { return this.tidy(m, keys).map((k) => { const f = this.find(m, k); return this.label(f.g, f.o); }); },
+  /** First required group that isn't answered yet (or null). */
+  missing(m, keys) {
+    const set = new Set(this.tidy(m, keys));
+    return this.groups(m).find((g) => g.options.filter((o) => set.has(`${g.id}:${o.id}`)).length < (g.min || 0)) || null;
+  },
+  /** Same rule as the server (pricing.itemUnavailable): sold out, or a required group with too few choices left in stock. */
+  unavailable(m) {
+    if (!m) return true;
+    if (m.available === false) return true;
+    return this.groups(m).some((g) => (g.min || 0) > 0 && g.options.filter((o) => o.available !== false).length < g.min);
+  },
+  /** Option labels with their extra price for cart sub-lines: [{ text: 'Bacon', price_cents: 150 }]. */
+  priced(m, keys) { return this.tidy(m, keys).map((k) => { const f = this.find(m, k); return { text: this.label(f.g, f.o), price_cents: Math.round(f.o.price * 100) }; }); },
+  rule(g) {
+    if (g.max === 1) return g.required ? 'Select 1' : 'Choose up to 1';
+    if (g.min > 1 && g.min === g.max) return `Select ${g.min}`;
+    if (g.min > 1) return `Select ${g.min} to ${g.max}`;
+    return g.max >= g.options.length ? 'Choose any' : `Choose up to ${g.max}`;
+  },
+};
+window.Opt = Opt;
+
+/** Grey sub-line for a priced order item from the server: options, then the note. Everything escaped. */
+function itemExtrasHtml(i, cls = 'item-opts') {
+  const opts = (i && Array.isArray(i.options) ? i.options : []).map((o) => o.label || o.name).filter(Boolean);
+  const bits = [];
+  if (opts.length) bits.push(`<span class="${cls}">${opts.map((t) => esc(t)).join(' · ')}</span>`);
+  if (i && i.note) bits.push(`<span class="${cls} note">“${esc(i.note)}”</span>`);
+  return bits.join('');
+}
+window.itemExtrasHtml = itemExtrasHtml;
+
 /* Cart: one cart per restaurant, stored in the browser (localStorage).
- * Shape: { eventId, restaurantId, lines: [{ id, qty, note }] }
- * The same item with different special-instruction notes is a separate line.
+ * Shape: { eventId, restaurantId, lines: [{ id, qty, note, opts }] }
+ * The same item with different options or special-instruction notes is a separate line.
  * Old carts shaped { items: { [itemId]: qty } } are converted on load.
  * A cart from a previous weekend's event is ignored automatically. */
+const sameLine = (l, id, note, opts) => l.id === id && cleanItemNote(l.note) === cleanItemNote(note) && Opt.key(l.opts) === Opt.key(opts);
 const Cart = {
   key: (rid) => `cart-${rid}`,
   load(rid, eventId) {
@@ -69,18 +164,19 @@ const Cart = {
   normalize(c, rid, eventId) {
     const fromOld = Object.entries(c.items || {}).filter(([, q]) => q > 0).map(([id, qty]) => ({ id, qty, note: '' }));
     const lines = (Array.isArray(c.lines) ? c.lines : fromOld)
-      .map((l) => ({ id: l.id, qty: Number(l.qty) || 0, note: cleanItemNote(l.note) }))
+      .map((l) => ({ id: l.id, qty: Number(l.qty) || 0, note: cleanItemNote(l.note), opts: Array.isArray(l.opts) ? [...new Set(l.opts.map(String))].sort() : [] }))
       .filter((l) => l.id && l.qty > 0);
     return { eventId, restaurantId: rid, lines };
   },
   save(cart) { localStorage.setItem(this.key(cart.restaurantId), JSON.stringify({ eventId: cart.eventId, restaurantId: cart.restaurantId, lines: cart.lines })); },
   clear(rid) { localStorage.removeItem(this.key(rid)); },
-  lines(cart) { return (cart.lines || []).filter((l) => l.qty > 0).map((l) => ({ id: l.id, qty: l.qty, ...(l.note ? { note: l.note } : {}) })); },
+  lines(cart) { return (cart.lines || []).filter((l) => l.qty > 0).map((l) => ({ id: l.id, qty: l.qty, ...(l.note ? { note: l.note } : {}), ...((l.opts || []).length ? { options: l.opts } : {}) })); },
   count(cart) { return this.lines(cart).reduce((n, l) => n + l.qty, 0); },
-  add(cart, id, note, d = 1) {
+  add(cart, id, note, d = 1, opts = []) {
     const n = cleanItemNote(note);
-    const i = cart.lines.findIndex((l) => l.id === id && cleanItemNote(l.note) === n);
-    if (i < 0) { if (d > 0) cart.lines.push({ id, qty: Math.min(99, d), note: n }); }
+    const o = [...new Set(opts || [])].sort();
+    const i = cart.lines.findIndex((l) => sameLine(l, id, n, o));
+    if (i < 0) { if (d > 0) cart.lines.push({ id, qty: Math.min(99, d), note: n, opts: o }); }
     else {
       cart.lines[i].qty = Math.max(0, Math.min(99, cart.lines[i].qty + d));
       if (!cart.lines[i].qty) cart.lines.splice(i, 1);
@@ -93,18 +189,22 @@ const Cart = {
     if (!cart.lines[index].qty) cart.lines.splice(index, 1);
     return cart;
   },
-  setNote(cart, index, note) {
-    if (!cart.lines[index]) return cart;
-    const n = cleanItemNote(note);
-    const id = cart.lines[index].id;
-    const other = cart.lines.findIndex((l, i) => i !== index && l.id === id && cleanItemNote(l.note) === n);
+  /** Replace one line (edit from the cart). Merges into an identical line if there is one. */
+  replace(cart, index, { note, opts, qty }) {
+    const cur = cart.lines[index];
+    if (!cur) return cart;
+    const n = cleanItemNote(note), o = [...new Set(opts || [])].sort();
+    const other = cart.lines.findIndex((l, i) => i !== index && sameLine(l, cur.id, n, o));
     if (other >= 0) {
-      cart.lines[other].qty = Math.min(99, cart.lines[other].qty + cart.lines[index].qty);
+      cart.lines[other].qty = Math.min(99, cart.lines[other].qty + qty);
       cart.lines.splice(index, 1);
-    } else {
-      cart.lines[index].note = n;
-    }
+    } else Object.assign(cur, { note: n, opts: o, qty: Math.max(1, Math.min(99, qty)) });
     return cart;
+  },
+  setNote(cart, index, note) {
+    const cur = cart.lines[index];
+    if (!cur) return cart;
+    return this.replace(cart, index, { note, opts: cur.opts, qty: cur.qty });
   },
 };
 
@@ -354,7 +454,7 @@ async function openStockPhotoPicker(opts) {
     const found = await searchStockPhotos(query);
     const hits = found.results || [];
     if (!hits.length) {
-      msg.textContent = 'No photos found.';
+      msg.textContent = 'No photo found. The item stays blank until you add your own photo.';
       return;
     }
     msg.hidden = true;
@@ -409,7 +509,7 @@ async function fillMissingStockPhotos(items, hooks) {
       // skip this item and keep going
     }
   }
-  if (hooks.onProgress) hooks.onProgress(todo.length, todo.length, filled ? `Added ${filled} photo${filled === 1 ? '' : 's'}.` : 'No photos found.');
+  if (hooks.onProgress) hooks.onProgress(todo.length, todo.length, filled ? `Added ${filled} photo${filled === 1 ? '' : 's'}.${filled < todo.length ? ' The rest stay blank.' : ''}` : 'No photos found. Those items stay blank.');
   return { filled, total: todo.length };
 }
 
@@ -652,9 +752,10 @@ function receiptWindowLine(o) {
 }
 
 function receiptItemPrice(i) {
-  if (i.line_total_cents != null) return money(i.line_total_cents);
-  if (i.unit_price_cents != null) return money(i.unit_price_cents * (i.qty || 1));
-  if (i.price != null) return '$' + (Number(i.price) * (i.qty || 1)).toFixed(2);
+  // A $0 item reads "Free" here too (same as the customer menu).
+  if (i.line_total_cents != null) return menuPrice(i.line_total_cents);
+  if (i.unit_price_cents != null) return menuPrice(i.unit_price_cents * (i.qty || 1));
+  if (i.price != null) return menuPrice(Math.round(Number(i.price) * (i.qty || 1) * 100));
   return '';
 }
 
@@ -663,7 +764,8 @@ function receiptHtml(o) {
   const addr = receiptAddress(o);
   const notes = [o.location_note, o.notes].map((s) => String(s || '').trim()).filter(Boolean);
   const items = (o.items || []).map((i) => {
-    const note = i.note ? `<div class="stl-r-note">${esc(i.note)}</div>` : '';
+    const opts = (i.options || []).map((x) => `<div class="stl-r-note">${esc(x.label || x.name)}</div>`).join('');
+    const note = opts + (i.note ? `<div class="stl-r-note">${esc(i.note)}</div>` : '');
     return `<tr><td>${i.qty || 1}× ${esc(i.name || '')}${note}</td><td class="stl-r-amt">${receiptItemPrice(i)}</td></tr>`;
   }).join('');
   const tax = Number(o.tax_cents) ? `<tr><td>Tax${o.tax_rate_percent ? ` (${o.tax_rate_percent}%)` : ''}</td><td class="stl-r-amt">${money(o.tax_cents)}</td></tr>` : '';
@@ -863,26 +965,9 @@ async function ensureSingleRestaurant(rid, eventId, toName) {
   return ok;
 }
 
-/* Fallback food photos when a restaurant or item has no picture of its own (Unsplash, see /img/stock/CREDITS.txt). */
-const STOCK_PHOTO = {
-  burger: '/img/stock/burger.jpg',
-  taco: '/img/stock/tacos.jpg',
-  fries: '/img/stock/fries.jpg',
-  sandwich: '/img/stock/sandwich.jpg',
-  drink: '/img/stock/lemonade.jpg',
-  food: '/img/stock/burger.jpg',
-};
-function stockPhotoFor(name, cuisine) {
-  const s = `${name || ''} ${cuisine || ''}`.toLowerCase();
-  if (/taco|mexican/.test(s)) return STOCK_PHOTO.taco;
-  if (/sandwich|chicken/.test(s)) return STOCK_PHOTO.sandwich;
-  if (/fries|fry|potato|side/.test(s)) return STOCK_PHOTO.fries;
-  if (/lemon|drink|soda|cola|tea|juice|agua|beverage|limeade/.test(s)) return STOCK_PHOTO.drink;
-  if (/burger|grill|beef/.test(s)) return STOCK_PHOTO.burger;
-  return STOCK_PHOTO.food;
-}
-/** Photo for a restaurant or menu item: its own image, or a stock photo that matches the name / cuisine. */
+/* t182: NO stock-photo fallback. An item (or restaurant) with no picture of its own shows a plain blank tile,
+   never a guessed food photo (a drink must never show a burger). */
+/** The item's own photo URL, or '' when it has none (callers then show a blank look-A tile / no image area). */
 function photoOf(obj) {
-  if (obj && obj.image) return obj.image;
-  return stockPhotoFor(obj && obj.name, obj && obj.cuisine);
+  return obj && typeof obj.image === 'string' ? obj.image : '';
 }

@@ -1,9 +1,9 @@
-/* Build t181 (assets t181b). Network-first for HTML/JS/CSS so a phone or installed PWA
+/* Build t183c. Network-first for HTML/JS/CSS so a phone or installed PWA
    never keeps an old driver screen. A copy of each page is kept only as an
    offline fallback (driver offline mode); icons may be cached too. API is
    always network. skipWaiting + clients.claim take over on this version. */
-const CACHE = 'stl-t181b';
-const APP_BUILD = 't181';
+const CACHE = 'stl-t183c';
+const APP_BUILD = 't183c';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());

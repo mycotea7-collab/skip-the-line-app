@@ -39,14 +39,16 @@ fs.mkdirSync(EVENTS_DIR, { recursive: true });
 const ID_PATTERN = /^[a-z0-9][a-z0-9-_]{0,63}$/i;
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
-/** Validate one menu item; pushes problems into `errors`. */
-function validateItem(item, w, errors, ids) {
+/** Validate one menu item; pushes problems into `errors`. `label` names it for people ("Pop", or "item 3"). */
+function validateItem(item, w, errors, ids, label) {
   if (!item || typeof item !== 'object') return errors.push(`${w} must be an object.`);
-  if (typeof item.id !== 'string' || !item.id.trim()) errors.push(`${w}.id is required.`);
-  else if (ids.has(item.id)) errors.push(`${w}.id "${item.id}" is duplicated.`);
+  const who = label || w;
+  if (typeof item.id !== 'string' || !item.id.trim()) errors.push(`${who}: the item has no id.`);
+  else if (ids.has(item.id)) errors.push(`${who}: the id "${item.id}" is used twice.`);
   else ids.add(item.id);
-  if (typeof item.name !== 'string' || !item.name.trim()) errors.push(`${w}.name is required.`);
-  if (!isNum(item.price) || item.price < 0 || item.price > 10000) errors.push(`${w}.price must be a number in dollars, e.g. 12.5.`);
+  if (typeof item.name !== 'string' || !item.name.trim()) errors.push(`${who} needs a name.`);
+  if (!isNum(item.price) || item.price < 0 || item.price > 10000) errors.push(`${who} needs a price like 2.00 (numbers only, $0 to $10,000).`);
+  if (item.option_groups !== undefined) require('./options').validateGroups(item.option_groups, who, errors);
 }
 
 /** Validate an event object; returns a list of problems (empty = valid). */
@@ -105,7 +107,7 @@ function validateEvent(ev) {
     const menu = r.menu === undefined ? [] : r.menu;
     if (!Array.isArray(menu)) return errors.push(`${where}.menu must be an array.`);
     const ids = new Set();
-    menu.forEach((item, j) => validateItem(item, `${where}.menu[${j}]`, errors, ids));
+    menu.forEach((item, j) => validateItem(item, `${where}.menu[${j}]`, errors, ids, item && typeof item.name === 'string' && item.name.trim() ? `"${item.name.trim().slice(0, 40)}"` : `Item ${j + 1}`));
   });
   return errors;
 }
@@ -282,20 +284,45 @@ function cleanImageCredit(v) {
   return { photographer, source, license, license_url, url, title, required, label };
 }
 
-function normaliseMenu(menu) {
+/**
+ * A menu price typed by a person: 2, 2.5, "2.00", "$2", "$ 1.99", "1,50", " 3 ". NaN when it is not a price
+ * (blank, text, negative sign is kept so validation can reject it).
+ */
+function parsePrice(v) {
+  if (typeof v === 'number') return v;
+  const t = String(v == null ? '' : v).replace(/[$\s]/g, '').replace(/^usd/i, '');
+  if (!t) return NaN;
+  const norm = /^\d+,\d{1,2}$/.test(t) ? t.replace(',', '.') : t.replace(/,/g, '');
+  return /^-?\d*\.?\d+$|^-?\d+\.$/.test(norm) ? Number(norm) : NaN;
+}
+
+let stockIdSet = null;
+const randSuffix = () => Math.random().toString(36).slice(2, 6).padEnd(4, '0');
+
+/**
+ * Items the owner types get their own unique id. An id is never a stock sample id ("lemonade", "fries"...),
+ * so "Lemonade" typed by an owner can never be mistaken for the leftover sample. { stable: true } is for the seed data only.
+ */
+function normaliseMenu(menu, opts = {}) {
   if (!Array.isArray(menu)) throw Object.assign(new Error('menu must be a list.'), { status: 400 });
   const used = new Set();
+  const stock = opts.stable ? new Set() : (stockIdSet || (stockIdSet = require('./demoSeed').stockIds()));
   return menu.map((i) => {
     let id = typeof i.id === 'string' && i.id.trim() ? i.id.trim().slice(0, 60) : slug(i.name);
+    if (!(typeof i.id === 'string' && i.id.trim()) && !opts.stable) {
+      // New item: a readable id plus a short random tail when the plain one is a stock id or already used.
+      if (stock.has(id) || used.has(id)) id = `${id.slice(0, 34)}-${randSuffix()}`;
+    }
     while (used.has(id)) id += '-2';
     used.add(id);
     return {
       id,
       name: String(i.name || '').trim().slice(0, 80),
       description: String(i.description || '').trim().slice(0, 200),
-      price: Math.round(Number(i.price) * 100) / 100,
+      price: Math.round(parsePrice(i.price) * 100) / 100,
       category: String(i.category || 'Menu').trim().slice(0, 40) || 'Menu',
       available: i.available !== false,
+      ...(Array.isArray(i.option_groups) && i.option_groups.length ? { option_groups: require('./options').normaliseGroups(i.option_groups, parsePrice) } : {}),
       ...(cleanItemImage(i.image) ? { image: cleanItemImage(i.image) } : {}),
       ...(cleanItemImage(i.image) && cleanImageCredit(i.image_credit) ? { image_credit: cleanImageCredit(i.image_credit) } : {}),
     };
@@ -376,6 +403,7 @@ module.exports = {
   HHMM,
   parsePin,
   normaliseMenu,
+  parsePrice,
   validateEvent,
   isListed,
   listEvents,
