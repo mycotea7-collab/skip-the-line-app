@@ -28,6 +28,7 @@ const tokens = require('./src/tokens');
 const { router: publicRouter, markPaid } = require('./src/routes/public');
 
 require('./src/events').ensureStarterEvent(); // first run: one weekend with "Restaurant 1" + "Restaurant 2"
+try { require('./src/clearOnlinePhotos').run(); } catch (e) { console.error('[clear online photos]', e.message); } // t184: one-time, clears Openverse stock photos from menu items (after a backup)
 require('./src/demoSeed').run(); // SEED_DEMO (default on): empty starter slots get "Demo Grill" / "Demo Tacos" sample menus
 
 const app = express();

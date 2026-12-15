@@ -171,7 +171,7 @@ const FRIES = { id: 'plainfries', name: 'Fries', price: 4, category: 'Sides' };
     check('every display escapes option labels', [
       /esc\(x\.label \|\| x\.name\)/.test(src('restaurant.html')), /esc\(x\.label \|\| x\.name\)/.test(src('driver.html')), /esc\(x\.label \|\| x\.name\)/.test(src('order.html')),
       /esc\(x\.text \|\| 'Choice no longer offered'\)/.test(src('checkout.html')), /esc\(x\.label \|\| x\.name\)/.test(src('js/common.js')), /i\.options\.map\(\(x\) => x\.label \|\| x\.name\)/.test(src('admin.html')) && /esc\(i\.qty \+ '× ' \+ i\.name \+/.test(src('admin.html'))], [true, true, true, true, true, true]);
-    check('build is t183c (sw cache + label)', [/const CACHE = 'stl-t183c';/.test(src('sw.js')), /APP_BUILD = 't183c'/.test(src('js/common.js'))], [true, true]);
+    check('build is t184 (sw cache + label)', [/const CACHE = 'stl-t184';/.test(src('sw.js')), /APP_BUILD = 't184'/.test(src('js/common.js'))], [true, true]);
 
     // ---------- browser ----------
     if (!chromium || !exe) { console.log('SKIP  browser checks (no Playwright/Chrome)'); }
