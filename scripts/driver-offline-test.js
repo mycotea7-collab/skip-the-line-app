@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * t185/t186: driver offline mode.
+ * t185/t186/t187: driver offline mode.
  *  A) Server: "Delivered" and "Picked up" sent twice are harmless; an order canceled
  *     while the driver was offline is refused with code "cancelled"; a queued pickup
  *     then a queued delivery sync in order.
@@ -459,6 +459,85 @@ async function startServer() {
           return { theme: document.documentElement.dataset.theme, diff: Math.abs(lum(cs.color) - lum(cs.backgroundColor)), bg: cs.backgroundColor, box: box.backgroundColor };
         });
         check('LOW 6: light theme notice OK button text contrasts with its background', Boolean(look && look.diff > 0.3), true);
+        await ctx.close();
+      }
+    }
+    console.log('== E: t187 fixes (reload during 502/503/504, reload during a hang, sign out clears the marker)');
+    if (browser) {
+      const durl = `${s.base}/driver.html?token=${tok}`;
+      const phone = { viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true };
+      const openDriver = async () => {
+        const ctx = await browser.newContext(phone);
+        const page = await ctx.newPage();
+        await page.goto(durl, { waitUntil: 'networkidle' });
+        await page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 15000 }).catch(() => {});
+        await page.waitForTimeout(2500);
+        return { ctx, page };
+      };
+      const stops = (page) => page.locator('#jobs .stopcard').count();
+      const styled = (page) => page.evaluate(() => {
+        const bg = getComputedStyle(document.body).backgroundColor;
+        const loaded = [...document.styleSheets].some((ss) => { try { return /style\.css/.test(ss.href || '') && ss.cssRules.length > 10; } catch { return false; } });
+        return loaded && bg !== 'rgba(0, 0, 0, 0)';
+      });
+      const marker = (page) => page.evaluate(async () => { for (const k of await caches.keys()) { if (await (await caches.open(k)).match('/__stl_driver_login')) return true; } return false; });
+
+      // New orders so there are stops to show.
+      for (const o of await adminOrders()) {
+        if (o.driver_id === d1.id && o.status === 'out_for_delivery') await s.post(`/api/drivers/${d1.id}/orders/${o.id}/status`, { status: 'delivered', code: o.delivery_code }, dh);
+      }
+      const win4 = (await s.apost(`/api/admin/restaurants/${rid}/window/open`)).json;
+      for (const n of ['Ned', 'Ora', 'Pat']) {
+        await s.post('/api/orders', { restaurant_id: rid, items: [{ id: 'burger', qty: 1 }], tip_cents: 0, customer: { name: n, phone: '(555) 700-4000' }, delivery: { campsite: 'F-1' }, location: { lat: 39.632, lng: -79.952, accuracy_m: 8, source: 'gps' }, payment_method: 'pay_on_delivery' });
+      }
+      await s.apost(`/api/admin/batches/${win4.id}/close`);
+
+      // ---- MEDIUM: reload during 502 / 503 / 504
+      for (const code of [502, 503, 504]) {
+        const { ctx, page } = await openDriver();
+        const before = await stops(page);
+        await ctx.route((u) => !u.pathname.startsWith('/api/') || true, (route) => route.fulfill({ status: code, contentType: 'text/html', body: `<h1>${code}</h1>` }));
+        await page.reload({ waitUntil: 'load', timeout: 20000 }).catch(() => {});
+        await page.waitForTimeout(2500);
+        const css = await styled(page);
+        const after = await stops(page);
+        const text = await page.locator('body').innerText();
+        check(`t187 reload during ${code}: page is styled (CSS from the saved copy)`, css, true);
+        check(`t187 reload during ${code}: saved stops shown (${before} before)`, [before > 0, after], [true, before]);
+        check(`t187 reload during ${code}: driver screen, not a bare error page`, /Your deliveries/.test(text) && !new RegExp(`^\\s*${code}`).test(text), true);
+        await ctx.close();
+      }
+
+      // ---- LOW/MED: reload during a hang
+      {
+        const { ctx, page } = await openDriver();
+        const before = await stops(page);
+        await ctx.route('**/*', () => { /* everything hangs: jammed tower */ });
+        const t0 = Date.now();
+        await page.reload({ waitUntil: 'commit', timeout: 30000 }).catch(() => {});
+        await page.waitForFunction(() => document.querySelectorAll('#jobs .stopcard').length > 0, null, { timeout: 30000 }).catch(() => {});
+        const took = Date.now() - t0;
+        const n = await stops(page);
+        console.log(`      reload during hang: stops on screen after ${took} ms`);
+        check(`t187 reload during a hang: saved stops on screen within ~8 s (took ${took} ms)`, [before > 0, n > 0, took <= 8500], [true, true, true]);
+        check('t187 reload during a hang: page is styled', await styled(page), true);
+        await ctx.unroute('**/*');
+        await ctx.close();
+      }
+
+      // ---- LOW: sign out clears the driver marker (Chromium), then / offline shows customer home
+      {
+        const { ctx, page } = await openDriver();
+        check('t187 sign out setup: driver marker saved', await marker(page), true);
+        await page.click('#signout');
+        await page.waitForURL(/\/d$/, { timeout: 10000 }).catch(() => {});
+        await page.waitForTimeout(1000);
+        check('t187 sign out: driver login removed from the phone', await page.evaluate(() => localStorage.getItem('driverLogin')), null);
+        check('t187 sign out: driver-signed-in marker deleted before leaving the page', await marker(page), false);
+        await ctx.setOffline(true);
+        await page.goto(`${s.base}/`, { waitUntil: 'load' }).catch(() => {});
+        await page.waitForTimeout(1200);
+        check('t187 after sign out: / offline shows the customer home, not the driver page', [new URL(page.url()).pathname, await page.locator('#jobs').count()], ['/', 0]);
         await ctx.close();
       }
     }

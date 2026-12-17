@@ -1,13 +1,17 @@
-/* Build t186. Network-first for HTML/JS/CSS so a phone or installed PWA
+/* Build t187. Network-first for HTML so a phone or installed PWA
    never keeps an old driver screen. A copy of each page is kept only as an
    offline fallback (driver offline mode); icons and the self-hosted map
    library may be cached too. API is always network. skipWaiting +
    clients.claim take over on this version.
    t186: a jammed connection (request hangs) falls back to the saved copy after
    a few seconds, and the driver login link /d?token=... and the home-screen
-   start page / open the saved driver screen offline. */
-const CACHE = 'stl-t186';
-const APP_BUILD = 't186';
+   start page / open the saved driver screen offline.
+   t187: the driver page's own files (CSS, JS, fonts, images, /vendor/leaflet) are
+   served from the saved copy first and refreshed in the background, and fall back
+   to the saved copy on 5xx too, so a reload during a restart or a jammed tower
+   shows a styled driver page with its stops. */
+const CACHE = 'stl-t187';
+const APP_BUILD = 't187';
 // Page / file loads wait at most this long for the network before using the saved copy.
 const NET_TIMEOUT_MS = 5000;
 const DRIVER_PAGE = '/driver.html';
@@ -66,19 +70,48 @@ async function offlineFallback(request, url, isPage) {
   return cached || new Response('Offline', { status: 503, statusText: 'Offline' });
 }
 
+// Static files of the app shell. Versioned by ?v=, so a saved copy is always the
+// right one for the page that asks for it; it is refreshed in the background.
+const isStatic = (url) => /^\/(?:css|js|fonts|img|vendor)\//.test(url.pathname)
+  || /\.(?:css|js|woff2?|ttf|otf|png|jpe?g|webp|svg|ico|webmanifest)$/i.test(url.pathname);
+
+async function staticFromCacheFirst(event, request) {
+  const cache = await caches.open(CACHE);
+  const cached = (await cache.match(request)) || (await cache.match(request, { ignoreSearch: true }));
+  const refresh = fetch(request, { cache: 'default' }).then((res) => {
+    if (res && res.ok && res.type === 'basic') return cache.put(request, res.clone()).then(() => res);
+    return res;
+  });
+  if (cached) {
+    event.waitUntil(refresh.catch(() => {}));
+    return cached;
+  }
+  try {
+    const res = await fetchWithTimeout(request, { cache: 'default' }, NET_TIMEOUT_MS);
+    // 5xx with nothing saved: pass it through.
+    return res;
+  } catch (e) {
+    return new Response('Offline', { status: 503, statusText: 'Offline' });
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
   if (url.pathname === '/__stl_driver_login') return; // marker lives only in the cache
+  if (event.request.mode !== 'navigate' && isStatic(url)) {
+    event.respondWith(staticFromCacheFirst(event, event.request));
+    return;
+  }
   const name = url.pathname.split('/').pop() || '';
   const isPage = url.pathname === '/' || /\.(?:html?|js|css|webmanifest)$/i.test(url.pathname) || !name.includes('.');
   event.respondWith((async () => {
     try {
       const res = await fetchWithTimeout(event.request, { cache: isPage ? 'no-store' : 'default' }, NET_TIMEOUT_MS);
-      // Gateway errors (restart / deploy) on a page load: use the saved copy if there is one.
-      if (res && [502, 503, 504].includes(res.status) && event.request.mode === 'navigate') {
+      // Gateway errors (restart / deploy): use the saved copy if there is one (pages and files alike).
+      if (res && [502, 503, 504].includes(res.status)) {
         const saved = await offlineFallback(event.request, url, isPage);
         if (saved && saved.status !== 503) return saved;
       }

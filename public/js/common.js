@@ -1,4 +1,4 @@
-const APP_BUILD = 't186';
+const APP_BUILD = 't187';
 
 /* Every time on every page is shown in the app's time zone (Morgantown = America/New_York),
  * not the phone's or the host's. The server sends the zone in /api/config (APP_TZ env or the
@@ -32,7 +32,7 @@ function esc(s) {
 async function api(url, options = {}) {
   // Resolve against location.origin (which never contains user:pass@), so calls
   // still work if a dashboard was opened via a URL with credentials in it.
-  // t186: an optional timeoutMs (driver page) stops a jammed tower from hanging a
+  // t187: an optional timeoutMs (driver page) stops a jammed tower from hanging a
   // request; the aborted call fails with a network-style error so it is treated as offline.
   const { timeoutMs, ...opts } = options;
   let timer = null;
@@ -561,7 +561,7 @@ async function renderBrand() {
 document.addEventListener('DOMContentLoaded', renderBrand);
 
 /* ---------- Maps ----------
- * Leaflet 1.9.4 + OpenStreetMap tiles, loaded on demand. t186: Leaflet is served
+ * Leaflet 1.9.4 + OpenStreetMap tiles, loaded on demand. t187: Leaflet is served
  * from this app (/vendor/leaflet) so the driver map still opens offline; the map
  * tiles themselves need internet (saved tiles show grey). Pages work without the map.
  */
@@ -853,7 +853,7 @@ if ('serviceWorker' in navigator) {
     });
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
       .then((reg) => {
-        reg.update().catch(() => {}); // t186: offline, the update check fails; ignore it (no uncaught error on iPhone)
+        reg.update().catch(() => {}); // t187: offline, the update check fails; ignore it (no uncaught error on iPhone)
         // Check again when the customer comes back to the tab / installed app.
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
       })
