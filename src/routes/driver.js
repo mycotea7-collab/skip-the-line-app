@@ -332,7 +332,14 @@ router.post('/:id/batches/:batchId/pickup', async (req, res) => {
     mine.push(o);
     claimed += 1;
   }
-  if (!mine.length) return res.status(409).json({ error: 'No orders waiting for you in this batch.' });
+  if (!mine.length) {
+    // t185 offline sync: a queued "Picked up" sent again (or after the driver already picked up online) is harmless.
+    const already = db.prepare("SELECT COUNT(*) AS n FROM orders WHERE batch_id = ? AND driver_id = ? AND status IN ('out_for_delivery','delivered')").get(batch.id, driver.id).n;
+    if (already) return res.json({ picked_up: 0, already_picked_up: true, route: [] });
+    const cancelled = db.prepare("SELECT COUNT(*) AS n FROM orders WHERE batch_id = ? AND driver_id = ? AND status = 'cancelled'").get(batch.id, driver.id).n;
+    if (cancelled) return res.status(409).json({ error: 'These orders were canceled, so there is nothing to pick up.', code: 'cancelled' });
+    return res.status(409).json({ error: 'No orders waiting for you in this batch.' });
+  }
   for (const o of mine) {
     if (!o.driver_id) {
       db.prepare("UPDATE orders SET driver_id = ?, updated_at = datetime('now') WHERE id = ?").run(driver.id, o.id);
@@ -365,6 +372,15 @@ router.post('/:id/orders/:orderId/status', async (req, res) => {
   const order = orders.getOrder(Number(req.params.orderId));
   if (!order || order.driver_id !== driverId) return res.status(404).json({ error: 'Delivery not assigned to this driver.' });
   const to = req.body && req.body.status;
+  // t185 offline sync: a "Delivered" sent twice (queued offline, then retried) changes nothing and answers ok.
+  if (to === 'delivered' && order.status === 'delivered') {
+    const code = String((req.body && req.body.code) || '').replace(/\D/g, '');
+    if (order.delivery_code && code && code !== order.delivery_code) return res.status(400).json({ error: 'That code is wrong. Ask the customer for the 4-digit code on their phone.' });
+    return res.json({ ...order, already_delivered: true });
+  }
+  if (to === 'delivered' && order.status === 'cancelled') {
+    return res.status(409).json({ error: `Order #${order.id} was canceled, so it was not marked delivered.`, code: 'cancelled', order_id: order.id });
+  }
   if (to !== 'delivered' || !orders.canTransition('driver', order.status, to)) {
     return res.status(409).json({ error: order.status === 'preparing' ? 'Use "Picked up" first.' : `Cannot change from ${order.status} to ${to}.` });
   }

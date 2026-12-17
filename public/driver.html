@@ -22,14 +22,26 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t184" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t185" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Driver | Skip the Line</title>
   <meta name="description" content="Driver staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t184" />
-  <link rel="stylesheet" href="/css/campside.css?v=t184" />
+  <link rel="stylesheet" href="/css/style.css?v=t185" />
+  <link rel="stylesheet" href="/css/campside.css?v=t185" />
+  <style>
+    /* t185: driver offline mode, Look A (charcoal, red #E3262F, white, Inter) */
+    .offline-bar { margin: 0 0 8px; padding: 8px 12px; border-radius: 10px; background: #1A1A1A !important; color: #fff !important; border: 1px solid #333; border-left: 4px solid #E3262F; font: 600 14px/1.35 Inter, system-ui, sans-serif; }
+    .offline-bar.is-synced { border-left-color: #3fb950; }
+    .offline-bar[hidden] { display: none; }
+    .sync-notices { margin: 0 0 8px; padding: 8px 12px; border-radius: 10px; background: #1A1A1A; color: #fff; border: 1px solid #E3262F; font: 500 14px/1.35 Inter, system-ui, sans-serif; }
+    .sync-notices[hidden] { display: none; }
+    .sync-notices p { margin: 4px 0; }
+    .saved-sync { margin: 8px 0 4px; padding: 6px 10px; border-radius: 8px; background: #1A1A1A; color: #fff; border: 1px solid #E3262F; font: 700 14px/1.3 Inter, system-ui, sans-serif; text-align: center; }
+    .saved-sync-inline { color: #E3262F; }
+    .offline-map-tip { font-size: .85rem; margin: 6px 0 10px; }
+  </style>
 </head>
 <body>
   <main>
@@ -38,6 +50,7 @@
     <!-- LIST -->
     <div id="list-view">
       <p class="offline-bar" id="offline-bar" role="status" hidden></p>
+      <div class="sync-notices" id="sync-notices" role="alert" hidden></div>
       <div class="card pickup-banner" id="pickup-banner" hidden>
         <span class="pickup-line" id="pickup-line"></span>
         <span class="countdown" id="pickup-count"></span>
@@ -58,6 +71,7 @@
         </div>
       </div>
       <div class="map driver-map" id="map"></div>
+      <p class="muted center offline-map-tip" id="offline-map-tip">Tip: before the event, save the festival area as an offline map in Google Maps so directions keep working without signal.</p>
       <div class="card row" id="me" hidden>
         <button id="shift"></button><button class="secondary" id="gps">📍 Share GPS</button>
       </div>
@@ -70,7 +84,7 @@
     <a class="link" href="/">‹ Home</a>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t184"></script>
+  <script src="/js/common.js?v=t185"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const token = param('token'); // the driver's own login (QR code or typed code)
@@ -79,83 +93,163 @@
     const dapi = (url, opt = {}) => api(url, { ...opt, headers: token ? { 'X-Driver-Token': token } : {} });
     let data, map, layer, watch = null, lastSent = 0;
 
-    // ---------- Offline mode ----------
+    // ---------- Offline mode (t168, extended t185) ----------
     // The last stops list is saved on this phone, so a dropped signal still
-    // shows names, items, campsite / pin link, payment and the code box.
-    // "Delivered" taps made offline are queued and sent when the signal is
-    // back; the server still checks each 4-digit code then (codes are never
-    // stored on the phone). Saved stops are dropped after 24 h and on sign out.
+    // shows every stop after a refresh: names, items, campsite / pin link,
+    // counter-pay, payment and tip info, and the code box.
+    // "Picked up the food" and "Delivered" taps made offline are queued in
+    // order and sent when the signal is back; the server still checks each
+    // 4-digit code then. Sending the same update twice is harmless on the
+    // server. Saved stops are dropped after 24 h and on sign out.
     const KEEP_MS = 24 * 3600e3;
     const cacheKey = () => `stl-driver-stops-${driverId}`;
     const queueKey = () => `stl-driver-queue-${driverId}`;
+    const noticeKey = () => `stl-driver-sync-notices-${driverId}`;
     let offline = false;
+    let syncNote = ''; // short line after a sync, e.g. "All updates synced"
+    let syncNoteTimer = null;
     const isNetErr = (e) => !navigator.onLine || (e && (e.name === 'TypeError' || /Failed to fetch|NetworkError|Load failed/i.test(e.message || '')));
     const readJSON = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-    const queue = () => readJSON(queueKey(), []);
-    function saveStops(d) {
-      try { localStorage.setItem(cacheKey(), JSON.stringify({ at: Date.now(), data: d })); } catch { /* storage full: skip */ }
-    }
+    const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full */ } };
+    // Old queued items (t168) had no kind: they were delivered taps.
+    const queue = () => readJSON(queueKey(), []).map((x) => ({ kind: 'delivered', ...x }));
+    const saveQueue = (q) => writeJSON(queueKey(), q);
+    const notices = () => readJSON(noticeKey(), []);
+    function saveStops(d) { writeJSON(cacheKey(), { at: Date.now(), data: d }); }
     function savedStops() {
       const c = readJSON(cacheKey(), null);
       if (!c || !c.data || Date.now() - c.at > KEEP_MS) { localStorage.removeItem(cacheKey()); return null; }
       return c;
     }
+    const pendingPickup = (bid) => queue().some((x) => x.kind === 'pickup' && String(x.batch_id) === String(bid));
+    const pendingDelivered = (id) => queue().some((x) => x.kind === 'delivered' && Number(x.id) === Number(id));
     function applyQueue(d) {
       const q = queue();
-      (d.deliveries || []).forEach((o) => { if (q.some((x) => x.id === o.id)) { o.status = 'delivered'; o.pending_sync = true; } });
+      (d.deliveries || []).forEach((o) => {
+        if (q.some((x) => x.kind === 'pickup' && String(x.batch_id) === String(o.batch_id)) && ['placed', 'accepted', 'preparing'].includes(o.status)) {
+          o.status = 'out_for_delivery'; o.pending_pickup = true;
+        }
+        if (q.some((x) => x.kind === 'delivered' && Number(x.id) === Number(o.id)) && o.status !== 'delivered') {
+          o.status = 'delivered'; o.pending_sync = true;
+        }
+      });
       return d;
     }
-    function offlineBar(text) {
-      const bar = $('offline-bar');
-      bar.hidden = !text;
-      bar.textContent = text || '';
+    // Show queued changes on top of whatever list is on screen.
+    function refreshFromSaved() {
+      const c = savedStops();
+      if (c) { data = applyQueue(c.data); }
+      else if (data) { data = applyQueue(data); }
     }
-    function showOfflineState(savedAt) {
+    const waitingText = (n) => `${n} update${n === 1 ? '' : 's'} waiting to sync`;
+    function offlineBar() {
+      const bar = $('offline-bar');
       const n = queue().length;
-      offlineBar(`Offline, showing saved stops${savedAt ? ' from ' + clock(new Date(savedAt).toISOString()) : ''}.${n ? ` ${n} delivered tap${n === 1 ? '' : 's'} will send when you're back online.` : ''}`);
+      const parts = [];
+      if (offline) {
+        const c = savedStops();
+        parts.push(`Offline, showing saved stops${c ? ' from ' + clock(new Date(c.at).toISOString()) : ''}.`);
+      }
+      if (n) parts.push(`${waitingText(n)}. They send by themselves when you're back online.`);
+      if (!parts.length && syncNote) parts.push(syncNote);
+      bar.hidden = !parts.length;
+      bar.classList.toggle('is-offline', offline);
+      bar.classList.toggle('is-synced', !offline && !n && Boolean(syncNote));
+      bar.innerHTML = parts.map((t) => `<span>${esc(t)}</span>`).join(' ');
+      const list = notices();
+      const box = $('sync-notices');
+      box.hidden = !list.length;
+      box.innerHTML = list.length ? `${list.map((t) => `<p>${esc(t)}</p>`).join('')}<button type="button" class="small secondary" id="sync-notices-ok">OK</button>` : '';
+    }
+    function setSyncNote(text) {
+      syncNote = text;
+      clearTimeout(syncNoteTimer);
+      if (text) syncNoteTimer = setTimeout(() => { syncNote = ''; offlineBar(); }, 20000);
     }
     async function fetchDeliveries() {
       try {
         const d = await dapi(`/api/drivers/${driverId}/deliveries`);
         offline = false;
         saveStops(d);
-        return d;
+        return applyQueue(d);
       } catch (e) {
         const c = isNetErr(e) && savedStops();
         if (!c) throw e;
         offline = true;
-        showOfflineState(c.at);
         return applyQueue(c.data);
       }
     }
-    // Send queued "Delivered" taps. Wrong codes are reported, not retried.
+    // Send queued updates in the order they were tapped. Network errors keep
+    // the rest for later; refused updates (canceled order, wrong code) are
+    // dropped and shown as a notice.
     let flushing = false;
     async function flushQueue() {
-      if (flushing || !queue().length || !navigator.onLine) return;
+      if (flushing || !queue().length || !navigator.onLine) return { sent: 0 };
       flushing = true;
+      let sent = 0;
       const problems = [];
       try {
-        for (const item of queue()) {
+        while (queue().length) {
+          const item = queue()[0];
           try {
-            await dapi(`/api/drivers/${driverId}/orders/${item.id}/status`, { method: 'POST', body: { status: 'delivered', code: item.code } });
+            if (item.kind === 'pickup') await dapi(`/api/drivers/${driverId}/batches/${item.batch_id}/pickup`, { method: 'POST' });
+            else await dapi(`/api/drivers/${driverId}/orders/${item.id}/status`, { method: 'POST', body: { status: 'delivered', code: item.code } });
+            sent += 1;
           } catch (e) {
-            if (isNetErr(e)) break; // still offline: keep the rest
-            problems.push(`#${item.id}: ${e.message}`);
+            if (isNetErr(e)) break; // still offline: keep the rest, in order
+            if ((e.data && e.data.code === 'cancelled') || /cancel/i.test(e.message || '')) problems.push(e.message || `Order #${item.id} was canceled.`);
+            else problems.push(`${item.kind === 'pickup' ? 'Pickup' : `Order #${item.id}`} was not accepted: ${e.message}`);
           }
-          localStorage.setItem(queueKey(), JSON.stringify(queue().filter((x) => x.id !== item.id)));
+          saveQueue(queue().slice(1));
         }
       } finally { flushing = false; }
-      if (problems.length) alert(`Some offline deliveries were not accepted:\n${problems.join('\n')}`);
+      if (problems.length) writeJSON(noticeKey(), [...notices(), ...problems]);
+      if (!queue().length && (sent || problems.length)) setSyncNote(problems.length ? 'Sync finished. See the notice below.' : `All updates synced${sent > 1 ? ` (${sent})` : ''}.`);
+      return { sent };
     }
-    function queueDelivered(id, code) {
-      const q = queue().filter((x) => x.id !== id);
-      q.push({ id, code, at: new Date().toISOString() });
-      localStorage.setItem(queueKey(), JSON.stringify(q));
-      const c = savedStops();
-      if (c) { applyQueue(c.data); data = c.data; }
+    function queueItem(item) {
+      const q = queue();
+      if (item.kind === 'pickup' && q.some((x) => x.kind === 'pickup' && String(x.batch_id) === String(item.batch_id))) return;
+      if (item.kind === 'delivered' && q.some((x) => x.kind === 'delivered' && Number(x.id) === Number(item.id))) return;
+      q.push({ ...item, at: new Date().toISOString() });
+      saveQueue(q);
+      syncNote = '';
+      refreshFromSaved();
     }
-    window.addEventListener('online', async () => { await flushQueue(); load(); });
-    window.addEventListener('offline', () => { offline = true; showOfflineState((savedStops() || {}).at); });
+    const queueDelivered = (id, code) => queueItem({ kind: 'delivered', id: Number(id), code });
+    const queuePickup = (batchId) => queueItem({ kind: 'pickup', batch_id: String(batchId) });
+    async function syncNow() {
+      if (!queue().length) return;
+      await flushQueue();
+      await load();
+    }
+    window.addEventListener('online', () => { syncNow(); });
+    window.addEventListener('offline', () => { offline = true; offlineBar(); });
+    // Retry while updates are waiting (the "online" event does not fire if the phone
+    // thinks it is online but the tower is jammed).
+    setInterval(() => { if (queue().length && navigator.onLine && !offline) syncNow(); }, 15000);
+    document.addEventListener('click', (e) => {
+      if (e.target && e.target.id === 'sync-notices-ok') { localStorage.removeItem(noticeKey()); offlineBar(); }
+    });
+    // Saved – will sync tag on a stop or pickup.
+    const savedTag = (what) => `<p class="saved-sync" role="status">Saved – will sync${what ? ` (${esc(what)})` : ''}</p>`;
+
+    // t185: the first visit is not controlled by the service worker yet, so the page
+    // saves itself and its files for offline use. Later visits are saved by the worker.
+    async function cacheForOffline() {
+      if (!('caches' in window) || !navigator.onLine) return;
+      try {
+        const cache = await caches.open('stl-' + APP_BUILD);
+        const urls = new Set([location.href, '/driver.html']);
+        performance.getEntriesByType('resource').forEach((e) => { try { const u = new URL(e.name); if (u.origin === location.origin && !u.pathname.startsWith('/api/')) urls.add(u.href); } catch { /* */ } });
+        for (const u of urls) {
+          try { const r = await fetch(u, { credentials: 'same-origin', cache: 'no-store' }); if (r.ok && !r.redirected) await cache.put(u, r.clone()); } catch { /* offline */ }
+        }
+      } catch { /* cache unavailable */ }
+    }
+    window.addEventListener('load', () => { setTimeout(cacheForOffline, 1500); });
+    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('controllerchange', () => { setTimeout(cacheForOffline, 500); });
+
     const act = async (fn) => { try { const r = await fn(); await load(); return r; } catch (e) { alert(e.message); } };
 
     async function people() {
@@ -203,7 +297,7 @@
 
     // Where an order is in the driver's 4 steps.
     function stateOf(o) {
-      if (o.status === 'delivered') return { key: 'done', word: 'Delivered' };
+      if (o.status === 'delivered') return { key: 'done', word: o.pending_sync ? 'Delivered · Saved – will sync' : 'Delivered' };
       if (o.status === 'out_for_delivery') return { key: 'way', word: 'On the way' }; // picked up = on the way, one step
       const ready = o.ready_for_pickup || o.batch_status === 'ready';
       if (o.unassigned || o.claimable) return { key: 'claim', word: ready ? 'Ready for pickup' : 'Waiting' };
@@ -268,10 +362,10 @@
       </details>` : '';
     function actionFor(o) {
       const st = stateOf(o).key;
-      if (st === 'way') return deliverBox(o);
+      if (st === 'way') return (o.pending_pickup ? savedTag('picked up') : '') + deliverBox(o);
       if (st === 'done') return '';
       if (!o.batch_id) return kitchenNote(o);
-      return `${counterBox([o])}<div class="pickup-actions"><button class="block big-go" data-pick="${o.batch_id}">Picked up the food</button><button type="button" class="block secondary print-rcpt" data-print-batch="${o.batch_id}">Print receipts</button></div>`;
+      return `${counterBox([o])}<div class="pickup-actions">${pendingPickup(o.batch_id) ? savedTag('picked up') : `<button class="block big-go" data-pick="${o.batch_id}">Picked up the food</button>`}<button type="button" class="block secondary print-rcpt" data-print-batch="${o.batch_id}">Print receipts</button></div>`;
     }
     const items = (o) => o.items.map((i) => `${i.qty}× ${esc(i.name)}${(i.options || []).length ? ` <span class="item-opts">${i.options.map((x) => esc(x.label || x.name)).join(' · ')}</span>` : ''}${i.note ? ` <em class="item-note">(${esc(i.note)})</em>` : ''}`).join(', ');
     const itemList = (o) => (o.items || []).map((i) => `<li>${i.qty}× ${esc(i.name)}${(i.options || []).length ? ` <span class="item-opts">${i.options.map((x) => esc(x.label || x.name)).join(' · ')}</span>` : ''}${i.note ? ` <em class="item-note">${esc(i.note)}</em>` : ''}</li>`).join('');
@@ -341,7 +435,8 @@
       if (!driverId) return;
       try {
         data = await fetchDeliveries();
-        if (!offline) { offlineBar(''); if (queue().length) flushQueue().then(load); }
+        offlineBar();
+        if (!offline && queue().length && !flushing) { flushQueue().then((r) => { if (r && (r.sent || !queue().length)) load(); }); }
         $('me').hidden = false;
         $('shift').textContent = data.driver.is_available ? '✓ On shift (tap to go off)' : 'Off shift (tap to go on)';
         $('shift').className = data.driver.is_available ? '' : 'secondary';
@@ -381,6 +476,7 @@
                 <div class="muted">${payPill(o)} ${esc(o.restaurant_name)} · <span class="${isReady(o) && o.status !== 'out_for_delivery' ? 'ready-tag' : ''}">${esc(stateOf(o).word)}</span>${o.eta && o.eta.eta_at ? ` · ETA ${clock(o.eta.eta_at)}` : ` · pickup ${clock(o.pickup_at)}`}</div>
               </a>
               ${quickActions(o)}
+              ${o.pending_pickup ? savedTag('picked up') : ''}
               ${o.status === 'out_for_delivery' ? deliverBox(o) : ''}
               <button type="button" class="small secondary print-rcpt" data-print-order="${o.id}">Print receipt</button>
             </div>`;
@@ -390,7 +486,7 @@
             const byBatch = {};
             waiting.forEach((o) => { (byBatch[o.batch_id] || (byBatch[o.batch_id] = [])).push(o); });
             return Object.entries(byBatch).map(([bid, os]) =>
-              `${counterBox(os)}<div class="pickup-actions"><button class="block big-go pickup-go" data-pick="${bid}">Picked up the food${os.length > 1 ? ` (${os.length} orders)` : ''}</button><button type="button" class="block secondary print-rcpt" data-print-batch="${bid}">Print receipts</button></div>`
+              `${counterBox(os)}<div class="pickup-actions">${pendingPickup(bid) ? savedTag('picked up') : `<button class="block big-go pickup-go" data-pick="${bid}">Picked up the food${os.length > 1 ? ` (${os.length} orders)` : ''}</button>`}<button type="button" class="block secondary print-rcpt" data-print-batch="${bid}">Print receipts</button></div>`
             ).join('');
           };
           const sections = runs.map((run) => {
@@ -406,7 +502,9 @@
             return `<section class="run-block" data-restaurant="${esc(run.restaurant_id || '')}">${banner}${pickupBar(list)}${manifest}${list.map(stopCard).join('')}</section>`;
           }).join('');
           $('jobs').innerHTML = (active.length || (data.runs && data.runs.length) ? sections : '') || '<div class="card center muted">No deliveries yet. Stay on shift — orders show up here when a window closes or the kitchen marks them ready.</div>';
-          if (done.length) $('jobs').insertAdjacentHTML('beforeend', `<details class="card"><summary>Delivered today (${done.length})</summary>${done.map((o) => `<div class="muted">Order #${o.id}${o.pending_sync ? ' <b>· waiting to send</b>' : ''} ${esc(o.campsite || '')} · ${esc(o.restaurant_name)} · Your earnings ${money(o.payout_cents)}</div>`).join('')}</details>`);
+          const pend = done.filter((o) => o.pending_sync);
+          if (pend.length) $('jobs').insertAdjacentHTML('beforeend', `<div class="card pending-done">${pend.map((o) => `<p class="saved-sync">Delivered · Saved – will sync · Order #${o.id} ${esc(o.customer_name || '')}</p>`).join('')}</div>`);
+          if (done.length) $('jobs').insertAdjacentHTML('beforeend', `<details class="card"><summary>Delivered today (${done.length})</summary>${done.map((o) => `<div class="muted">Order #${o.id}${o.pending_sync ? ' <b class="saved-sync-inline">· Saved – will sync</b>' : ''} ${esc(o.campsite || '')} · ${esc(o.restaurant_name)} · Your earnings ${money(o.payout_cents)}</div>`).join('')}</details>`);
           show();
         }
         drawMap();
@@ -456,10 +554,20 @@
       if (b.dataset.pick) {
         b.disabled = true;
         const bid = b.dataset.pick;
-        act(() => dapi(`/api/drivers/${driverId}/batches/${bid}/pickup`, { method: 'POST' })).then(() => {
+        (async () => {
+          try {
+            try {
+              await dapi(`/api/drivers/${driverId}/batches/${bid}/pickup`, { method: 'POST' });
+            } catch (e) {
+              if (!isNetErr(e)) throw e;
+              queuePickup(bid); // no signal: save the tap, send it later
+              offline = true;
+            }
+            await load();
+            if (!queue().some((x) => x.kind === 'pickup' && String(x.batch_id) === String(bid))) offerPrintReceipts(bid);
+          } catch (e) { alert(e.message); }
           b.disabled = false;
-          offerPrintReceipts(bid);
-        });
+        })();
       }
       if (b.dataset.printBatch) printReceipts(ordersForBatch(b.dataset.printBatch));
       if (b.dataset.printOrder) {
