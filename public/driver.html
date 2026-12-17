@@ -22,22 +22,24 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t185" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t186" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Driver | Skip the Line</title>
   <meta name="description" content="Driver staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t185" />
-  <link rel="stylesheet" href="/css/campside.css?v=t185" />
+  <link rel="stylesheet" href="/css/style.css?v=t186" />
+  <link rel="stylesheet" href="/css/campside.css?v=t186" />
   <style>
-    /* t185: driver offline mode, Look A (charcoal, red #E3262F, white, Inter) */
+    /* t186: driver offline mode, Look A (charcoal, red #E3262F, white, Inter) */
     .offline-bar { margin: 0 0 8px; padding: 8px 12px; border-radius: 10px; background: #1A1A1A !important; color: #fff !important; border: 1px solid #333; border-left: 4px solid #E3262F; font: 600 14px/1.35 Inter, system-ui, sans-serif; }
     .offline-bar.is-synced { border-left-color: #3fb950; }
     .offline-bar[hidden] { display: none; }
     .sync-notices { margin: 0 0 8px; padding: 8px 12px; border-radius: 10px; background: #1A1A1A; color: #fff; border: 1px solid #E3262F; font: 500 14px/1.35 Inter, system-ui, sans-serif; }
     .sync-notices[hidden] { display: none; }
     .sync-notices p { margin: 4px 0; }
+    /* t186: the OK button stays readable in light mode (the notice box is always charcoal). */
+    .sync-notices #sync-notices-ok, .sync-notices button { background: #E3262F !important; color: #fff !important; border: 1px solid #E3262F !important; margin-top: 4px; }
     .saved-sync { margin: 8px 0 4px; padding: 6px 10px; border-radius: 8px; background: #1A1A1A; color: #fff; border: 1px solid #E3262F; font: 700 14px/1.3 Inter, system-ui, sans-serif; text-align: center; }
     .saved-sync-inline { color: #E3262F; }
     .offline-map-tip { font-size: .85rem; margin: 6px 0 10px; }
@@ -84,16 +86,24 @@
     <a class="link" href="/">‹ Home</a>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t185"></script>
+  <script src="/js/common.js?v=t186"></script>
   <script>
     const $ = (id) => document.getElementById(id);
-    const token = param('token'); // the driver's own login (QR code or typed code)
+    // t186: offline, the login link /d?token=... and the home-screen start page / are
+    // answered with the saved driver page, so the address may not be /driver.html.
+    // When / opened the driver page, use the driver login saved on this phone.
+    let token = param('token');
+    if (!token && location.pathname === '/') {
+      try { const dl = JSON.parse(localStorage.getItem('driverLogin') || 'null'); token = dl && dl.redirect ? new URL(dl.redirect, location.origin).searchParams.get('token') : null; } catch { token = null; }
+    }
     let driverId = Number(param('driver')) || Number(localStorage.getItem('driverId')) || 0;
     // Every API call carries the driver's token (admins use the password instead).
-    const dapi = (url, opt = {}) => api(url, { ...opt, headers: token ? { 'X-Driver-Token': token } : {} });
+    // t186: driver calls give up after 7 s (jammed tower) and count as offline, so taps are saved instead of hanging.
+    const NET_TIMEOUT_MS = 7000;
+    const dapi = (url, opt = {}) => api(url, { timeoutMs: NET_TIMEOUT_MS, ...opt, headers: token ? { 'X-Driver-Token': token } : {} });
     let data, map, layer, watch = null, lastSent = 0;
 
-    // ---------- Offline mode (t168, extended t185) ----------
+    // ---------- Offline mode (t168, extended t186) ----------
     // The last stops list is saved on this phone, so a dropped signal still
     // shows every stop after a refresh: names, items, campsite / pin link,
     // counter-pay, payment and tip info, and the code box.
@@ -107,8 +117,19 @@
     const noticeKey = () => `stl-driver-sync-notices-${driverId}`;
     let offline = false;
     let syncNote = ''; // short line after a sync, e.g. "All updates synced"
+    let syncFailed = false;
+    // t186: after a request timed out or the server answered 502/503/504, skip the network
+    // for a short while so the next screen draw uses the saved stops right away instead of
+    // waiting for another timeout. The retry timer tries the network again.
+    let netDownUntil = 0;
+    const markDown = () => { netDownUntil = Date.now() + 20000; offline = true; }; // last sync could not reach the server: never show "All updates synced"
     let syncNoteTimer = null;
-    const isNetErr = (e) => !navigator.onLine || (e && (e.name === 'TypeError' || /Failed to fetch|NetworkError|Load failed/i.test(e.message || '')));
+    // Unreachable = no signal, the request failed or timed out, or the server answered
+    // 502/503/504 (restarting or deploying). Each one saves the tap for later. A 503
+    // "offline" page from the service worker has no JSON body, so it counts too.
+    const GATEWAY = [0, 502, 503, 504];
+    const isNetErr = (e) => !navigator.onLine || Boolean(e && (e.name === 'TypeError' || e.name === 'AbortError' || e.timeout
+      || GATEWAY.includes(e.status) || /Failed to fetch|NetworkError|Load failed|timed out|timeout/i.test(e.message || '')));
     const readJSON = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
     const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full */ } };
     // Old queued items (t168) had no kind: they were delivered taps.
@@ -153,8 +174,8 @@
       if (n) parts.push(`${waitingText(n)}. They send by themselves when you're back online.`);
       if (!parts.length && syncNote) parts.push(syncNote);
       bar.hidden = !parts.length;
-      bar.classList.toggle('is-offline', offline);
-      bar.classList.toggle('is-synced', !offline && !n && Boolean(syncNote));
+      bar.classList.toggle('is-offline', offline || syncFailed);
+      bar.classList.toggle('is-synced', !offline && !syncFailed && !n && Boolean(syncNote));
       bar.innerHTML = parts.map((t) => `<span>${esc(t)}</span>`).join(' ');
       const list = notices();
       const box = $('sync-notices');
@@ -167,16 +188,22 @@
       if (text) syncNoteTimer = setTimeout(() => { syncNote = ''; offlineBar(); }, 20000);
     }
     async function fetchDeliveries() {
+      if (Date.now() < netDownUntil) {
+        const c = savedStops();
+        if (c || data) { offline = true; return applyQueue(c ? c.data : data); }
+      }
       try {
         const d = await dapi(`/api/drivers/${driverId}/deliveries`);
         offline = false;
         saveStops(d);
         return applyQueue(d);
       } catch (e) {
-        const c = isNetErr(e) && savedStops();
-        if (!c) throw e;
-        offline = true;
-        return applyQueue(c.data);
+        if (!isNetErr(e)) throw e;
+        markDown();
+        const c = savedStops();
+        if (c) return applyQueue(c.data);
+        if (data) return applyQueue(data); // nothing saved yet: keep the stops already on screen
+        throw e;
       }
     }
     // Send queued updates in the order they were tapped. Network errors keep
@@ -187,6 +214,7 @@
       if (flushing || !queue().length || !navigator.onLine) return { sent: 0 };
       flushing = true;
       let sent = 0;
+      let stopped = false; // could not reach the server: updates stay queued
       const problems = [];
       try {
         while (queue().length) {
@@ -196,7 +224,7 @@
             else await dapi(`/api/drivers/${driverId}/orders/${item.id}/status`, { method: 'POST', body: { status: 'delivered', code: item.code } });
             sent += 1;
           } catch (e) {
-            if (isNetErr(e)) break; // still offline: keep the rest, in order
+            if (isNetErr(e)) { stopped = true; markDown(); break; } // still offline / server down: keep the rest, in order
             if ((e.data && e.data.code === 'cancelled') || /cancel/i.test(e.message || '')) problems.push(e.message || `Order #${item.id} was canceled.`);
             else problems.push(`${item.kind === 'pickup' ? 'Pickup' : `Order #${item.id}`} was not accepted: ${e.message}`);
           }
@@ -204,8 +232,15 @@
         }
       } finally { flushing = false; }
       if (problems.length) writeJSON(noticeKey(), [...notices(), ...problems]);
-      if (!queue().length && (sent || problems.length)) setSyncNote(problems.length ? 'Sync finished. See the notice below.' : `All updates synced${sent > 1 ? ` (${sent})` : ''}.`);
-      return { sent };
+      if (stopped || queue().length) {
+        // Sync did not finish: say so, never "All updates synced".
+        syncFailed = true;
+        setSyncNote(`${waitingText(queue().length)}. They send by themselves when the connection is back.`);
+      } else {
+        syncFailed = false;
+        if (sent || problems.length) setSyncNote(problems.length ? 'Sync finished. See the notice below.' : `All updates synced${sent > 1 ? ` (${sent})` : ''}.`);
+      }
+      return { sent, stopped };
     }
     function queueItem(item) {
       const q = queue();
@@ -220,31 +255,44 @@
     const queuePickup = (batchId) => queueItem({ kind: 'pickup', batch_id: String(batchId) });
     async function syncNow() {
       if (!queue().length) return;
+      netDownUntil = 0;
       await flushQueue();
       await load();
     }
-    window.addEventListener('online', () => { syncNow(); });
+    window.addEventListener('online', () => { netDownUntil = 0; syncNow().then(() => { if (!queue().length) load(); }); });
     window.addEventListener('offline', () => { offline = true; offlineBar(); });
     // Retry while updates are waiting (the "online" event does not fire if the phone
     // thinks it is online but the tower is jammed).
-    setInterval(() => { if (queue().length && navigator.onLine && !offline) syncNow(); }, 15000);
+    setInterval(() => { if (queue().length && navigator.onLine) { netDownUntil = 0; syncNow().then(() => load()); } }, 15000);
     document.addEventListener('click', (e) => {
       if (e.target && e.target.id === 'sync-notices-ok') { localStorage.removeItem(noticeKey()); offlineBar(); }
     });
     // Saved – will sync tag on a stop or pickup.
     const savedTag = (what) => `<p class="saved-sync" role="status">Saved – will sync${what ? ` (${esc(what)})` : ''}</p>`;
 
-    // t185: the first visit is not controlled by the service worker yet, so the page
+    const DRIVER_PATH = '/driver.html';
+    // t186: the first visit is not controlled by the service worker yet, so the page
     // saves itself and its files for offline use. Later visits are saved by the worker.
     async function cacheForOffline() {
       if (!('caches' in window) || !navigator.onLine) return;
       try {
         const cache = await caches.open('stl-' + APP_BUILD);
-        const urls = new Set([location.href, '/driver.html']);
+        // t186: never fetch bare /driver.html (needs admin sign-in without a token -> 401 in the console).
+        const urls = new Set([location.href]);
+        if (location.pathname !== DRIVER_PATH && token) urls.add(DRIVER_PATH + location.search);
         performance.getEntriesByType('resource').forEach((e) => { try { const u = new URL(e.name); if (u.origin === location.origin && !u.pathname.startsWith('/api/')) urls.add(u.href); } catch { /* */ } });
         for (const u of urls) {
-          try { const r = await fetch(u, { credentials: 'same-origin', cache: 'no-store' }); if (r.ok && !r.redirected) await cache.put(u, r.clone()); } catch { /* offline */ }
+          try {
+            const r = await fetch(u, { credentials: 'same-origin', cache: 'no-store' });
+            if (r.ok && !r.redirected) {
+              await cache.put(u, r.clone());
+              if (new URL(u, location.origin).pathname === DRIVER_PATH) await cache.put(DRIVER_PATH, r.clone());
+            }
+          } catch { /* offline */ }
         }
+        // t186: remember that a driver signed in on this phone, so the home-screen
+        // start page (/) opens the saved driver screen offline.
+        try { await cache.put('/__stl_driver_login', new Response('1')); } catch { /* */ }
       } catch { /* cache unavailable */ }
     }
     window.addEventListener('load', () => { setTimeout(cacheForOffline, 1500); });
@@ -270,13 +318,25 @@
       ? `${clock(new Date(Date.parse(eta.eta_at) - 5 * 60000).toISOString())}-${clock(new Date(Date.parse(eta.eta_at) + 10 * 60000).toISOString())}` : '';
 
     let fitted = false;
+    // t186: the map is created once. Opening online with queued updates used to start two
+    // loads at the same time, and the second failed with "Map container is already initialized".
+    let mapPromise = null;
+    let drawChain = Promise.resolve();
+    function getMap(center, zoom) {
+      if (map) return Promise.resolve(map);
+      if (!mapPromise) {
+        mapPromise = makeMap('map', center, zoom).then((m) => { map = m; return m; })
+          .catch((e) => { mapPromise = null; throw e; });
+      }
+      return mapPromise;
+    }
     async function drawMap() {
       try {
         const stops = data.deliveries.filter((o) => !['delivered', 'cancelled'].includes(o.status) && Number.isFinite(o.lat) && Number.isFinite(o.lng))
           .sort((a, b) => (a.route_seq || 99) - (b.route_seq || 99));
         const me = data.driver.lat != null ? { lat: data.driver.lat, lng: data.driver.lng } : null;
         const center = me || stops[0] || data.event_center || { lat: 39.6295, lng: -79.9559 }; // Morgantown, WV
-        if (!map) map = await makeMap('map', center, me || stops.length ? 16 : 14);
+        map = await getMap(center, me || stops.length ? 16 : 14);
         if (layer) layer.remove();
         layer = L.layerGroup().addTo(map);
         // Restaurant pickup points for batches not picked up yet.
@@ -311,6 +371,7 @@
           <input class="code-entry" id="code-${o.id}" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="• • • •" aria-describedby="code-err-${o.id}" />
           <p class="code-err" id="code-err-${o.id}" role="alert">${esc(codeErrors[o.id] || '')}</p>
           <button class="block big-go" data-done="${o.id}">Delivered</button>`;
+    const codeConfirms = {}; // t186: order id -> first code typed while offline, waiting to be typed again
     const codeErrors = {}; // order id -> last "wrong code" message, shown under the code box (no pop-up)
     // "Stop 2", or a clear label when the order has no stop number yet (was "#?" / "Stop ?").
     const stopLabel = (o) => o.route_seq ? `Stop ${o.route_seq}` : (o.unassigned || o.claimable || !o.driver_id) ? 'Not assigned yet' : `Order #${o.id}`;
@@ -436,7 +497,9 @@
       try {
         data = await fetchDeliveries();
         offlineBar();
-        if (!offline && queue().length && !flushing) { flushQueue().then((r) => { if (r && (r.sent || !queue().length)) load(); }); }
+        if (!offline && queue().length && !flushing) {
+          flushQueue().then((r) => { if (r && (r.sent || (!queue().length && !r.stopped))) load(); else offlineBar(); });
+        }
         $('me').hidden = false;
         $('shift').textContent = data.driver.is_available ? '✓ On shift (tap to go off)' : 'Off shift (tap to go on)';
         $('shift').className = data.driver.is_available ? '' : 'secondary';
@@ -508,7 +571,15 @@
           show();
         }
         drawMap();
-      } catch (e) { $('jobs').innerHTML = `<p class="error">${esc(e.message)}</p>`; }
+      } catch (e) {
+        // t186: a lost or broken connection never wipes the stops on screen.
+        if (isNetErr(e) && (data || $('jobs').querySelector('.card, .stopcard'))) {
+          offline = true;
+          offlineBar();
+        } else if (isNetErr(e)) {
+          $('jobs').innerHTML = '<p class="muted center">No connection right now. Your stops will show here once the phone connects.</p>';
+        } else $('jobs').innerHTML = `<p class="error">${esc(e.message)}</p>`;
+      }
     }
 
     $('shift').onclick = () => act(() => dapi(`/api/drivers/${driverId}/availability`, { method: 'POST', body: { available: !data.driver.is_available } }));
@@ -522,11 +593,16 @@
         try {
           await dapi(`/api/drivers/${driverId}/location`, { method: 'POST', body: { lat: p.coords.latitude, lng: p.coords.longitude } });
           $('gps-msg').textContent = `Sharing GPS (±${Math.round(p.coords.accuracy)} m) · ${clock(new Date().toISOString())}`;
-        } catch (e) { $('gps-msg').textContent = e.message; }
+        } catch (e) {
+          // t186: friendly line instead of raw "Failed to fetch" / "Load failed" while offline.
+          $('gps-msg').textContent = isNetErr(e)
+            ? "No connection right now. Your location will be shared again when the signal is back."
+            : 'Could not share your location right now. It will try again.';
+        }
       }, (e) => { $('gps-msg').textContent = 'GPS error: ' + e.message; }, { enableHighAccuracy: true, maximumAge: 5000 });
     };
     $('run').onchange = (e) => act(() => dapi(`/api/drivers/${driverId}/run`, { method: 'POST', body: { restaurant_id: e.target.value || null } }));
-    $('signout').onclick = () => { localStorage.removeItem('driverLogin'); localStorage.removeItem(cacheKey()); location.href = token ? '/d' : '/admin'; };
+    $('signout').onclick = () => { localStorage.removeItem('driverLogin'); localStorage.removeItem(cacheKey()); try { caches.delete && caches.open('stl-' + APP_BUILD).then((c) => c.delete('/__stl_driver_login')).catch(() => {}); } catch (e) { /* */ } location.href = token ? '/d' : '/admin'; };
     // Buttons work the same on the list and on the order detail.
 
     const ordersForBatch = (bid) => (data.deliveries || []).filter((o) => String(o.batch_id) === String(bid) && o.status !== 'cancelled');
@@ -561,7 +637,7 @@
             } catch (e) {
               if (!isNetErr(e)) throw e;
               queuePickup(bid); // no signal: save the tap, send it later
-              offline = true;
+              markDown();
             }
             await load();
             if (!queue().some((x) => x.kind === 'pickup' && String(x.batch_id) === String(bid))) offerPrintReceipts(bid);
@@ -591,15 +667,40 @@
           if (inp) { inp.classList.add('invalid'); inp.focus(); inp.select && inp.select(); }
         };
         if (!/^\d{4}$/.test(String(code).trim())) { showCodeErr("Type the customer's 4-digit code first."); return; }
+        const typed = String(code).trim();
+        // t186: offline the phone cannot check the code. Before the tap is saved, the driver
+        // must type the same code a second time (read again from the customer's screen).
+        // Only what the driver typed is kept, in memory, and only until it is confirmed.
+        const saveOffline = () => {
+          if (codeConfirms[id] === undefined) {
+            codeConfirms[id] = typed;
+            const inp = $(`code-${id}`); if (inp) inp.value = '';
+            showCodeErr("No signal, so the code can't be checked yet. Ask the customer to show it again and type it once more to confirm.");
+            return false;
+          }
+          if (codeConfirms[id] !== typed) {
+            codeConfirms[id] = typed;
+            const inp = $(`code-${id}`); if (inp) inp.value = '';
+            showCodeErr("That didn't match the first code. Ask the customer to show it again and type it once more.");
+            return false;
+          }
+          delete codeConfirms[id];
+          queueDelivered(id, typed);
+          markDown();
+          return true;
+        };
+        // Second entry while the phone looks offline: a mismatch is caught before sending.
+        if (codeConfirms[id] !== undefined && (!navigator.onLine || offline) && codeConfirms[id] !== typed) { saveOffline(); return; }
         b.disabled = true;
         (async () => {
           try {
             try {
-              await dapi(`/api/drivers/${driverId}/orders/${id}/status`, { method: 'POST', body: { status: 'delivered', code } });
+              await dapi(`/api/drivers/${driverId}/orders/${id}/status`, { method: 'POST', body: { status: 'delivered', code: typed } });
+              delete codeConfirms[id];
             } catch (e) {
               if (!isNetErr(e)) throw e;
-              // No signal: save the tap; the server checks the code when it is sent.
-              queueDelivered(id, String(code).trim());
+              // No signal: save the tap after the code is typed twice; the server checks the code when it is sent.
+              if (!saveOffline()) return;
             }
             delete codeErrors[id];
             location.hash = '';
