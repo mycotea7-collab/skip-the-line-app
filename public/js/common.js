@@ -1,4 +1,4 @@
-const APP_BUILD = 't184';
+const APP_BUILD = 't187';
 
 /* Every time on every page is shown in the app's time zone (Morgantown = America/New_York),
  * not the phone's or the host's. The server sends the zone in /api/config (APP_TZ env or the
@@ -32,13 +32,33 @@ function esc(s) {
 async function api(url, options = {}) {
   // Resolve against location.origin (which never contains user:pass@), so calls
   // still work if a dashboard was opened via a URL with credentials in it.
-  const res = await fetch(new URL(url, location.origin), {
+  // t187: an optional timeoutMs (driver page) stops a jammed tower from hanging a
+  // request; the aborted call fails with a network-style error so it is treated as offline.
+  const { timeoutMs, ...opts } = options;
+  let timer = null;
+  let ctrl = null;
+  if (timeoutMs && typeof AbortController !== 'undefined') {
+    ctrl = new AbortController();
+    timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    opts.signal = ctrl.signal;
+  }
+  let res;
+  try {
+    res = await fetch(new URL(url, location.origin), {
     cache: 'no-store',
-    ...options,
+    ...opts,
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    body: options.body && typeof options.body !== 'string' ? JSON.stringify(options.body) : options.body,
-  });
-  const data = await res.json().catch(() => ({}));
+    body: opts.body && typeof opts.body !== 'string' ? JSON.stringify(opts.body) : opts.body,
+    });
+  } catch (e) {
+    if (ctrl && ctrl.signal.aborted) throw Object.assign(new TypeError('Network timeout'), { timeout: true });
+    throw e;
+  } finally { if (timer) clearTimeout(timer); }
+  let data;
+  try { data = await res.json(); } catch (e) {
+    if (ctrl && ctrl.signal.aborted) throw Object.assign(new TypeError('Network timeout'), { timeout: true });
+    data = {};
+  }
   // Admin sign-in expired / missing -> go to the sign-in page (not a browser pop-up).
   if (res.status === 401 && String(url).startsWith('/api/admin/') && !location.pathname.startsWith('/admin/login')) {
     location.href = `/admin/login?next=${encodeURIComponent(location.pathname + location.search)}`;
@@ -541,8 +561,9 @@ async function renderBrand() {
 document.addEventListener('DOMContentLoaded', renderBrand);
 
 /* ---------- Maps ----------
- * Leaflet 1.9.4 + OpenStreetMap tiles, loaded on demand from unpkg (no build
- * step). Needs internet on the viewer's phone; pages still work without the map.
+ * Leaflet 1.9.4 + OpenStreetMap tiles, loaded on demand. t187: Leaflet is served
+ * from this app (/vendor/leaflet) so the driver map still opens offline; the map
+ * tiles themselves need internet (saved tiles show grey). Pages work without the map.
  */
 let leafletPromise;
 function loadLeaflet() {
@@ -550,10 +571,10 @@ function loadLeaflet() {
   leafletPromise = leafletPromise || new Promise((resolve, reject) => {
     const css = document.createElement('link');
     css.rel = 'stylesheet';
-    css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+    css.href = '/vendor/leaflet/leaflet.css';
     document.head.appendChild(css);
     const s = document.createElement('script');
-    s.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    s.src = '/vendor/leaflet/leaflet.js';
     s.onload = () => resolve(window.L);
     s.onerror = () => reject(new Error('Map could not load (offline?)'));
     document.head.appendChild(s);
@@ -832,7 +853,7 @@ if ('serviceWorker' in navigator) {
     });
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
       .then((reg) => {
-        reg.update();
+        reg.update().catch(() => {}); // t187: offline, the update check fails; ignore it (no uncaught error on iPhone)
         // Check again when the customer comes back to the tab / installed app.
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
       })
