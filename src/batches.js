@@ -333,16 +333,19 @@ function nextScheduled(r) {
 }
 
 /** Batches for one restaurant (newest first) with order counts / revenue. */
-function listForRestaurant(eventId, restaurantId) {
+function listForRestaurant(eventId, restaurantId, slot) {
+  const r = slot || events.getRestaurant(eventId, restaurantId);
+  const minBatchId = r && Number.isFinite(r.wiped_batch_id) ? r.wiped_batch_id : 0;
   return db
     .prepare(
       `SELECT b.*,
          (SELECT COUNT(*) FROM orders o WHERE o.batch_id = b.id AND o.status != 'cancelled' AND o.payment_status != 'awaiting_payment') AS order_count,
          (SELECT COALESCE(SUM(subtotal_cents), 0) FROM orders o WHERE o.batch_id = b.id AND o.status != 'cancelled' AND o.payment_status != 'awaiting_payment') AS food_revenue_cents,
          (SELECT COALESCE(SUM(tip_restaurant_cents), 0) FROM orders o WHERE o.batch_id = b.id AND o.status != 'cancelled' AND o.payment_status != 'awaiting_payment') AS tip_cents
-       FROM batches b WHERE b.event_id = ? AND b.restaurant_id = ? ORDER BY b.opens_at DESC LIMIT 24`
+       FROM batches b WHERE b.event_id = ? AND b.restaurant_id = ? AND b.id > ? ORDER BY b.opens_at DESC LIMIT 24`
     )
-    .all(eventId, restaurantId);
+    .all(eventId, restaurantId, minBatchId)
+    .filter((b) => !events.isBatchBeforeWipe(r, b));
 }
 
 module.exports = { windowOffset, windowMinutes, prepMinutes, alignedClose, boundaryAtOrAfter, hourlyCap, liveCount, getBatch, getOpenBatch, getUpcomingBatch, targetWindow, closeDueWindows, openWindow, closeWindow, markReady, setOrderReady, refreshStatus, tick, nextScheduled, listForRestaurant };

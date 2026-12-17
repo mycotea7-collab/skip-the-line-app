@@ -1,4 +1,4 @@
-/* Build t188. Network-first for HTML so a phone or installed PWA
+/* Build t189. Network-first for HTML so a phone or installed PWA
    never keeps an old driver screen. A copy of each page is kept only as an
    offline fallback (driver offline mode); icons and the self-hosted map
    library may be cached too. API is always network. skipWaiting +
@@ -10,8 +10,8 @@
    served from the saved copy first and refreshed in the background, and fall back
    to the saved copy on 5xx too, so a reload during a restart or a jammed tower
    shows a styled driver page with its stops. */
-const CACHE = 'stl-t188';
-const APP_BUILD = 't188';
+const CACHE = 'stl-t189';
+const APP_BUILD = 't189';
 // Page / file loads wait at most this long for the network before using the saved copy.
 const NET_TIMEOUT_MS = 5000;
 const DRIVER_PAGE = '/driver.html';

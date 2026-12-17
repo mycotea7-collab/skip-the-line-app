@@ -22,14 +22,14 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t188" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t189" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Driver | Skip the Line</title>
   <meta name="description" content="Driver staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t188" />
-  <link rel="stylesheet" href="/css/campside.css?v=t188" />
+  <link rel="stylesheet" href="/css/style.css?v=t189" />
+  <link rel="stylesheet" href="/css/campside.css?v=t189" />
   <style>
     /* t188: driver offline mode, Look A (charcoal, red #E3262F, white, Inter) */
     .offline-bar { margin: 0 0 8px; padding: 8px 12px; border-radius: 10px; background: #1A1A1A !important; color: #fff !important; border: 1px solid #333; border-left: 4px solid #E3262F; font: 600 14px/1.35 Inter, system-ui, sans-serif; }
@@ -86,7 +86,7 @@
     <a class="link" href="/">‹ Home</a>
   </main>
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
-  <script src="/js/common.js?v=t188"></script>
+  <script src="/js/common.js?v=t189"></script>
   <script>/* t188: a driver signed in with their link never sees the "I am" picker, even while the driver lookup is still waiting. */ try { if (new URLSearchParams(location.search).get('token')) document.getElementById('who-wrap').hidden = true; } catch (e) {}</script>
   <script>
     const $ = (id) => document.getElementById(id);
@@ -587,7 +587,11 @@
           $('jobs').innerHTML = (active.length || (data.runs && data.runs.length) ? sections : '') || '<div class="card center muted">No deliveries yet. Stay on shift — orders show up here when a window closes or the kitchen marks them ready.</div>';
           const pend = done.filter((o) => o.pending_sync);
           if (pend.length) $('jobs').insertAdjacentHTML('beforeend', `<div class="card pending-done">${pend.map((o) => `<p class="saved-sync">Delivered · Saved – will sync · Order #${o.id} ${esc(o.customer_name || '')}</p>`).join('')}</div>`);
-          if (done.length) $('jobs').insertAdjacentHTML('beforeend', `<details class="card"><summary>Delivered today (${done.length})</summary>${done.map((o) => `<div class="muted">Order #${o.id}${o.pending_sync ? ' <b class="saved-sync-inline">· Saved – will sync</b>' : ''} ${esc(o.campsite || '')} · ${esc(o.restaurant_name)} · Your earnings ${money(o.payout_cents)}</div>`).join('')}</details>`);
+          if (done.length) $('jobs').insertAdjacentHTML('beforeend', `<details class="card"><summary>Delivered today (${done.length})</summary>${done.map((o) => {
+            const head = `Order #${o.id}${o.pending_sync ? ' <b class="saved-sync-inline">· Saved – will sync</b>' : ''}${o.campsite ? ` ${esc(o.campsite)}` : ''}`;
+            const parts = [head, esc((o.restaurant_name || '').trim()), `Your earnings ${money(o.payout_cents)}`].filter(Boolean);
+            return `<div class="muted">${parts.join(' · ')}</div>`;
+          }).join('')}</details>`);
           show();
         }
         drawMap();

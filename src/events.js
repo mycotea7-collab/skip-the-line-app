@@ -190,7 +190,60 @@ function loadEvent(id) {
  * 300 orders doesn't read the file 300 times.
  */
 const nameCache = new Map();
-function currentRestaurantName(eventId, restaurantId, fallback = '') {
+function parseUtcMs(ts) {
+  if (!ts) return NaN;
+  const s = String(ts).trim();
+  return Date.parse(s.includes('T') ? s : s.replace(' ', 'T') + 'Z');
+}
+
+/** True when an order was created before the slot's most recent wipe. */
+function isOrderBeforeWipe(r, order) {
+  if (!r || !order) return false;
+  const oid = Number(order.id !== undefined ? order.id : order.orderId);
+  if (Number.isFinite(r.wiped_order_id) && r.wiped_order_id > 0 && Number.isFinite(oid)) {
+    return oid <= r.wiped_order_id;
+  }
+  if (r.wiped_at) {
+    const w = Date.parse(r.wiped_at);
+    const c = parseUtcMs(order.created_at !== undefined ? order.created_at : order.createdAt);
+    if (Number.isFinite(w) && Number.isFinite(c)) return c < w;
+  }
+  return false;
+}
+
+/** True when a batch/window was created before the slot's most recent wipe. */
+function isBatchBeforeWipe(r, batch) {
+  if (!r || !batch) return false;
+  const bid = Number(batch.id !== undefined ? batch.id : batch.batchId);
+  if (Number.isFinite(r.wiped_batch_id) && r.wiped_batch_id > 0 && Number.isFinite(bid)) {
+    return bid <= r.wiped_batch_id;
+  }
+  if (r.wiped_at) {
+    const w = Date.parse(r.wiped_at);
+    const o = parseUtcMs(batch.opens_at !== undefined ? batch.opens_at : batch.opensAt);
+    if (Number.isFinite(w) && Number.isFinite(o)) return o < w;
+  }
+  return false;
+}
+
+/** Which historical wipe era (index in r.wipe_history) an order belongs to, or -1 for current kitchen. */
+function orderWipeEraIndex(r, order) {
+  if (!r || !Array.isArray(r.wipe_history) || !r.wipe_history.length || !order) return -1;
+  const oid = Number(order.id !== undefined ? order.id : order.orderId);
+  for (let i = 0; i < r.wipe_history.length; i++) {
+    const h = r.wipe_history[i];
+    if (Number.isFinite(h.max_order_id) && Number.isFinite(oid)) {
+      if (oid <= h.max_order_id) return i;
+    } else if (h.wiped_at) {
+      const w = Date.parse(h.wiped_at);
+      const c = parseUtcMs(order.created_at !== undefined ? order.created_at : order.createdAt);
+      if (Number.isFinite(w) && Number.isFinite(c) && c < w) return i;
+    }
+  }
+  return -1;
+}
+
+function currentRestaurantName(eventId, restaurantId, fallback = '', opts = null) {
   if (!eventId || !restaurantId) return fallback || '';
   let hit = nameCache.get(eventId);
   if (!hit || Date.now() - hit.at > 1000) {
@@ -202,7 +255,20 @@ function currentRestaurantName(eventId, restaurantId, fallback = '') {
   // t188: a slot that is still there but has no name (name cleared, or kitchen wiped) shows
   // no name. Before, a blank name fell back to the name saved on the order, so drivers kept
   // seeing the old restaurant name. The saved name is only used if the slot itself is gone.
-  if (r) return name || '';
+  if (r) {
+    if (!name) return '';
+    // t189: when a wiped slot is reused by a new kitchen, keep the historical kitchen name on
+    // orders/batches created before the wipe so old records are never relabeled as the new kitchen.
+    if (opts && isOrderBeforeWipe(r, opts)) {
+      const idx = orderWipeEraIndex(r, opts);
+      const eraName = idx >= 0 && r.wipe_history[idx] && String(r.wipe_history[idx].name || '').trim();
+      return eraName || fallback || '';
+    }
+    if (opts && opts.batchId !== undefined && isBatchBeforeWipe(r, opts)) {
+      return fallback || '';
+    }
+    return name;
+  }
   return fallback || '';
 }
 
@@ -338,8 +404,9 @@ function updateRestaurant(eventId, restaurantId, fields) {
   if (!ev) throw Object.assign(new Error('Event not found.'), { status: 404 });
   const r = ev.restaurants.find((x) => x.id === restaurantId);
   if (!r) throw Object.assign(new Error('Restaurant slot not found.'), { status: 404 });
-  // t188: giving a wiped slot a new name (admin or kitchen setup) starts a new kitchen there.
-  if (r.wiped && fields.wiped === undefined && typeof fields.name === 'string' && fields.name.trim()) { r.wiped = false; r.wiped_at = null; }
+  // t188/t189: giving a wiped slot a new name (admin or kitchen setup) starts a new kitchen there.
+  // Keep wiped_at / wiped_order_id / wiped_batch_id / wipe_history as the cutoff for the new kitchen.
+  if (r.wiped && fields.wiped === undefined && typeof fields.name === 'string' && fields.name.trim()) { r.wiped = false; }
   Object.assign(r, fields);
   saveEvent(ev);
   return r;
@@ -416,6 +483,9 @@ module.exports = {
   loadEvent,
   saveEvent,
   currentRestaurantName,
+  isOrderBeforeWipe,
+  isBatchBeforeWipe,
+  orderWipeEraIndex,
   addSlot,
   updateRestaurant,
   getActiveEventId,

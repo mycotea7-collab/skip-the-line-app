@@ -94,6 +94,7 @@ const slotOf = (dir, id) => eventFile(dir).restaurants.find((r) => r.id === id);
     console.log('== A: server');
     let sl = await slots();
     check('demo kitchens seeded (restaurant-1 Demo Grill)', sl.find((x) => x.id === 'restaurant-1').name, 'Demo Grill');
+    await s.aput('/api/admin/events/this-weekend/slots/restaurant-1', { fulfillment: 'partner' });
     const d1 = await mkDriver('Ann', 'restaurant-1');
     let win = (await s.apost('/api/admin/restaurants/restaurant-1/window/open')).json;
     const o1 = await order('restaurant-1', 'Cat', 'smash-burger');
@@ -171,9 +172,85 @@ const slotOf = (dir, id) => eventFile(dir).restaurants.find((r) => r.id === id);
     const f2 = slotOf(dir, 'restaurant-1');
     check('after a restart the wiped kitchen stays empty (demo seed does not refill it)', [f2.name, (f2.menu || []).length], ['', 0]);
 
-    // New kitchen takes the slot.
-    await s.aput('/api/admin/events/this-weekend/slots/restaurant-1', { name: 'New Kitchen' });
-    check('typing a new name reuses the slot for the next kitchen', [slotOf(dir, 'restaurant-1').name, Boolean(slotOf(dir, 'restaurant-1').wiped), (await slotApi('restaurant-1')).wiped], ['New Kitchen', false, false]);
+    // New kitchen takes the slot (t189: reuse in same event must stay isolated from wiped kitchen).
+    await s.aput('/api/admin/events/this-weekend/slots/restaurant-1', {
+      name: 'River City Ribs',
+      menu: [{ id: 'rib-plate', name: 'Rib Plate', price: 22.00, category: 'BBQ', available: true }],
+    });
+    const reusedSlot = slotOf(dir, 'restaurant-1');
+    check('typing a new name reuses the slot for the next kitchen', [reusedSlot.name, Boolean(reusedSlot.wiped), (await slotApi('restaurant-1')).wiped], ['River City Ribs', false, false]);
+    check('reused slot keeps wiped_at cutoff and wipe_history', [Boolean(reusedSlot.wiped_at), Array.isArray(reusedSlot.wipe_history) && reusedSlot.wipe_history.length >= 1], [true, true]);
+
+    // New kitchen portal dashboard/sales/tips must start completely empty (0 old orders, 0 old batch pills).
+    const newTok = new URL((await slotApi('restaurant-1')).setup_url).searchParams.get('token');
+    const newDash = (await s.get(`/api/restaurant/restaurant-1/dashboard?token=${encodeURIComponent(newTok)}`)).json;
+    const newSales = (await s.get(`/api/restaurant/restaurant-1/sales?token=${encodeURIComponent(newTok)}`)).json;
+    check('reused kitchen dashboard has 0 old batches and 0 old tips', [(newDash.slots || []).length, newDash.tips ? newDash.tips.earned_cents : -1], [0, 0]);
+    check('reused kitchen sales starts at 0 orders / $0', [newSales.total.orders, newSales.total.food_cents], [0, 0]);
+    const oldBatchAttempt = await s.post(`/api/restaurant/restaurant-1/batches/${batch}/ready?token=${encodeURIComponent(newTok)}`);
+    const oldOrderAttempt = await s.post(`/api/restaurant/restaurant-1/orders/${o1.order_id}/cancel?token=${encodeURIComponent(newTok)}`);
+    check('reused kitchen cannot touch pre-wipe batch or order (404)', [oldBatchAttempt.status, oldOrderAttempt.status], [404, 404]);
+
+    // Place and deliver a new order at River City Ribs.
+    const winNew = (await s.apost('/api/admin/restaurants/restaurant-1/window/open')).json;
+    const oNew = await order('restaurant-1', 'Dana', 'rib-plate');
+    await s.apost(`/api/admin/batches/${winNew.id}/close`);
+    await s.post(`/api/drivers/${d1.id}/batches/${winNew.id}/pickup`, {}, d1.h);
+    const codeNew = (await adminOrders()).find((o) => o.id === oNew.order_id).delivery_code;
+    await s.post(`/api/drivers/${d1.id}/orders/${oNew.order_id}/status`, { status: 'delivered', code: codeNew }, d1.h);
+
+    // Reused kitchen dashboard shows ONLY the new batch & new order.
+    const newDashAfter = (await s.get(`/api/restaurant/restaurant-1/dashboard?token=${encodeURIComponent(newTok)}`)).json;
+    check('reused kitchen dashboard shows only post-wipe batch and order', [newDashAfter.slots.length, newDashAfter.slots[0].orders.map((o) => o.id)], [1, [oNew.order_id]]);
+
+    // Admin order history keeps historical name on pre-wipe delivered order and new name on post-wipe order.
+    const ordersAfterReuse = await adminOrders();
+    const preWipeOrd = ordersAfterReuse.find((o) => o.id === o1.order_id);
+    const postWipeOrd = ordersAfterReuse.find((o) => o.id === oNew.order_id);
+    check('admin orders keep old kitchen name on pre-wipe order and new name on post-wipe order', [preWipeOrd && preWipeOrd.restaurant_name, postWipeOrd && postWipeOrd.restaurant_name], ['Gilligans', 'River City Ribs']);
+
+    // Payouts keep old wiped kitchen and new kitchen in separate rows (not merged!).
+    const payoutsAfterReuse = (await s.aget('/api/admin/payouts')).json;
+    const gillRow = payoutsAfterReuse.restaurants.find((r) => r.name === 'Gilligans');
+    const ribRow = payoutsAfterReuse.restaurants.find((r) => r.name === 'River City Ribs');
+    check('payouts keep old wiped kitchen separate from new kitchen in reused slot', [
+      Boolean(gillRow), Boolean(ribRow),
+      gillRow ? gillRow.orders : -1, ribRow ? ribRow.orders : -1,
+      gillRow ? gillRow.food_sales_cents : -1, ribRow ? ribRow.food_sales_cents : -1,
+    ], [true, true, 1, 1, preWipeOrd.subtotal_cents, postWipeOrd.subtotal_cents]);
+    // Can mark old wiped kitchen paid independently without marking the new kitchen paid.
+    const payOld = await s.apost('/api/admin/payouts/mark-paid', { event_id: 'this-weekend', restaurant_id: gillRow.id });
+    const payoutsAfterPayOld = (await s.aget('/api/admin/payouts')).json;
+    check('marking pre-wipe kitchen paid leaves new kitchen balance untouched', [
+      payOld.status,
+      payoutsAfterPayOld.restaurants.find((r) => r.id === gillRow.id).balance_cents,
+      payoutsAfterPayOld.restaurants.find((r) => r.id === ribRow.id).balance_cents > 0,
+    ], [201, 0, true]);
+
+    // Admin /owed and /tips also keep old and new kitchens separate.
+    const owedAfterReuse = (await s.aget('/api/admin/owed')).json;
+    const tipsAfterReuse = (await s.aget('/api/admin/tips?event_id=this-weekend')).json;
+    check('admin /owed keeps wiped kitchen and new kitchen separate', [
+      Boolean(owedAfterReuse.restaurants.find((r) => r.name === 'Gilligans')),
+      Boolean(owedAfterReuse.restaurants.find((r) => r.name === 'River City Ribs')),
+    ], [true, true]);
+    check('admin /tips keeps wiped kitchen and new kitchen separate', [
+      Boolean(tipsAfterReuse.restaurants.find((r) => r.restaurant_name === 'Gilligans')),
+      Boolean(tipsAfterReuse.restaurants.find((r) => r.restaurant_name === 'River City Ribs')),
+    ], [true, true]);
+
+    // Wipe the same slot a SECOND time in the same event!
+    const wipe2 = await s.apost('/api/admin/events/this-weekend/slots/restaurant-1/wipe', { confirm: 'WIPE' });
+    check('second wipe of the same slot succeeds', [wipe2.status, wipe2.json.wiped, wipe2.json.old_name], [200, true, 'River City Ribs']);
+    const payoutsAfterWipe2 = (await s.aget('/api/admin/payouts')).json;
+    check('second wipe preserves both previous kitchens as separate payout rows', [
+      Boolean(payoutsAfterWipe2.restaurants.find((r) => r.name === 'Gilligans')),
+      Boolean(payoutsAfterWipe2.restaurants.find((r) => r.name === 'River City Ribs')),
+    ], [true, true]);
+    await s.aput('/api/admin/events/this-weekend/slots/restaurant-1', { name: 'Third Kitchen' });
+    const thirdTok = new URL((await slotApi('restaurant-1')).setup_url).searchParams.get('token');
+    const thirdDash = (await s.get(`/api/restaurant/restaurant-1/dashboard?token=${encodeURIComponent(thirdTok)}`)).json;
+    check('third kitchen in twice-wiped slot starts completely fresh', [(thirdDash.slots || []).length, thirdDash.tips.earned_cents], [0, 0]);
 
     console.log('== B: browser, phone size');
     let chromium = null;
@@ -182,15 +259,21 @@ const slotOf = (dir, id) => eventFile(dir).restaurants.find((r) => r.id === id);
     if (!chromium || !exe) {
       console.log('SKIP  browser checks (Playwright / Chrome not installed)');
     } else {
-      // restaurant-2 (Demo Tacos) gets a driver and orders.
+      // restaurant-2 (Demo Tacos) gets a driver, one delivered order (for Delivered today check), and one live order.
       const d2 = await mkDriver('Ben', 'restaurant-2');
+      const win2Done = (await s.apost('/api/admin/restaurants/restaurant-2/window/open')).json;
+      const tDone = await order('restaurant-2', 'Carl', 'taco-trio');
+      await s.apost(`/api/admin/batches/${win2Done.id}/close`);
+      await s.post(`/api/drivers/${d2.id}/batches/${win2Done.id}/pickup`, {}, d2.h);
+      const codeDone2 = (await adminOrders()).find((o) => o.id === tDone.order_id).delivery_code;
+      await s.post(`/api/drivers/${d2.id}/orders/${tDone.order_id}/status`, { status: 'delivered', code: codeDone2 }, d2.h);
       const win2 = (await s.apost('/api/admin/restaurants/restaurant-2/window/open')).json;
       const t1 = await order('restaurant-2', 'Eve', 'taco-trio');
       await s.apost(`/api/admin/batches/${win2.id}/close`);
       check('driver 2 sees Demo Tacos', (await driverNames(d2)).deliveries, ['Demo Tacos']);
 
       browser = await chromium.launch({ executablePath: exe });
-      const phone = { viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
+      const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 
       // Driver page online, saved stops cached.
       const dctx = await browser.newContext(phone);
@@ -225,6 +308,17 @@ const slotOf = (dir, id) => eventFile(dir).restaurants.find((r) => r.id === id);
       await ap.waitForTimeout(400);
       const dlgText = await ap.locator('#wipe-dialog').innerText();
       check('admin: confirmation lists what is wiped and asks to type WIPE', [/Demo Tacos/.test(dlgText), /Type\s+WIPE/.test(dlgText), /canceled/.test(dlgText), /Delivered orders, payouts and totals stay/.test(dlgText)], [true, true, true, true]);
+      const dlgFit = await ap.evaluate(() => {
+        const card = document.querySelector('.wipe-card');
+        const cancel = document.getElementById('wipe-cancel').getBoundingClientRect();
+        const go = document.getElementById('wipe-go').getBoundingClientRect();
+        return {
+          noScroll: card.scrollHeight <= card.clientHeight + 1,
+          cancelVisible: cancel.bottom <= window.innerHeight && cancel.top >= 0,
+          goVisible: go.bottom <= window.innerHeight && go.top >= 0,
+        };
+      });
+      check('admin: iPhone 390x844 confirm dialog buttons sit above the fold with no scroll', [dlgFit.noScroll, dlgFit.cancelVisible, dlgFit.goVisible], [true, true, true]);
       check('admin: Wipe button disabled until WIPE is typed', await ap.locator('#wipe-go').isDisabled(), true);
       await ap.fill('#wipe-confirm', 'WIP');
       check('admin: still disabled after a partial word', await ap.locator('#wipe-go').isDisabled(), true);
@@ -243,8 +337,12 @@ const slotOf = (dir, id) => eventFile(dir).restaurants.find((r) => r.id === id);
 
       // Driver refreshes (10 s poll) and no longer sees the name or the stops.
       await dp.waitForTimeout(11000);
+      await dp.locator('#jobs details summary').click().catch(() => {});
+      await dp.waitForTimeout(300);
       const dtext = await dp.locator('body').innerText();
+      const doneText = await dp.locator('#jobs details').innerText().catch(() => '');
       check('driver screen after the wipe: old kitchen name gone', dtext.includes('Demo Tacos'), false);
+      check('driver Delivered today after wipe: no double middot and earnings intact', [doneText.includes('· ·'), /Your earnings/.test(doneText)], [false, true]);
       check('driver screen after the wipe: canceled stop no longer active', await dp.locator('#jobs .stopcard').count(), 0);
       const saved = await dp.evaluate((id) => localStorage.getItem(`stl-driver-stops-${id}`) || '', d2.id);
       check('driver offline saved stops updated: old kitchen name gone from the phone', saved.includes('Demo Tacos'), false);

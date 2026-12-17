@@ -23,16 +23,16 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t188" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t189" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Admin hub | Skip the Line</title>
   <meta name="description" content="Organizer staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t188" />
-  <link rel="stylesheet" href="/css/campside.css?v=t188" />
-  <link rel="stylesheet" href="/css/menu-import.css?v=t188" />
-  <link rel="stylesheet" href="/css/options-editor.css?v=t188" />
+  <link rel="stylesheet" href="/css/style.css?v=t189" />
+  <link rel="stylesheet" href="/css/campside.css?v=t189" />
+  <link rel="stylesheet" href="/css/menu-import.css?v=t189" />
+  <link rel="stylesheet" href="/css/options-editor.css?v=t189" />
   <style>
     .pin-row { margin: 0 0 10px; } .pin-row .row-2 { margin: 6px 0; } .pin-row .flex { align-items: center; gap: 10px; flex-wrap: wrap; } .pin-row .pin-msg { font-size: .85rem; }
     .pills .s { display: none; }
@@ -57,20 +57,22 @@
   </style>
 
   <style>
-    /* t188: Wipe kitchen, Look A */
+    /* t188/t189: Wipe kitchen, Look A */
     .wipe-box { margin: 14px 0 6px; padding: 12px; border: 1px solid #E3262F; border-radius: 12px; background: #1A1A1A; }
     .wipe-box .wipe-kitchen { width: 100%; min-height: 48px; background: transparent; color: #ff5a61; border: 1.5px solid #E3262F; font-weight: 800; border-radius: 10px; }
     .wipe-box .wipe-hint { margin: 8px 0 0; font-size: .85rem; color: #cfcfcf; }
-    .wipe-dialog { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.7); display: flex; align-items: flex-end; justify-content: center; padding: 12px; }
+    .wipe-dialog { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.7); display: flex; align-items: flex-end; justify-content: center; padding: 10px; }
     .wipe-dialog[hidden] { display: none; }
-    .wipe-card { width: 100%; max-width: 460px; max-height: 92vh; overflow: auto; background: #1A1A1A; color: #fff; border: 1px solid #E3262F; border-radius: 16px; padding: 16px; font-family: Inter, system-ui, sans-serif; }
-    .wipe-card h2 { margin: 0 0 8px; color: #fff; }
-    .wipe-card p, .wipe-card li, .wipe-card label { color: #fff; }
-    .wipe-list { margin: 6px 0 10px; padding-left: 20px; }
-    .wipe-card input { width: 100%; min-height: 48px; margin-top: 6px; font-size: 1.1rem; letter-spacing: .1em; background: #121212; color: #fff; border: 1px solid #444; border-radius: 10px; padding: 0 12px; }
-    .wipe-err { color: #ff5a61 !important; min-height: 1.2em; margin: 6px 0; }
-    .wipe-actions { display: flex; gap: 10px; }
-    .wipe-actions button { flex: 1; min-height: 48px; border-radius: 10px; font-weight: 800; }
+    .wipe-card { width: 100%; max-width: 460px; max-height: 94vh; overflow: auto; background: #1A1A1A; color: #fff; border: 1px solid #E3262F; border-radius: 16px; padding: 14px; font-family: Inter, system-ui, sans-serif; }
+    .wipe-card h2 { margin: 0 0 6px; font-size: 1.18rem; color: #fff; }
+    .wipe-card p { margin: 0 0 6px; font-size: .92rem; line-height: 1.32; color: #fff; }
+    .wipe-card li, .wipe-card label { font-size: .88rem; line-height: 1.28; color: #fff; }
+    .wipe-list { margin: 4px 0 8px; padding-left: 18px; }
+    .wipe-list li { margin: 2px 0; }
+    .wipe-card input { width: 100%; min-height: 46px; margin-top: 4px; font-size: 1.05rem; letter-spacing: .1em; background: #121212; color: #fff; border: 1px solid #444; border-radius: 10px; padding: 0 12px; }
+    .wipe-err { color: #ff5a61 !important; min-height: 1em; margin: 4px 0; font-size: .86rem; }
+    .wipe-actions { display: flex; gap: 10px; margin-top: 4px; }
+    .wipe-actions button { flex: 1; min-height: 46px; border-radius: 10px; font-weight: 800; }
     .wipe-actions .wipe-go { background: #E3262F; color: #fff; border: 1px solid #E3262F; }
     .wipe-actions .wipe-go:disabled { opacity: .45; }
     .wipe-actions .secondary { background: transparent; color: #fff; border: 1px solid #666; }
@@ -437,9 +439,9 @@
     </div>
   </div>
 
-  <script src="/js/common.js?v=t188"></script>
-  <script src="/js/menu-import.js?v=t188"></script>
-  <script src="/js/options-editor.js?v=t188"></script>
+  <script src="/js/common.js?v=t189"></script>
+  <script src="/js/menu-import.js?v=t189"></script>
+  <script src="/js/options-editor.js?v=t189"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     let state = { events: null, slots: [], map: null };

@@ -324,15 +324,36 @@ router.post('/events/:id/slots/:rid/wipe', wrap(async (req, res) => {
   // Drivers on this team go back to no team.
   const unteamed = db.prepare('UPDATE drivers SET run_restaurant_id = NULL WHERE run_restaurant_id = ?').run(rid).changes;
 
-  // Reset the slot, keeping its id and window timing.
+  // Reset the slot, keeping its id, window timing, and wipe history cutoffs so reusing
+  // this slot later in the same event starts fresh and never merges old orders/payouts.
+  const maxOrderId = db.prepare('SELECT COALESCE(MAX(id), 0) AS m FROM orders WHERE event_id = ? AND restaurant_id = ?').get(eventId, rid).m;
+  const maxBatchId = db.prepare('SELECT COALESCE(MAX(id), 0) AS m FROM batches WHERE event_id = ? AND restaurant_id = ?').get(eventId, rid).m;
+  const maxPayoutId = db.prepare('SELECT COALESCE(MAX(id), 0) AS m FROM payouts WHERE event_id = ? AND restaurant_id = ?').get(eventId, rid).m;
+  const wipedAt = new Date().toISOString();
   const file = events.loadEvent(eventId);
   const slot = file.restaurants.find((x) => x.id === rid);
+  const prevHistory = Array.isArray(slot.wipe_history) ? slot.wipe_history.slice() : [];
+  const lastEra = prevHistory[prevHistory.length - 1];
+  const hasNewActivity = Boolean(oldName)
+    || maxOrderId > (lastEra ? Number(lastEra.max_order_id || 0) : 0)
+    || maxBatchId > (lastEra ? Number(lastEra.max_batch_id || 0) : 0)
+    || maxPayoutId > (lastEra ? Number(lastEra.max_payout_id || 0) : 0);
+  if (hasNewActivity) {
+    prevHistory.push({
+      name: oldName,
+      fulfillment: events.fulfillmentOf(slot),
+      wiped_at: wipedAt,
+      max_order_id: maxOrderId,
+      max_batch_id: maxBatchId,
+      max_payout_id: maxPayoutId,
+    });
+  }
   const keep = { id: slot.id, window_offset: slot.window_offset };
   for (const k of Object.keys(slot)) delete slot[k];
   Object.assign(slot, {
     id: keep.id, name: '', logo_text: '', tagline: '', menu: [], fulfillment: 'partner',
     ...(keep.window_offset !== undefined ? { window_offset: keep.window_offset } : {}),
-    wiped: true, wiped_at: new Date().toISOString(),
+    wiped: true, wiped_at: wipedAt, wiped_order_id: maxOrderId, wiped_batch_id: maxBatchId, wipe_history: prevHistory,
   });
   events.saveEvent(file);
 
@@ -364,7 +385,7 @@ router.get('/batches', (req, res) => {
     db.prepare(
       `SELECT b.*, (SELECT COUNT(*) FROM orders o WHERE o.batch_id = b.id AND o.status != 'cancelled') AS order_count
        FROM batches b WHERE b.event_id = ? ORDER BY b.opens_at DESC LIMIT 100`
-    ).all(id || '').map((b) => ({ ...b, restaurant_name: events.currentRestaurantName(b.event_id, b.restaurant_id, b.restaurant_name) }))
+    ).all(id || '').map((b) => ({ ...b, restaurant_name: events.currentRestaurantName(b.event_id, b.restaurant_id, b.restaurant_name, { batchId: b.id, opensAt: b.opens_at }) }))
   );
 });
 
@@ -399,7 +420,7 @@ router.get('/map', (req, res) => {
          WHERE o.event_id = ? AND o.status IN ('placed','accepted','preparing','out_for_delivery') AND o.location_purged_at IS NULL`
       )
       .all(ev ? ev.id : '')
-      .map((o) => ({ ...o, restaurant_name: events.currentRestaurantName(o.event_id, o.restaurant_id, o.restaurant_name) })),
+      .map((o) => ({ ...o, restaurant_name: events.currentRestaurantName(o.event_id, o.restaurant_id, o.restaurant_name, { orderId: o.id, createdAt: o.created_at }) })),
   });
 });
 
@@ -671,18 +692,14 @@ router.get('/owed', (req, res) => {
   const { salesByDay } = require('./restaurant');
   const fulfillmentMod = require('../fulfillment');
   const cut = settings.live().owner_cut_percent;
-  const allOrders = db.prepare("SELECT restaurant_id, subtotal_cents, tip_restaurant_cents, tax_cents, tax_rate_percent, fulfillment, tip_share_to, items_json, created_at, delivered_at, status FROM orders WHERE event_id = ? AND status != 'cancelled' AND IFNULL(payment_status,'') != 'awaiting_payment'").all(ev.id);
-  const list = ev.restaurants.filter((r) => r.name).map((r) => {
-    const s = salesByDay(ev.id, r.id);
-    const days = date ? s.days.filter((d) => d.date === date) : s.days;
+  const allOrders = db.prepare("SELECT id, restaurant_id, restaurant_name, subtotal_cents, tip_restaurant_cents, tax_cents, tax_rate_percent, fulfillment, tip_share_to, items_json, created_at, delivered_at, status FROM orders WHERE event_id = ? AND status != 'cancelled' AND IFNULL(payment_status,'') != 'awaiting_payment'").all(ev.id);
+  const buildOwedRow = ({ id, name, fulfillment, rows, days }) => {
     const items = {};
     days.forEach((d) => d.items.forEach((i) => {
       const it = (items[i.name] = items[i.name] || { name: i.name, qty: 0, cents: 0 });
       it.qty += i.qty; it.cents += i.cents;
     }));
-    const rows = allOrders.filter((o) => o.restaurant_id === r.id && onDate(o.created_at));
     const food = rows.reduce((n, o) => n + (o.subtotal_cents || 0), 0);
-    const ownerCut = Math.round((food * cut) / 100);
     let partnerFood = 0, paidAtCounter = 0, tipRestaurant = 0, tipBusiness = 0;
     rows.forEach((o) => {
       const mode = fulfillmentMod.fulfillmentOf(o);
@@ -695,8 +712,8 @@ router.get('/owed', (req, res) => {
     });
     const partnerCut = Math.round((partnerFood * cut) / 100);
     return {
-      id: r.id, name: r.name,
-      fulfillment: events.fulfillmentOf(r),
+      id, name,
+      fulfillment,
       orders: rows.length,
       food_sales_cents: food,
       owner_cut_cents: partnerCut,
@@ -709,11 +726,58 @@ router.get('/owed', (req, res) => {
       days: days.map((d) => ({ date: d.date, orders: d.orders, food_cents: d.food_cents })),
       items: Object.values(items).sort((a, b) => b.qty - a.qty),
     };
+  };
+  const daysFromOrders = (rows) => {
+    const byDay = {};
+    for (const o of rows) {
+      const d = new Date(String(o.created_at).replace(' ', 'T') + 'Z');
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const day = (byDay[key] = byDay[key] || { date: key, orders: 0, food_cents: 0, items: {} });
+      day.orders += 1; day.food_cents += o.subtotal_cents || 0;
+      for (const i of JSON.parse(o.items_json || '[]')) {
+        const it = (day.items[i.name] = day.items[i.name] || { name: i.name, qty: 0, cents: 0 });
+        it.qty += i.qty; it.cents += i.line_total_cents;
+      }
+    }
+    return Object.values(byDay).sort((a, b) => (a.date < b.date ? 1 : -1))
+      .map((d) => ({ ...d, items: Object.values(d.items).sort((a, b) => b.qty - a.qty) }));
+  };
+  const list = [];
+  ev.restaurants.forEach((r) => {
+    const history = Array.isArray(r.wipe_history) ? r.wipe_history : [];
+    let prevOrderMax = 0;
+    history.forEach((h, i) => {
+      const orderMax = Number(h.max_order_id || 0);
+      const eraAll = allOrders.filter((o) => o.restaurant_id === r.id && o.id > prevOrderMax && o.id <= orderMax);
+      const eraRows = eraAll.filter((o) => onDate(o.created_at));
+      if (eraRows.length) {
+        const days = daysFromOrders(eraRows);
+        list.push(buildOwedRow({
+          id: `${r.id}::w${i + 1}`,
+          name: h.name || (eraRows[0] && eraRows[0].restaurant_name) || r.id,
+          fulfillment: h.fulfillment || events.fulfillmentOf(r),
+          rows: eraRows,
+          days,
+        }));
+      }
+      prevOrderMax = orderMax;
+    });
+    if (r.name) {
+      const s = salesByDay(ev.id, r.id, { slot: r });
+      const days = date ? s.days.filter((d) => d.date === date) : s.days;
+      const rows = allOrders.filter((o) => o.restaurant_id === r.id && o.id > prevOrderMax && !events.isOrderBeforeWipe(r, o) && onDate(o.created_at));
+      list.push(buildOwedRow({ id: r.id, name: r.name, fulfillment: events.fulfillmentOf(r), rows, days }));
+    }
   });
-  const taxRows = db.prepare("SELECT restaurant_id, tax_cents, created_at, delivered_at FROM orders WHERE event_id = ? AND status != 'cancelled'").all(ev.id)
+  const taxRows = db.prepare("SELECT id, restaurant_id, tax_cents, created_at, delivered_at FROM orders WHERE event_id = ? AND status != 'cancelled'").all(ev.id)
     .filter((o) => onDate(o.delivered_at || o.created_at));
   const taxByRest = {};
-  taxRows.forEach((o) => { taxByRest[o.restaurant_id] = (taxByRest[o.restaurant_id] || 0) + (o.tax_cents || 0); });
+  taxRows.forEach((o) => {
+    const slot = ev.restaurants.find((x) => x.id === o.restaurant_id);
+    const eraIdx = events.orderWipeEraIndex(slot, o);
+    const key = eraIdx >= 0 ? `${o.restaurant_id}::w${eraIdx + 1}` : o.restaurant_id;
+    taxByRest[key] = (taxByRest[key] || 0) + (o.tax_cents || 0);
+  });
   list.forEach((r) => { r.tax_cents = taxByRest[r.id] || 0; });
   const tax_collected_cents = list.reduce((n, r) => n + r.tax_cents, 0);
   const delivered = db.prepare("SELECT delivery_fee_cents, platform_delivery_cut_cents, tax_cents, tip_driver_cents, tip_restaurant_cents, fulfillment, tip_share_to, delivered_at FROM orders WHERE event_id = ? AND status = 'delivered'").all(ev.id)
@@ -847,14 +911,26 @@ router.get('/tips', (req, res) => {
        GROUP BY d.id ORDER BY earned_cents DESC, d.name`
     )
     .all(eventId, eventId);
-  const restaurants = db
+  const tipOrderRows = db
     .prepare(
-      `SELECT event_id, restaurant_id, restaurant_name, COUNT(*) AS delivered_orders, SUM(tip_restaurant_cents) AS earned_cents
-       FROM orders WHERE status = 'delivered' AND IFNULL(tip_share_to, 'restaurant') = 'restaurant' AND (? IS NULL OR event_id = ?)
-       GROUP BY event_id, restaurant_id ORDER BY earned_cents DESC`
+      `SELECT id, event_id, restaurant_id, restaurant_name, tip_restaurant_cents, created_at
+       FROM orders WHERE status = 'delivered' AND IFNULL(tip_share_to, 'restaurant') = 'restaurant' AND (? IS NULL OR event_id = ?)`
     )
-    .all(eventId, eventId)
-    .map((r) => ({ ...r, restaurant_name: events.currentRestaurantName(r.event_id, r.restaurant_id, r.restaurant_name) }));
+    .all(eventId, eventId);
+  const tipGroups = new Map();
+  for (const o of tipOrderRows) {
+    const slot = events.getRestaurant(o.event_id, o.restaurant_id);
+    const eraIdx = events.orderWipeEraIndex(slot, o);
+    const key = `${o.event_id}::${o.restaurant_id}::${eraIdx}`;
+    const eraName = eraIdx >= 0
+      ? ((slot.wipe_history[eraIdx] && slot.wipe_history[eraIdx].name) || o.restaurant_name || o.restaurant_id)
+      : events.currentRestaurantName(o.event_id, o.restaurant_id, o.restaurant_name, { orderId: o.id, createdAt: o.created_at });
+    const g = tipGroups.get(key) || { event_id: o.event_id, restaurant_id: eraIdx >= 0 ? `${o.restaurant_id}::w${eraIdx + 1}` : o.restaurant_id, restaurant_name: eraName, delivered_orders: 0, earned_cents: 0 };
+    g.delivered_orders += 1;
+    g.earned_cents += o.tip_restaurant_cents || 0;
+    tipGroups.set(key, g);
+  }
+  const restaurants = [...tipGroups.values()].sort((a, b) => b.earned_cents - a.earned_cents);
   const live = settings.live();
   const businessRows = db
     .prepare(
