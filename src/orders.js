@@ -105,7 +105,7 @@ function hydrate(row) {
     : row.restaurant_name;
   return {
     ...rest,
-    restaurant_name: currentName || row.restaurant_name,
+    restaurant_name: currentName,
     restaurant_name_at_order: row.restaurant_name,
     payment_label: paymentLabel(row),
     items: JSON.parse(row.items_json),

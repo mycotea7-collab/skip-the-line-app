@@ -153,7 +153,7 @@ router.get('/:id/deliveries', (req, res) => {
     if (!w || !w.pickup_at) return null;
     return {
       restaurant_id: rid,
-      restaurant_name: r.name || w.restaurant_name,
+      restaurant_name: r.name || '',
       pickup_at: w.pickup_at,
       batch_id: w.id || null,
       assigned: false,

@@ -118,6 +118,7 @@ router.get('/events/:id/slots', (req, res) => {
     const open = batches.getOpenBatch(ev.id, r.id);
     return {
       id: r.id, name: r.name, listed: events.isListed(r), items: r.menu.length, image: r.image || '',
+      wiped: Boolean(r.wiped && !String(r.name || '').trim()),
       fulfillment: events.fulfillmentOf(r),
       menu: (r.menu || []).map((m) => ({ id: m.id, name: m.name, image: m.image || '', image_credit: m.image_credit || null, available: m.available !== false, price: m.price, description: m.description || '', category: m.category || 'Menu', option_groups: m.option_groups || [] })),
       sample_ids: require('../demoSeed').untouchedSampleIds(r, r.menu),
@@ -245,7 +246,7 @@ router.put('/events/:id/slots/:rid', (req, res) => {
   }
   if (!Object.keys(fields).length) return res.status(400).json({ error: 'Nothing to save.' });
   demoSeed.applyNameSideEffects(current, fields);
-  let saved;
+    let saved;
   try {
     saved = events.updateRestaurant(req.params.id, req.params.rid, fields);
   } catch (e) {
@@ -275,6 +276,72 @@ router.put('/events/:id/slots/:rid', (req, res) => {
     menu: (saved.menu || []).map((m) => ({ id: m.id, name: m.name, image: m.image || '', image_credit: m.image_credit || null, available: m.available !== false, price: m.price, description: m.description || '', category: m.category || 'Menu', option_groups: m.option_groups || [] })),
   });
 });
+
+/**
+ * t188: "Wipe kitchen". Clears a kitchen out of the app when it is done for the weekend,
+ * but keeps the slot so the next kitchen can use it.
+ *  - the slot is reset: name, logo, tagline, cuisine, menu (items, photos, options), hours,
+ *    pickup pin, paused flag; marked wiped so the demo seed does not refill it
+ *  - the kitchen login code / QR is replaced, so the old kitchen screen stops working
+ *  - drivers on that kitchen's team are taken off the team
+ *  - orders not delivered yet (including out for delivery) are canceled; delivered orders,
+ *    payouts and totals stay for the records
+ *  - its open order windows are closed
+ * Orders keep their rows, so nothing is orphaned.
+ */
+router.post('/events/:id/slots/:rid/wipe', wrap(async (req, res) => {
+  const current = events.getRestaurant(req.params.id, req.params.rid);
+  if (!current) return res.status(404).json({ error: 'Restaurant not found.' });
+  const confirm = String((req.body && req.body.confirm) || '').trim();
+  if (confirm.toUpperCase() !== 'WIPE') return res.status(400).json({ error: 'Type WIPE to confirm.' });
+  const eventId = req.params.id;
+  const rid = current.id;
+  const oldName = String(current.name || '').trim();
+
+  // Cancel live orders for this kitchen.
+  const live = db.prepare(
+    "SELECT * FROM orders WHERE event_id = ? AND restaurant_id = ? AND status NOT IN ('delivered','cancelled')"
+  ).all(eventId, rid);
+  const canceled = [];
+  const batchIds = new Set();
+  for (const o of live) {
+    orders.setStatus(o.id, 'cancelled', `kitchen wiped by admin${oldName ? ` (${oldName})` : ''}`);
+    db.prepare('UPDATE orders SET driver_id = NULL, route_seq = NULL WHERE id = ?').run(o.id);
+    canceled.push(o.id);
+    if (o.batch_id) batchIds.add(o.batch_id);
+  }
+  // Close this kitchen's windows that are still open or waiting.
+  const openBatches = db.prepare(
+    "SELECT id FROM batches WHERE event_id = ? AND restaurant_id = ? AND status IN ('upcoming','open','cooking','ready','out')"
+  ).all(eventId, rid);
+  for (const b of openBatches) {
+    const stillLive = db.prepare("SELECT COUNT(*) AS n FROM orders WHERE batch_id = ? AND status NOT IN ('delivered','cancelled')").get(b.id).n;
+    if (!stillLive) db.prepare("UPDATE batches SET status = 'done' WHERE id = ?").run(b.id);
+    else batchIds.add(b.id);
+  }
+  for (const id of batchIds) { try { batches.refreshStatus(id); } catch { /* ignore */ } }
+
+  // Drivers on this team go back to no team.
+  const unteamed = db.prepare('UPDATE drivers SET run_restaurant_id = NULL WHERE run_restaurant_id = ?').run(rid).changes;
+
+  // Reset the slot, keeping its id and window timing.
+  const file = events.loadEvent(eventId);
+  const slot = file.restaurants.find((x) => x.id === rid);
+  const keep = { id: slot.id, window_offset: slot.window_offset };
+  for (const k of Object.keys(slot)) delete slot[k];
+  Object.assign(slot, {
+    id: keep.id, name: '', logo_text: '', tagline: '', menu: [], fulfillment: 'partner',
+    ...(keep.window_offset !== undefined ? { window_offset: keep.window_offset } : {}),
+    wiped: true, wiped_at: new Date().toISOString(),
+  });
+  events.saveEvent(file);
+
+  // New login code: the old kitchen link and code stop working.
+  tokens.rotate(eventId, rid);
+
+  try { await dispatch.dispatchPending(); } catch { /* ignore */ }
+  res.json({ wiped: true, id: rid, old_name: oldName, canceled_orders: canceled, drivers_removed_from_team: unteamed });
+}));
 
 router.post('/events/:id/slots/:rid/rotate', (req, res) => {
   if (!events.getRestaurant(req.params.id, req.params.rid)) return res.status(404).json({ error: 'Slot not found.' });

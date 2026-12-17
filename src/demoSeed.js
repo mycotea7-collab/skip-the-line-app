@@ -47,6 +47,7 @@ function run() {
     if (!d) continue;
     const name = (r.name || '').trim();
     if ((r.menu || []).length || (name && name !== d.defaultName)) continue; // real data: never overwrite
+    if (r.wiped) continue; // t188: a kitchen wiped by the admin stays empty after a restart
     events.updateRestaurant(ev.id, r.id, {
       name: d.name, logo_text: d.logo_text, tagline: d.tagline, cuisine: d.cuisine || '', hours: null, paused: false, demo_seeded: true,
       window_offset: r.window_offset ?? d.window_offset, // Demo Grill closes on the hour, Demo Tacos at half past

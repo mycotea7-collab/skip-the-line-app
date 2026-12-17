@@ -199,7 +199,11 @@ function currentRestaurantName(eventId, restaurantId, fallback = '') {
   }
   const r = hit.ev && hit.ev.restaurants.find((x) => x.id === String(restaurantId));
   const name = r && String(r.name || '').trim();
-  return name || fallback || '';
+  // t188: a slot that is still there but has no name (name cleared, or kitchen wiped) shows
+  // no name. Before, a blank name fell back to the name saved on the order, so drivers kept
+  // seeing the old restaurant name. The saved name is only used if the slot itself is gone.
+  if (r) return name || '';
+  return fallback || '';
 }
 
 /** Save (create or replace) an event file. Throws with .errors if invalid. */
@@ -334,6 +338,8 @@ function updateRestaurant(eventId, restaurantId, fields) {
   if (!ev) throw Object.assign(new Error('Event not found.'), { status: 404 });
   const r = ev.restaurants.find((x) => x.id === restaurantId);
   if (!r) throw Object.assign(new Error('Restaurant slot not found.'), { status: 404 });
+  // t188: giving a wiped slot a new name (admin or kitchen setup) starts a new kitchen there.
+  if (r.wiped && fields.wiped === undefined && typeof fields.name === 'string' && fields.name.trim()) { r.wiped = false; r.wiped_at = null; }
   Object.assign(r, fields);
   saveEvent(ev);
   return r;
