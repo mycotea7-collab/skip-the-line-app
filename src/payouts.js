@@ -39,15 +39,13 @@ function settlement(eventId) {
   if (!ev) return { event_id: eventId || null, event_name: '', restaurants: [], totals: null };
   const cut = settings.live().owner_cut_percent;
   const rows = db.prepare(
-    `SELECT restaurant_id, restaurant_name, subtotal_cents, total_cents, tip_restaurant_cents, fulfillment, tip_share_to,
-            payment_method, payment_status, refunded_cents, status
+    `SELECT id, restaurant_id, restaurant_name, subtotal_cents, total_cents, tip_restaurant_cents, fulfillment, tip_share_to,
+            payment_method, payment_status, refunded_cents, status, created_at
      FROM orders WHERE event_id = ? AND IFNULL(payment_status,'') != 'awaiting_payment'`
   ).all(ev.id);
   const paidRows = db.prepare('SELECT * FROM payouts WHERE event_id = ? ORDER BY id').all(ev.id);
   const ids = [...new Set([...ev.restaurants.filter((r) => r.name).map((r) => r.id), ...rows.map((o) => o.restaurant_id)])];
-  const list = ids.map((rid) => {
-    const r = ev.restaurants.find((x) => x.id === rid) || {};
-    const mine = rows.filter((o) => o.restaurant_id === rid);
+  const buildRow = ({ id, name, fulfillment, mine, pays, wiped }) => {
     const t = { orders: 0, food: 0, refunds: 0, counter: 0, partner: 0, tip: 0, bizTip: 0, card: 0, cash: 0, refundedOrders: 0 };
     mine.forEach((o) => {
       const refunded = o.payment_status === 'refunded';
@@ -70,12 +68,12 @@ function settlement(eventId) {
     const net = Math.max(0, t.partner - t.refunds);
     const ownerCut = Math.round((net * cut) / 100);
     const owed = net - ownerCut + t.tip;
-    const pays = paidRows.filter((p) => p.restaurant_id === rid);
     const paid = pays.reduce((n, p) => n + p.amount_cents, 0);
     return {
-      id: rid,
-      name: r.name || (mine[0] && mine[0].restaurant_name) || rid,
-      fulfillment: events.fulfillmentOf ? events.fulfillmentOf(r) : fulfillmentMod.fulfillmentOf(r),
+      id,
+      name,
+      ...(wiped ? { wiped: true } : {}),
+      fulfillment,
       orders: t.orders,
       food_sales_cents: t.food,
       refunds_cents: t.refunds,
@@ -93,6 +91,58 @@ function settlement(eventId) {
       last_paid_at: pays.length ? pays[pays.length - 1].paid_at : null,
       payouts: pays.map((p) => ({ id: p.id, amount_cents: p.amount_cents, method: p.method, note: p.note, paid_at: p.paid_at })),
     };
+  };
+  const hasBillable = (list) => list.some((o) => o.status !== 'cancelled' || o.payment_status === 'refunded');
+  const list = [];
+  ids.forEach((rid) => {
+    const r = ev.restaurants.find((x) => x.id === rid) || {};
+    const mine = rows.filter((o) => o.restaurant_id === rid);
+    const history = Array.isArray(r.wipe_history) ? r.wipe_history : [];
+    const curFulfillment = events.fulfillmentOf ? events.fulfillmentOf(r) : fulfillmentMod.fulfillmentOf(r);
+    if (!history.length) {
+      list.push(buildRow({
+        id: rid,
+        name: r.name || (mine[0] && mine[0].restaurant_name) || rid,
+        fulfillment: curFulfillment,
+        mine,
+        pays: paidRows.filter((p) => p.restaurant_id === rid),
+      }));
+      return;
+    }
+    // t189: keep each wiped kitchen's pre-wipe orders/payouts in its own settlement row
+    // so reusing a slot in the same event never merges two kitchens' money.
+    let prevOrderMax = 0;
+    let prevPayoutMax = 0;
+    history.forEach((h, i) => {
+      const orderMax = Number(h.max_order_id || 0);
+      const payoutMax = Number(h.max_payout_id || 0);
+      const eraKey = `${rid}::w${i + 1}`;
+      const eraOrders = mine.filter((o) => o.id > prevOrderMax && o.id <= orderMax);
+      const eraPays = paidRows.filter((p) => p.restaurant_id === eraKey || (p.restaurant_id === rid && p.id > prevPayoutMax && p.id <= payoutMax));
+      if (hasBillable(eraOrders) || eraPays.length) {
+        list.push(buildRow({
+          id: eraKey,
+          name: h.name || (eraOrders[0] && eraOrders[0].restaurant_name) || rid,
+          fulfillment: h.fulfillment || curFulfillment,
+          mine: eraOrders,
+          pays: eraPays,
+          wiped: true,
+        }));
+      }
+      prevOrderMax = orderMax;
+      prevPayoutMax = payoutMax;
+    });
+    const curOrders = mine.filter((o) => o.id > prevOrderMax);
+    const curPays = paidRows.filter((p) => p.restaurant_id === rid && p.id > prevPayoutMax);
+    if (String(r.name || '').trim() || hasBillable(curOrders) || curPays.length) {
+      list.push(buildRow({
+        id: rid,
+        name: r.name || (curOrders[0] && curOrders[0].restaurant_name) || rid,
+        fulfillment: curFulfillment,
+        mine: curOrders,
+        pays: curPays,
+      }));
+    }
   });
   const sum = (k) => list.reduce((n, r) => n + r[k], 0);
   return {

@@ -153,7 +153,7 @@ router.get('/:id/deliveries', (req, res) => {
     if (!w || !w.pickup_at) return null;
     return {
       restaurant_id: rid,
-      restaurant_name: r.name || w.restaurant_name,
+      restaurant_name: r.name || '',
       pickup_at: w.pickup_at,
       batch_id: w.id || null,
       assigned: false,
@@ -190,7 +190,7 @@ router.get('/:id/deliveries', (req, res) => {
   })();
   res.json({
     driver: { id: driver.id, name: driver.name, is_available: Boolean(driver.is_available), lat: driver.lat, lng: driver.lng, run_restaurant_id: driver.run_restaurant_id || null },
-    deliveries: rows, pickups, next_pickup: nextPickup, runs, event_center: ev && ev.location ? ev.location : null, tips,
+    deliveries: rows.map(({ restaurant_name_at_order: _old, ...o }) => o), pickups, next_pickup: nextPickup, runs, event_center: ev && ev.location ? ev.location : null, tips,
     earned_today_cents: today.cents, delivered_today: today.n,
     pay: (() => {
       const live = settings.live();

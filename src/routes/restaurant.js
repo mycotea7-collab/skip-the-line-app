@@ -46,7 +46,7 @@ function scope(req, res) {
 /** Load a batch and make sure it belongs to this restaurant. */
 function ownBatch(s, bid, res) {
   const b = batches.getBatch(Number(bid));
-  if (!b || b.event_id !== s.eventId || b.restaurant_id !== s.rid) {
+  if (!b || b.event_id !== s.eventId || b.restaurant_id !== s.rid || events.isBatchBeforeWipe(s.r, b)) {
     res.status(404).json({ error: 'Time slot not found.' });
     return null;
   }
@@ -57,13 +57,14 @@ router.get('/:rid/dashboard', (req, res) => {
   const s = scope(req, res);
   if (!s) return;
   batches.tick(); // make sure statuses are current
-  const slots = batches.listForRestaurant(s.eventId, s.rid).map((b) => {
+  const slots = batches.listForRestaurant(s.eventId, s.rid, s.r).map((b) => {
     const list = db
       .prepare(
         `SELECT o.*, d.name AS driver_name FROM orders o LEFT JOIN drivers d ON d.id = o.driver_id
          WHERE o.batch_id = ? AND o.payment_status != 'awaiting_payment' ORDER BY o.id`
       )
       .all(b.id)
+      .filter((o) => !events.isOrderBeforeWipe(s.r, o))
       .map(orders.hydrate);
     // Aggregated prep list: item x total qty across the slot, with special-request notes.
     const prep = {};
@@ -92,9 +93,10 @@ router.get('/:rid/dashboard', (req, res) => {
       })),
     };
   });
+  const minOrderId = Number.isFinite(s.r.wiped_order_id) ? s.r.wiped_order_id : 0;
   const tips = db
-    .prepare("SELECT COALESCE(SUM(tip_restaurant_cents), 0) AS earned_cents FROM orders WHERE event_id = ? AND restaurant_id = ? AND status = 'delivered'")
-    .get(s.eventId, s.rid);
+    .prepare("SELECT COALESCE(SUM(tip_restaurant_cents), 0) AS earned_cents FROM orders WHERE event_id = ? AND restaurant_id = ? AND id > ? AND status = 'delivered'")
+    .get(s.eventId, s.rid, minOrderId);
   res.json({
     event_id: s.eventId,
     restaurant: { id: s.r.id, name: s.r.name, tagline: s.r.tagline || '', cuisine: s.r.cuisine || '', hourly_cap: batches.hourlyCap(s.r), window_offset: batches.windowOffset(s.r), hours: s.r.hours || null, hours_open: events.hoursState(s.r).open, logo_text: s.r.logo_text || '', listed: events.isListed(s.r), paused: Boolean(s.r.paused), menu: s.r.menu, image: s.r.image || '', lat: Number.isFinite(s.r.lat) ? s.r.lat : null, lng: Number.isFinite(s.r.lng) ? s.r.lng : null, demo: demoSeed.looksLikeDemo(s.r), sample_ids: demoSeed.untouchedSampleIds(s.r, s.r.menu) },
@@ -149,7 +151,7 @@ router.post('/:rid/orders/:oid/ready', async (req, res, next) => {
   if (!s) return;
   const id = Number(req.params.oid);
   const o = orders.getOrder(id);
-  if (!o || o.event_id !== s.eventId || o.restaurant_id !== s.rid) return res.status(404).json({ error: 'Order not found.' });
+  if (!o || o.event_id !== s.eventId || o.restaurant_id !== s.rid || events.isOrderBeforeWipe(s.r, o)) return res.status(404).json({ error: 'Order not found.' });
   const ready = !(req.body && req.body.ready === false);
   try {
     const batch = batches.setOrderReady(id, ready);
@@ -163,7 +165,7 @@ router.post('/:rid/orders/:oid/cancel', (req, res) => {
   const s = scope(req, res);
   if (!s) return;
   const o = orders.getOrder(Number(req.params.oid));
-  if (!o || o.event_id !== s.eventId || o.restaurant_id !== s.rid) return res.status(404).json({ error: 'Order not found.' });
+  if (!o || o.event_id !== s.eventId || o.restaurant_id !== s.rid || events.isOrderBeforeWipe(s.r, o)) return res.status(404).json({ error: 'Order not found.' });
   if (!orders.canTransition('restaurant', o.status, 'cancelled')) return res.status(409).json({ error: `Cannot cancel an order that is ${o.status}.` });
   res.json(orders.setStatus(o.id, 'cancelled', 'by restaurant'));
 });
@@ -219,13 +221,16 @@ router.put('/:rid/menu', (req, res) => {
 router.get('/:rid/sales', (req, res) => {
   const s = scope(req, res);
   if (!s) return;
-  res.json(salesByDay(s.eventId, s.rid));
+  res.json(salesByDay(s.eventId, s.rid, { slot: s.r }));
 });
 
-function salesByDay(eventId, rid) {
+function salesByDay(eventId, rid, opts = {}) {
+  const slot = opts && opts.slot ? opts.slot : null;
+  const minOrderId = slot && Number.isFinite(slot.wiped_order_id) ? slot.wiped_order_id : 0;
   const rows = db
-    .prepare("SELECT items_json, subtotal_cents, tip_restaurant_cents, created_at FROM orders WHERE event_id = ? AND restaurant_id = ? AND status != 'cancelled' AND payment_status != 'awaiting_payment' ORDER BY id")
-    .all(eventId, rid);
+    .prepare("SELECT id, items_json, subtotal_cents, tip_restaurant_cents, created_at FROM orders WHERE event_id = ? AND restaurant_id = ? AND id > ? AND status != 'cancelled' AND payment_status != 'awaiting_payment' ORDER BY id")
+    .all(eventId, rid, minOrderId)
+    .filter((o) => !slot || !events.isOrderBeforeWipe(slot, o));
   const days = {};
   for (const o of rows) {
     const d = new Date(String(o.created_at).replace(' ', 'T') + 'Z');

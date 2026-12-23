@@ -23,16 +23,16 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SKIP THE LINE" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t187" />
+  <link rel="apple-touch-icon" href="/img/icon-180.png?v=t189" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <title>Admin hub | Skip the Line</title>
   <meta name="description" content="Organizer staff page for Skip the Line festival food delivery." />
   <meta name="robots" content="noindex" />
   <script>try{var t=localStorage.getItem("stl-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <link rel="stylesheet" href="/css/style.css?v=t187" />
-  <link rel="stylesheet" href="/css/campside.css?v=t187" />
-  <link rel="stylesheet" href="/css/menu-import.css?v=t187" />
-  <link rel="stylesheet" href="/css/options-editor.css?v=t187" />
+  <link rel="stylesheet" href="/css/style.css?v=t189" />
+  <link rel="stylesheet" href="/css/campside.css?v=t189" />
+  <link rel="stylesheet" href="/css/menu-import.css?v=t189" />
+  <link rel="stylesheet" href="/css/options-editor.css?v=t189" />
   <style>
     .pin-row { margin: 0 0 10px; } .pin-row .row-2 { margin: 6px 0; } .pin-row .flex { align-items: center; gap: 10px; flex-wrap: wrap; } .pin-row .pin-msg { font-size: .85rem; }
     .pills .s { display: none; }
@@ -54,6 +54,29 @@
     .flex { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     a.top { display: none; }
     @media print { body * { visibility: hidden; } #print-area, #print-area * { visibility: visible; } #print-area { position: absolute; inset: 0; text-align: center; color: #000; background: #fff; } }
+  </style>
+
+  <style>
+    /* t188/t189: Wipe kitchen, Look A */
+    .wipe-box { margin: 14px 0 6px; padding: 12px; border: 1px solid #E3262F; border-radius: 12px; background: #1A1A1A; }
+    .wipe-box .wipe-kitchen { width: 100%; min-height: 48px; background: transparent; color: #ff5a61; border: 1.5px solid #E3262F; font-weight: 800; border-radius: 10px; }
+    .wipe-box .wipe-hint { margin: 8px 0 0; font-size: .85rem; color: #cfcfcf; }
+    .wipe-dialog { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.7); display: flex; align-items: flex-end; justify-content: center; padding: 10px; }
+    .wipe-dialog[hidden] { display: none; }
+    .wipe-card { width: 100%; max-width: 460px; max-height: 94vh; overflow: auto; background: #1A1A1A; color: #fff; border: 1px solid #E3262F; border-radius: 16px; padding: 14px; font-family: Inter, system-ui, sans-serif; }
+    .wipe-card h2 { margin: 0 0 6px; font-size: 1.18rem; color: #fff; }
+    .wipe-card p { margin: 0 0 6px; font-size: .92rem; line-height: 1.32; color: #fff; }
+    .wipe-card li, .wipe-card label { font-size: .88rem; line-height: 1.28; color: #fff; }
+    .wipe-list { margin: 4px 0 8px; padding-left: 18px; }
+    .wipe-list li { margin: 2px 0; }
+    .wipe-card input { width: 100%; min-height: 46px; margin-top: 4px; font-size: 1.05rem; letter-spacing: .1em; background: #121212; color: #fff; border: 1px solid #444; border-radius: 10px; padding: 0 12px; }
+    .wipe-err { color: #ff5a61 !important; min-height: 1em; margin: 4px 0; font-size: .86rem; }
+    .wipe-actions { display: flex; gap: 10px; margin-top: 4px; }
+    .wipe-actions button { flex: 1; min-height: 46px; border-radius: 10px; font-weight: 800; }
+    .wipe-actions .wipe-go { background: #E3262F; color: #fff; border: 1px solid #E3262F; }
+    .wipe-actions .wipe-go:disabled { opacity: .45; }
+    .wipe-actions .secondary { background: transparent; color: #fff; border: 1px solid #666; }
+    @media (min-width: 700px) { .wipe-dialog { align-items: center; } }
   </style>
 </head>
 <body class="wide">
@@ -392,9 +415,33 @@
   <footer class="site-foot">Skip the Line · festival food delivery · <a href="/about.html">About</a></footer>
   <div id="print-area" hidden></div>
 
-  <script src="/js/common.js?v=t187"></script>
-  <script src="/js/menu-import.js?v=t187"></script>
-  <script src="/js/options-editor.js?v=t187"></script>
+  <!-- t188: wipe kitchen confirmation (type WIPE so it can't be tapped by accident) -->
+  <div id="wipe-dialog" class="wipe-dialog" role="dialog" aria-modal="true" aria-labelledby="wipe-title" hidden>
+    <div class="wipe-card">
+      <h2 id="wipe-title">Wipe kitchen</h2>
+      <p id="wipe-what"></p>
+      <ul class="wipe-list">
+        <li>Name, logo, tagline, pickup pin and opening hours</li>
+        <li>All menu items, item photos and options</li>
+        <li>The kitchen login code and QR link (the old kitchen screen stops working)</li>
+        <li>Drivers on this kitchen's team are taken off the team</li>
+        <li>Orders not delivered yet, including ones out for delivery, are canceled</li>
+        <li>Delivered orders, payouts and totals stay for your records</li>
+      </ul>
+      <p class="muted">The empty spot stays, ready for the next kitchen.</p>
+      <label for="wipe-confirm">Type <b>WIPE</b> to confirm</label>
+      <input id="wipe-confirm" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="WIPE">
+      <p class="wipe-err" id="wipe-err" role="alert"></p>
+      <div class="wipe-actions">
+        <button type="button" class="secondary" id="wipe-cancel">Cancel</button>
+        <button type="button" class="wipe-go" id="wipe-go" disabled>Wipe kitchen</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/common.js?v=t189"></script>
+  <script src="/js/menu-import.js?v=t189"></script>
+  <script src="/js/options-editor.js?v=t189"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     let state = { events: null, slots: [], map: null };
@@ -819,6 +866,10 @@
               <button type="button" class="small secondary" data-open="${esc(s.id)}" ${s.window_open ? 'disabled' : ''}>Open the window now</button>
             </div>
           </div>`}
+          <div class="wipe-box">
+            <button type="button" class="wipe-kitchen" data-wipe="${esc(s.id)}">Wipe kitchen</button>
+            <p class="muted wipe-hint">${s.wiped ? 'This kitchen is wiped and empty. Type a new name to use it for the next kitchen.' : 'Clears this kitchen out of the app when it is done: name, logo, menu, photos, options, kitchen login and driver team. Orders not delivered yet are canceled. Past delivered orders and totals stay.'}</p>
+          </div>
           <div class="rest-sticky">
             <button type="button" class="big-save" data-save="${esc(s.id)}">Save</button>
             <p class="rest-save-msg" aria-live="polite"></p>
@@ -1955,6 +2006,47 @@
       window.addEventListener('hashchange', show);
       show();
     })();
-  </script>
+  
+    // ---------- t188: Wipe kitchen ----------
+    (() => {
+      let wipeRid = null;
+      const dlg = $('wipe-dialog');
+      const openWipe = (rid) => {
+        const s = (state.slots || []).find((x) => x.id === rid) || state.drafts[rid] || {};
+        wipeRid = rid;
+        $('wipe-what').textContent = `This clears ${String(s.name || '').trim() ? `“${String(s.name).trim()}”` : 'this kitchen'} out of the app:`;
+        $('wipe-confirm').value = '';
+        $('wipe-err').textContent = '';
+        $('wipe-go').disabled = true;
+        dlg.hidden = false;
+        setTimeout(() => $('wipe-confirm').focus(), 50);
+      };
+      const closeWipe = () => { dlg.hidden = true; wipeRid = null; };
+      $('slots').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-wipe]');
+        if (b) { e.preventDefault(); openWipe(b.dataset.wipe); }
+      });
+      $('wipe-cancel').onclick = closeWipe;
+      dlg.addEventListener('click', (e) => { if (e.target === dlg) closeWipe(); });
+      $('wipe-confirm').addEventListener('input', () => { $('wipe-go').disabled = $('wipe-confirm').value.trim().toUpperCase() !== 'WIPE'; });
+      $('wipe-go').onclick = async () => {
+        if (!wipeRid || $('wipe-confirm').value.trim().toUpperCase() !== 'WIPE') return;
+        const rid = wipeRid;
+        $('wipe-go').disabled = true;
+        try {
+          const r = await api(`/api/admin/events/${encodeURIComponent(state.events.active_event_id)}/slots/${encodeURIComponent(rid)}/wipe`, { method: 'POST', body: { confirm: 'WIPE' } });
+          closeWipe();
+          delete state.drafts[rid];
+          delete state.slotDirty[rid];
+          await loadSlots();
+          const n = (r.canceled_orders || []).length;
+          alert(`Kitchen wiped${r.old_name ? `: ${r.old_name}` : ''}. ${n} undelivered order${n === 1 ? '' : 's'} canceled.`);
+        } catch (e) {
+          $('wipe-err').textContent = e.message || 'Could not wipe this kitchen.';
+          $('wipe-go').disabled = false;
+        }
+      };
+    })();
+</script>
 </body>
 </html>

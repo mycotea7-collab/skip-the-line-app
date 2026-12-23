@@ -101,11 +101,11 @@ function hydrate(row) {
   const { square_idempotency_key: _k, ...rest } = row; // internal, never leaves the server
   // Show the restaurant's CURRENT name; the name saved at order time is only a fallback.
   const currentName = row.event_id && row.restaurant_id
-    ? require('./events').currentRestaurantName(row.event_id, row.restaurant_id, row.restaurant_name)
+    ? require('./events').currentRestaurantName(row.event_id, row.restaurant_id, row.restaurant_name, { orderId: row.id, createdAt: row.created_at })
     : row.restaurant_name;
   return {
     ...rest,
-    restaurant_name: currentName || row.restaurant_name,
+    restaurant_name: currentName,
     restaurant_name_at_order: row.restaurant_name,
     payment_label: paymentLabel(row),
     items: JSON.parse(row.items_json),
